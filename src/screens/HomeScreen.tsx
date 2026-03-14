@@ -1,63 +1,223 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Button } from '../components';
+import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
+import { useCameraPermission } from '../hooks';
 import type { MainTabScreenProps } from '../navigation/types';
 
 type Props = MainTabScreenProps<'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { colors, typography, spacing } = useTheme();
+  const { colors, typography, spacing, radii, shadows } = useTheme();
+  const { status: cameraStatus, requestPermission, grantForDemo } = useCameraPermission();
+
+  // ── Navigation handlers ──
+
+  const handleHavePlant = () => {
+    if (cameraStatus === 'denied') {
+      requestPermission();
+      return;
+    }
+    // Default to granting for demo until real permission is wired
+    if (cameraStatus === 'undetermined') {
+      grantForDemo();
+    }
+    navigation.navigate('CameraCapture');
+  };
+
+  const handleWantPlant = () => {
+    navigation.navigate('AddPlant', { status: 'Planned' });
+  };
+
+  const handleMyPlants = () => {
+    navigation.navigate('MainTabs', { screen: 'MyPlants' });
+  };
+
+  const handleAreas = () => {
+    navigation.navigate('AreaDetail', {});
+  };
+
+  const handleSettings = () => {
+    // Settings screen not yet implemented — placeholder
+  };
+
+  // ── Permission-denied card content ──
+
+  const renderPermissionDenied = () => (
+    <View style={styles.heroContent}>
+      <Icon name="camera" size={56} color={colors.disabled} />
+      <Text
+        style={[
+          typography.h3,
+          { color: colors.text, textAlign: 'center', marginTop: spacing.lg },
+        ]}
+      >
+        Enable camera to capture plants
+      </Text>
+      <Text
+        style={[
+          typography.bodySmall,
+          {
+            color: colors.textSecondary,
+            textAlign: 'center',
+            marginTop: spacing.sm,
+            marginBottom: spacing.lg,
+          },
+        ]}
+      >
+        Grant camera access so you can photograph and identify your plants.
+      </Text>
+      <Button
+        variant="primary"
+        label="Enable camera"
+        icon="camera"
+        onPress={requestPermission}
+      />
+    </View>
+  );
+
+  // ── Normal hero card content ──
+
+  const renderHeroContent = () => (
+    <View style={styles.heroContent}>
+      <View
+        style={[
+          styles.cameraIconContainer,
+          {
+            backgroundColor: colors.primarySoft,
+            borderRadius: radii.lg,
+            padding: spacing.lg,
+            marginBottom: spacing.md,
+          },
+        ]}
+      >
+        <Icon name="camera" size={56} color={colors.primary} />
+      </View>
+
+      <Text
+        style={[
+          typography.h3,
+          { color: colors.text, textAlign: 'center', marginBottom: spacing.lg },
+        ]}
+      >
+        What are we looking at?
+      </Text>
+
+      <View style={styles.ctaRow}>
+        <Button
+          variant="primary"
+          label="I have a plant here"
+          icon="plant"
+          onPress={handleHavePlant}
+        />
+      </View>
+
+      <View style={[styles.ctaRow, { marginTop: spacing.ms }]}>
+        <Button
+          variant="secondary"
+          label="I want a plant here"
+          icon="search"
+          onPress={handleWantPlant}
+        />
+      </View>
+    </View>
+  );
 
   return (
-    <Screen>
-      <View style={{ paddingTop: spacing.xl }}>
-        <Text style={[typography.h1, { color: colors.text, marginBottom: spacing.sm }]}>
-          🌿 Alpha1
-        </Text>
-        <Text style={[typography.body, { color: colors.textSecondary, marginBottom: spacing.xl }]}>
-          Your local plant companion
-        </Text>
-
-        <Card
-          onPress={() => navigation.navigate('PlantDetail', {})}
-          style={{ marginBottom: spacing.md }}
-        >
-          <Text style={[typography.h3, { color: colors.primary }]}>📸 Capture & Identify</Text>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.xs }]}>
-            Take a photo to identify a plant (coming soon)
-          </Text>
-        </Card>
-
-        <Card
-          onPress={() => navigation.navigate('AddPlant')}
-          style={{ marginBottom: spacing.md }}
-        >
-          <Text style={[typography.h3, { color: colors.primary }]}>➕ Add Plant</Text>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.xs }]}>
-            Manually add a plant to your collection
-          </Text>
-        </Card>
-
-        <Card
-          onPress={() => navigation.navigate('Analysis', {})}
-          style={{ marginBottom: spacing.md }}
-        >
-          <Text style={[typography.h3, { color: colors.primary }]}>🔬 Analysis</Text>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.xs }]}>
-            View plant health analysis (coming soon)
-          </Text>
-        </Card>
-
-        <View style={{ marginTop: spacing.md }}>
+    <Screen scroll>
+      {/* ── Header ── */}
+      <AppBar
+        title="🌿 Plantera"
+        rightAction={
           <Button
-            variant="text"
-            label="🎨 Component Showcase"
-            onPress={() => navigation.navigate('ComponentShowcase')}
+            variant="icon"
+            icon="settings"
+            size="sm"
+            onPress={handleSettings}
+            accessibilityLabel="Settings"
           />
-        </View>
-      </View>
+        }
+      />
+
+      {/* ── Hero capture card ── */}
+      <Card
+        padding={spacing.xl}
+        style={[
+          styles.heroCard,
+          {
+            marginTop: spacing.lg,
+            marginBottom: spacing.lg,
+            ...shadows.md,
+          },
+        ]}
+      >
+        {cameraStatus === 'denied' ? renderPermissionDenied() : renderHeroContent()}
+      </Card>
+
+      {/* ── Shortcuts row ── */}
+      <Text
+        style={[
+          typography.bodySmall,
+          {
+            color: colors.textSecondary,
+            marginBottom: spacing.sm,
+          },
+        ]}
+      >
+        Quick access
+      </Text>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.shortcutsRow,
+          { gap: spacing.sm },
+        ]}
+      >
+        <Chip
+          label="My plants"
+          icon="plant"
+          variant="primary"
+          onPress={handleMyPlants}
+        />
+        <Chip
+          label="Areas"
+          icon="area"
+          variant="default"
+          onPress={handleAreas}
+        />
+        <Chip
+          label="Add plant"
+          icon="plus"
+          variant="default"
+          onPress={() => navigation.navigate('AddPlant')}
+        />
+      </ScrollView>
     </Screen>
   );
 };
+
+const styles = StyleSheet.create({
+  heroCard: {
+    alignItems: 'center',
+  },
+  heroContent: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  cameraIconContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaRow: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  shortcutsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+});
 

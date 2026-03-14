@@ -16,8 +16,9 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
   PlantDetail: { plantId?: string };
   AreaDetail: { areaId?: string };
-  AddPlant: undefined;
+  AddPlant: { status?: string } | undefined;
   Analysis: { plantId?: string };
+  CameraCapture: undefined;
   ComponentShowcase: undefined;
 };
 
@@ -38,4 +39,3 @@ declare global {
     interface RootParamList extends RootStackParamList {}
   }
 }
-
