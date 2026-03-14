@@ -1,38 +1,56 @@
 /**
- * Alpha1 Design Tokens — Light Theme
+ * Alpha1 Design Tokens — Light Theme (Calm Greenhouse Minimalism)
  *
  * Central theme object consumed by all screens and components.
- * Values are intentionally placeholder-friendly so they can be
- * swapped in once the final design-token spec lands.
+ * Structured so a future dark theme can plug in without reworking layouts.
  */
 
 // ──────────────────────────── Colors ────────────────────────────
 
 export const colors = {
-  /** Main app background */
+  /** Main app / page background */
   bg: '#F5F7F2',
   /** Card / elevated surface background */
   surface: '#FFFFFF',
-  /** Primary text */
-  text: '#1B2618',
-  /** Secondary / muted text */
-  textSecondary: '#6B7C6B',
+  /** Slightly tinted surface for grouped sections */
+  surfaceVariant: '#F0F3EC',
+
   /** Brand primary – plant green */
   primary: '#3D8B37',
-  /** Lighter tint of primary for backgrounds */
-  primaryLight: '#E8F5E3',
-  /** Status – success */
-  statusSuccess: '#2E7D32',
-  /** Status – warning */
-  statusWarning: '#ED6C02',
-  /** Status – error / danger */
+  /** Soft / muted tint of primary for backgrounds, chips, tab highlights */
+  primarySoft: '#E8F5E3',
+
+  /** Primary text – headings & body */
+  text: '#1B2618',
+  /** Secondary text – subtitles, descriptions */
+  textSecondary: '#6B7C6B',
+  /** Muted text – placeholders, captions */
+  textMuted: '#9CA89C',
+  /** Inverted text – on primary / dark surfaces */
+  textOnPrimary: '#FFFFFF',
+
+  /** Status – OK / healthy */
+  statusOk: '#2E7D32',
+  /** Status – warning / attention needed */
+  statusWarn: '#ED6C02',
+  /** Status – error / problem */
   statusError: '#D32F2F',
-  /** Status – informational */
-  statusInfo: '#0288D1',
+
+  /** Soft tints for status chip backgrounds */
+  statusOkSoft: '#E8F5E9',
+  statusWarnSoft: '#FFF3E0',
+  statusErrorSoft: '#FFEBEE',
+
   /** Borders & dividers */
   border: '#DCE4D8',
-  /** Transparent overlay */
+  /** Focused / active border */
+  borderFocused: '#3D8B37',
+
+  /** Transparent overlay for modals */
   overlay: 'rgba(0,0,0,0.4)',
+  /** Disabled elements */
+  disabled: '#C5CEC2',
+  disabledBg: '#EAEFE7',
 } as const;
 
 export type Colors = typeof colors;
@@ -47,6 +65,7 @@ export const typography = {
   bodySmall: { fontSize: 14, fontWeight: '400' as const, lineHeight: 20 },
   caption: { fontSize: 12, fontWeight: '400' as const, lineHeight: 16 },
   button: { fontSize: 16, fontWeight: '600' as const, lineHeight: 22 },
+  buttonSmall: { fontSize: 14, fontWeight: '600' as const, lineHeight: 20 },
 } as const;
 
 export type Typography = typeof typography;
@@ -54,12 +73,24 @@ export type Typography = typeof typography;
 // ──────────────────────────── Spacing ────────────────────────────
 
 export const spacing = {
+  /** 4 */
   xs: 4,
+  /** 8 */
   sm: 8,
+  /** 12 */
+  ms: 12,
+  /** 16 – base unit */
   md: 16,
+  /** 24 */
   lg: 24,
+  /** 32 */
   xl: 32,
+  /** 48 */
   xxl: 48,
+
+  /** Semantic aliases */
+  screenPadding: 24,
+  cardPadding: 16,
 } as const;
 
 export type Spacing = typeof spacing;
@@ -71,6 +102,11 @@ export const radii = {
   md: 8,
   lg: 12,
   xl: 16,
+  /** Card default */
+  card: 16,
+  /** Pill shape for buttons, chips, tabs */
+  pill: 9999,
+  /** Fully round (for circular icon buttons) */
   full: 9999,
 } as const;
 
@@ -93,9 +129,27 @@ export const shadows = {
     shadowRadius: 4,
     elevation: 3,
   },
+  lg: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
+  },
 } as const;
 
 export type Shadows = typeof shadows;
+
+// ──────────────────────────── Icon Sizes ────────────────────────
+
+export const iconSizes = {
+  sm: 16,
+  md: 20,
+  lg: 24,
+  xl: 32,
+} as const;
+
+export type IconSizes = typeof iconSizes;
 
 // ──────────────────────────── Combined Theme ────────────────────
 
@@ -105,6 +159,7 @@ export interface Theme {
   spacing: Spacing;
   radii: Radii;
   shadows: Shadows;
+  iconSizes: IconSizes;
 }
 
 export const lightTheme: Theme = {
@@ -113,5 +168,6 @@ export const lightTheme: Theme = {
   spacing,
   radii,
   shadows,
+  iconSizes,
 };
 

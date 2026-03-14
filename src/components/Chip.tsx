@@ -1,0 +1,124 @@
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { useTheme } from '../theme';
+import { Icon, IconName } from './Icon';
+
+type ChipVariant =
+  | 'default'
+  | 'primary'
+  | 'ok'
+  | 'warn'
+  | 'error'
+  | 'planned'
+  | 'existing';
+
+interface ChipProps {
+  /** Chip label text */
+  label: string;
+  /** Color / status variant */
+  variant?: ChipVariant;
+  /** Optional leading icon */
+  icon?: IconName;
+  /** Make the chip tappable */
+  onPress?: () => void;
+  /** Whether this chip is currently selected (active) */
+  selected?: boolean;
+}
+
+export const Chip: React.FC<ChipProps> = ({
+  label,
+  variant = 'default',
+  icon,
+  onPress,
+  selected = false,
+}) => {
+  const { colors, typography, spacing, radii } = useTheme();
+
+  // ── Variant color mappings ──
+  type VariantStyle = { bg: string; text: string; border: string };
+
+  const variants: Record<ChipVariant, VariantStyle> = {
+    default: {
+      bg: selected ? colors.primarySoft : colors.surfaceVariant,
+      text: selected ? colors.primary : colors.textSecondary,
+      border: selected ? colors.primary : colors.border,
+    },
+    primary: {
+      bg: colors.primarySoft,
+      text: colors.primary,
+      border: colors.primarySoft,
+    },
+    ok: {
+      bg: colors.statusOkSoft,
+      text: colors.statusOk,
+      border: colors.statusOkSoft,
+    },
+    warn: {
+      bg: colors.statusWarnSoft,
+      text: colors.statusWarn,
+      border: colors.statusWarnSoft,
+    },
+    error: {
+      bg: colors.statusErrorSoft,
+      text: colors.statusError,
+      border: colors.statusErrorSoft,
+    },
+    planned: {
+      bg: colors.surfaceVariant,
+      text: colors.textSecondary,
+      border: colors.border,
+    },
+    existing: {
+      bg: colors.primarySoft,
+      text: colors.primary,
+      border: colors.primarySoft,
+    },
+  };
+
+  const v = variants[variant];
+
+  const containerStyle: ViewStyle = {
+    backgroundColor: v.bg,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: v.border,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.ms,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+  };
+
+  const textStyle: TextStyle = {
+    ...typography.caption,
+    color: v.text,
+    fontWeight: '500',
+  };
+
+  const content = (
+    <>
+      {icon && (
+        <View style={{ marginRight: spacing.xs }}>
+          <Icon name={icon} size={14} color={v.text} />
+        </View>
+      )}
+      <Text style={textStyle}>{label}</Text>
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <TouchableOpacity
+        style={containerStyle}
+        onPress={onPress}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+      >
+        {content}
+      </TouchableOpacity>
+    );
+  }
+
+  return <View style={containerStyle}>{content}</View>;
+};
+
