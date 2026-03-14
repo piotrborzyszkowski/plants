@@ -14,7 +14,7 @@ export const AddPlantScreen: React.FC<Props> = () => {
         style={[
           styles.placeholder,
           {
-            backgroundColor: colors.primaryLight,
+            backgroundColor: colors.primarySoft,
             borderRadius: radii.xl,
             padding: spacing.xl,
           },

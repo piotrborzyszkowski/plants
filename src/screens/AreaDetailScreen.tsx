@@ -15,7 +15,7 @@ export const AreaDetailScreen: React.FC<Props> = ({ route }) => {
         style={[
           styles.placeholder,
           {
-            backgroundColor: colors.primaryLight,
+            backgroundColor: colors.primarySoft,
             borderRadius: radii.xl,
             padding: spacing.xl,
           },

@@ -18,6 +18,7 @@ export type RootStackParamList = {
   AreaDetail: { areaId?: string };
   AddPlant: undefined;
   Analysis: { plantId?: string };
+  ComponentShowcase: undefined;
 };
 
 // ──────────────────────────── Screen Props ──────────────────────
