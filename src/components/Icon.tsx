@@ -25,6 +25,13 @@ const ICON_MAP = {
   water: '💧',
   alert: '⚠️',
   info: 'ℹ️',
+  mic: '🎙️',
+  play: '▶',
+  stop: '⏹',
+  record: '🔴',
+  forward: '→',
+  delete: '🗑️',
+  image: '🖼️',
 } as const;
 
 export type IconName = keyof typeof ICON_MAP;
@@ -42,7 +49,8 @@ export const Icon: React.FC<IconProps> = ({ name, size, color }) => {
 
   // "back" and "close" are text glyphs that should match the font weight
   const isGlyph = name === 'back' || name === 'close' || name === 'plus'
-    || name === 'check' || name === 'chevronRight';
+    || name === 'check' || name === 'chevronRight' || name === 'forward'
+    || name === 'play' || name === 'stop';
 
   return (
     <Text
@@ -67,4 +75,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-
