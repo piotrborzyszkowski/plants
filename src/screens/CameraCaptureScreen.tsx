@@ -12,11 +12,29 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
 import type { RootStackScreenProps, CaptureMode, CaptureData } from '../navigation/types';
+
+// Lazy-load expo-camera to avoid crash in Expo Go where native module is absent
+let CameraViewComponent: any = null;
+let useCameraPermissionsHook: any = null;
+try {
+  const mod = require('expo-camera');
+  CameraViewComponent = mod.CameraView;
+  useCameraPermissionsHook = mod.useCameraPermissions;
+} catch {
+  console.warn('[CameraCaptureScreen] expo-camera not available — camera will show fallback UI.');
+}
+
+/** No-op hook that returns "not-granted" when expo-camera is missing */
+const noOpPermissionHook = (): [any, () => Promise<any>] => [
+  null,
+  async () => ({ granted: false, canAskAgain: false }),
+];
+
+const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
 
 type Props = RootStackScreenProps<'CameraCapture'>;
 
@@ -43,8 +61,8 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
   const [textNote, setTextNote] = useState('');
 
   // ── Camera ──
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-  const cameraRef = useRef<CameraView>(null);
+  const [cameraPermission, requestCameraPermission] = usePermissions();
+  const cameraRef = useRef<any>(null);
 
   // ── Audio ──
   const audio = useAudioRecording();
@@ -115,10 +133,10 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
       );
     }
 
-    // If camera permission is granted, show live preview
-    if (cameraPermission?.granted) {
+    // If camera permission is granted and native module is available, show live preview
+    if (cameraPermission?.granted && CameraViewComponent) {
       return (
-        <CameraView
+        <CameraViewComponent
           ref={cameraRef}
           style={[styles.cameraPreview, { borderRadius: radii.xl }]}
           facing="back"
@@ -153,9 +171,11 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
             { color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
           ]}
         >
-          {cameraPermission?.canAskAgain !== false
-            ? 'Tap to enable camera'
-            : 'Camera access denied.\nGrant permission in settings.'}
+          {!CameraViewComponent
+            ? 'Camera requires a development build.\nUse a dev build to enable camera.'
+            : cameraPermission?.canAskAgain !== false
+              ? 'Tap to enable camera'
+              : 'Camera access denied.\nGrant permission in settings.'}
         </Text>
       </TouchableOpacity>
     );
@@ -164,6 +184,32 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
   // ── Render: Audio Controls ──
 
   const renderAudioControls = () => {
+    // Show disabled mic when native audio module is not available
+    if (!audio.isAvailable) {
+      return (
+        <View
+          style={[
+            styles.micButton,
+            {
+              backgroundColor: colors.disabledBg,
+              borderRadius: radii.full,
+              opacity: 0.5,
+            },
+          ]}
+        >
+          <Icon name="mic" size={24} color={colors.disabled} />
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.disabled, marginTop: spacing.xs },
+            ]}
+          >
+            N/A
+          </Text>
+        </View>
+      );
+    }
+
     if (audio.state === 'idle') {
       return (
         <TouchableOpacity

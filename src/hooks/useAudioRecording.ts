@@ -1,9 +1,18 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Audio } from 'expo-av';
 
 export type AudioRecordingState = 'idle' | 'recording' | 'recorded';
 
+// Lazy-load expo-av to avoid crash in Expo Go where native module is absent
+let AudioModule: any = null;
+try {
+  AudioModule = require('expo-av').Audio;
+} catch {
+  console.warn('[useAudioRecording] expo-av not available — audio recording disabled.');
+}
+
 interface UseAudioRecordingReturn {
+  /** Whether the native audio module is available */
+  isAvailable: boolean;
   /** Current state of the audio recording flow */
   state: AudioRecordingState;
   /** Duration of the current/completed recording in seconds */
@@ -30,42 +39,43 @@ export function useAudioRecording(): UseAudioRecordingReturn {
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const recordingRef = useRef<any>(null);
+  const soundRef = useRef<any>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const isAvailable = AudioModule !== null;
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      recordingRef.current?.stopAndUnloadAsync().catch(() => {});
-      soundRef.current?.unloadAsync().catch(() => {});
+      recordingRef.current?.stopAndUnloadAsync?.().catch(() => {});
+      soundRef.current?.unloadAsync?.().catch(() => {});
     };
   }, []);
 
   const startRecording = useCallback(async () => {
-    try {
-      // Request permission
-      const { status } = await Audio.requestPermissionsAsync();
-      if (status !== 'granted') {
-        return;
-      }
+    if (!AudioModule) {
+      console.warn('Audio recording not available (missing native module).');
+      return;
+    }
 
-      // Configure audio mode for recording
-      await Audio.setAudioModeAsync({
+    try {
+      const { status } = await AudioModule.requestPermissionsAsync();
+      if (status !== 'granted') return;
+
+      await AudioModule.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
       });
 
-      // Unload any previous sound
       if (soundRef.current) {
         await soundRef.current.unloadAsync();
         soundRef.current = null;
       }
 
-      // Start recording
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
+      const { recording } = await AudioModule.Recording.createAsync(
+        AudioModule.RecordingOptionsPresets.HIGH_QUALITY
       );
 
       recordingRef.current = recording;
@@ -73,7 +83,6 @@ export function useAudioRecording(): UseAudioRecordingReturn {
       setDuration(0);
       setAudioUri(null);
 
-      // Start duration timer
       const startTime = Date.now();
       timerRef.current = setInterval(() => {
         setDuration(Math.floor((Date.now() - startTime) / 1000));
@@ -85,7 +94,6 @@ export function useAudioRecording(): UseAudioRecordingReturn {
 
   const stopRecording = useCallback(async () => {
     try {
-      // Stop timer
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -97,11 +105,12 @@ export function useAudioRecording(): UseAudioRecordingReturn {
       const uri = recordingRef.current.getURI();
       recordingRef.current = null;
 
-      // Restore audio mode for playback
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-      });
+      if (AudioModule) {
+        await AudioModule.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          playsInSilentModeIOS: true,
+        });
+      }
 
       if (uri) {
         setAudioUri(uri);
@@ -116,15 +125,14 @@ export function useAudioRecording(): UseAudioRecordingReturn {
   }, []);
 
   const playAudio = useCallback(async () => {
-    if (!audioUri) return;
+    if (!audioUri || !AudioModule) return;
 
     try {
-      // Unload previous sound instance if any
       if (soundRef.current) {
         await soundRef.current.unloadAsync();
       }
 
-      const { sound } = await Audio.Sound.createAsync(
+      const { sound } = await AudioModule.Sound.createAsync(
         { uri: audioUri },
         { shouldPlay: true }
       );
@@ -132,8 +140,7 @@ export function useAudioRecording(): UseAudioRecordingReturn {
       soundRef.current = sound;
       setIsPlaying(true);
 
-      // Listen for playback completion
-      sound.setOnPlaybackStatusUpdate((status) => {
+      sound.setOnPlaybackStatusUpdate((status: any) => {
         if (status.isLoaded && status.didJustFinish) {
           setIsPlaying(false);
         }
@@ -157,19 +164,16 @@ export function useAudioRecording(): UseAudioRecordingReturn {
 
   const deleteRecording = useCallback(async () => {
     try {
-      // Stop timer if running
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
 
-      // Stop and unload recording if active
       if (recordingRef.current) {
         await recordingRef.current.stopAndUnloadAsync().catch(() => {});
         recordingRef.current = null;
       }
 
-      // Unload sound if loaded
       if (soundRef.current) {
         await soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
@@ -185,6 +189,7 @@ export function useAudioRecording(): UseAudioRecordingReturn {
   }, []);
 
   return {
+    isAvailable,
     state,
     duration,
     audioUri,
