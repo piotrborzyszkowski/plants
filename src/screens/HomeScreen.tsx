@@ -2,38 +2,21 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
-import { useCameraPermission } from '../hooks';
 import type { MainTabScreenProps } from '../navigation/types';
 
 type Props = MainTabScreenProps<'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
-  const { status: cameraStatus, requestPermission, grantForDemo } = useCameraPermission();
 
   // ── Navigation handlers ──
 
   const handleHavePlant = () => {
-    if (cameraStatus === 'denied') {
-      requestPermission();
-      return;
-    }
-    // Default to granting for demo until real permission is wired
-    if (cameraStatus === 'undetermined') {
-      grantForDemo();
-    }
-    navigation.navigate('Home', { mode: 'have' });
+    navigation.navigate('Camera', { mode: 'have' });
   };
 
   const handleWantPlant = () => {
-    if (cameraStatus === 'denied') {
-      requestPermission();
-      return;
-    }
-    if (cameraStatus === 'undetermined') {
-      grantForDemo();
-    }
-    navigation.navigate('Home', { mode: 'want' });
+    navigation.navigate('Camera', { mode: 'want' });
   };
 
   const handleMyPlants = () => {
@@ -48,42 +31,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     // Settings screen not yet implemented — placeholder
   };
 
-  // ── Permission-denied card content ──
-
-  const renderPermissionDenied = () => (
-    <View style={styles.heroContent}>
-      <Icon name="camera" size={56} color={colors.disabled} />
-      <Text
-        style={[
-          typography.h3,
-          { color: colors.text, textAlign: 'center', marginTop: spacing.lg },
-        ]}
-      >
-        Enable camera to capture plants
-      </Text>
-      <Text
-        style={[
-          typography.bodySmall,
-          {
-            color: colors.textSecondary,
-            textAlign: 'center',
-            marginTop: spacing.sm,
-            marginBottom: spacing.lg,
-          },
-        ]}
-      >
-        Grant camera access so you can photograph and identify your plants.
-      </Text>
-      <Button
-        variant="primary"
-        label="Enable camera"
-        icon="camera"
-        onPress={requestPermission}
-      />
-    </View>
-  );
-
-  // ── Normal hero card content ──
+  // ── Hero card content ──
 
   const renderHeroContent = () => (
     <View style={styles.heroContent}>
@@ -158,7 +106,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           },
         ]}
       >
-        {cameraStatus === 'denied' ? renderPermissionDenied() : renderHeroContent()}
+        {renderHeroContent()}
       </Card>
 
       {/* ── Shortcuts row ── */}

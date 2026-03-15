@@ -3,6 +3,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
 import { MainTabNavigator } from './MainTabNavigator';
 import {
+  CameraScreen,
+  PhotoPreviewScreen,
   PlantDetailScreen,
   AreaDetailScreen,
   AddPlantScreen,
@@ -32,6 +34,24 @@ export const RootNavigator: React.FC = () => {
         options={{ headerShown: false }}
       />
       <Stack.Screen
+        name="Camera"
+        component={CameraScreen}
+        options={{
+          headerShown: false,
+          presentation: 'fullScreenModal',
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
+        name="PhotoPreview"
+        component={PhotoPreviewScreen}
+        options={{
+          headerShown: false,
+          presentation: 'fullScreenModal',
+          animation: 'fade',
+        }}
+      />
+      <Stack.Screen
         name="PlantDetail"
         component={PlantDetailScreen}
         options={{ title: 'Plant Detail' }}
@@ -59,4 +79,3 @@ export const RootNavigator: React.FC = () => {
     </Stack.Navigator>
   );
 };
-

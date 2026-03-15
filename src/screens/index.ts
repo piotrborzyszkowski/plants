@@ -5,4 +5,6 @@ export { AreaDetailScreen } from './AreaDetailScreen';
 export { AddPlantScreen } from './AddPlantScreen';
 export { AnalysisScreen } from './AnalysisScreen';
 export { CameraCaptureScreen } from './CameraCaptureScreen';
+export { CameraScreen } from './CameraScreen';
+export { PhotoPreviewScreen } from './PhotoPreviewScreen';
 export { ComponentShowcaseScreen } from './ComponentShowcaseScreen';

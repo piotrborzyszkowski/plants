@@ -31,6 +31,8 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
+  Camera: { mode: CaptureMode };
+  PhotoPreview: { photoUri: string; mode: CaptureMode };
   PlantDetail: { plantId?: string };
   AreaDetail: { areaId?: string };
   AddPlant: { status?: string; captureData?: CaptureData } | undefined;
@@ -55,4 +57,3 @@ declare global {
     interface RootParamList extends RootStackParamList {}
   }
 }
-
