@@ -71,7 +71,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const hasPhoto = photoUri !== null;
   const hasAudio = audio.state === 'recorded';
   const hasText = textNote.trim().length > 0;
-  const canProceed = hasPhoto || hasAudio || hasText;
+  // Next requires a captured/selected photo; voice & text are optional enrichments
+  const canProceed = hasPhoto;
 
   // ── Handlers ──
 
