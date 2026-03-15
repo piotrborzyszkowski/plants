@@ -22,7 +22,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     if (cameraStatus === 'undetermined') {
       grantForDemo();
     }
-    navigation.navigate('CameraCapture', { mode: 'have' });
+    navigation.navigate('Home', { mode: 'have' });
   };
 
   const handleWantPlant = () => {
@@ -33,7 +33,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     if (cameraStatus === 'undetermined') {
       grantForDemo();
     }
-    navigation.navigate('CameraCapture', { mode: 'want' });
+    navigation.navigate('Home', { mode: 'want' });
   };
 
   const handleMyPlants = () => {

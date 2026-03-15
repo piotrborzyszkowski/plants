@@ -23,7 +23,7 @@ export interface CaptureData {
 // ──────────────────────────── Bottom Tabs ───────────────────────
 
 export type MainTabParamList = {
-  Home: undefined;
+  Home: { mode?: CaptureMode } | undefined;
   MyPlants: undefined;
 };
 
@@ -35,7 +35,6 @@ export type RootStackParamList = {
   AreaDetail: { areaId?: string };
   AddPlant: { status?: string; captureData?: CaptureData } | undefined;
   Analysis: { plantId?: string; captureData?: CaptureData };
-  CameraCapture: { mode?: CaptureMode } | undefined;
   ComponentShowcase: undefined;
 };
 

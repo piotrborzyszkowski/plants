@@ -2,7 +2,7 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Text } from 'react-native';
 import { useTheme } from '../theme';
-import { HomeScreen, MyPlantsScreen } from '../screens';
+import { CameraCaptureScreen, MyPlantsScreen } from '../screens';
 import type { MainTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -30,11 +30,11 @@ export const MainTabNavigator: React.FC = () => {
     >
       <Tab.Screen
         name="Home"
-        component={HomeScreen}
+        component={CameraCaptureScreen}
         options={{
-          tabBarLabel: 'Home',
+          tabBarLabel: 'Capture',
           tabBarIcon: ({ color, size }) => (
-            <Text style={{ fontSize: size, color }}>🏠</Text>
+            <Text style={{ fontSize: size, color }}>📷</Text>
           ),
         }}
       />

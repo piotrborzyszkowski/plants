@@ -5,17 +5,17 @@ import {
   TouchableOpacity,
   Image,
   StyleSheet,
-  ScrollView,
   KeyboardAvoidingView,
   Platform,
   TextInput,
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
-import type { RootStackScreenProps, CaptureMode, CaptureData } from '../navigation/types';
+import type { CaptureMode, CaptureData } from '../navigation/types';
 
 // Lazy-load expo-camera to avoid crash in Expo Go where native module is absent
 let CameraViewComponent: any = null;
@@ -36,8 +36,6 @@ const noOpPermissionHook = (): [any, () => Promise<any>] => [
 
 const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
 
-type Props = RootStackScreenProps<'CameraCapture'>;
-
 const MODE_TABS = [
   { key: 'have', label: 'Have plant' },
   { key: 'want', label: 'Want plant' },
@@ -50,9 +48,11 @@ function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
+export const CameraCaptureScreen: React.FC<any> = () => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<any>();
+  const route = useRoute<any>();
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
@@ -100,7 +100,6 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
       textNote: textNote.trim(),
     };
 
-    // Navigate to the next step, passing capture data
     if (mode === 'have') {
       navigation.navigate('Analysis', { captureData });
     } else {
@@ -122,33 +121,31 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
   // ── Render: Camera Preview ──
 
   const renderCameraPreview = () => {
-    // If we have a captured photo, show it
     if (photoUri) {
       return (
         <Image
           source={{ uri: photoUri }}
-          style={[styles.cameraPreview, { borderRadius: radii.xl }]}
+          style={[styles.cameraFill, { borderRadius: radii.xl }]}
           resizeMode="cover"
         />
       );
     }
 
-    // If camera permission is granted and native module is available, show live preview
     if (cameraPermission?.granted && CameraViewComponent) {
       return (
         <CameraViewComponent
           ref={cameraRef}
-          style={[styles.cameraPreview, { borderRadius: radii.xl }]}
+          style={[styles.cameraFill, { borderRadius: radii.xl }]}
           facing="back"
         />
       );
     }
 
-    // Placeholder when no camera access
+    // Placeholder
     return (
       <TouchableOpacity
         style={[
-          styles.cameraPreview,
+          styles.cameraFill,
           styles.cameraPlaceholder,
           {
             borderRadius: radii.xl,
@@ -184,7 +181,6 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
   // ── Render: Audio Controls ──
 
   const renderAudioControls = () => {
-    // Show disabled mic when native audio module is not available
     if (!audio.isAvailable) {
       return (
         <View
@@ -197,13 +193,8 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
             },
           ]}
         >
-          <Icon name="mic" size={24} color={colors.disabled} />
-          <Text
-            style={[
-              typography.caption,
-              { color: colors.disabled, marginTop: spacing.xs },
-            ]}
-          >
+          <Icon name="mic" size={20} color={colors.disabled} />
+          <Text style={[typography.caption, { color: colors.disabled, marginTop: 2 }]}>
             N/A
           </Text>
         </View>
@@ -225,13 +216,8 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
           accessibilityRole="button"
           accessibilityLabel="Record audio note"
         >
-          <Icon name="mic" size={24} color={colors.primary} />
-          <Text
-            style={[
-              typography.caption,
-              { color: colors.primary, marginTop: spacing.xs },
-            ]}
-          >
+          <Icon name="mic" size={20} color={colors.primary} />
+          <Text style={[typography.caption, { color: colors.primary, marginTop: 2 }]}>
             Say
           </Text>
         </TouchableOpacity>
@@ -255,10 +241,7 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
         >
           <View style={styles.recordingIndicator}>
             <View
-              style={[
-                styles.recordDot,
-                { backgroundColor: colors.statusError },
-              ]}
+              style={[styles.recordDot, { backgroundColor: colors.statusError }]}
             />
             <Text
               style={[
@@ -270,10 +253,7 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
             </Text>
           </View>
           <Text
-            style={[
-              typography.caption,
-              { color: colors.statusError, marginTop: spacing.xs },
-            ]}
+            style={[typography.caption, { color: colors.statusError, marginTop: 2 }]}
           >
             Listening…
           </Text>
@@ -303,21 +283,20 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
               borderRadius: radii.full,
             },
           ]}
-          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel={audio.isPlaying ? 'Pause audio' : 'Play audio'}
         >
           <Icon
             name={audio.isPlaying ? 'pause' : 'play'}
-            size={16}
+            size={14}
             color={colors.textOnPrimary}
           />
         </TouchableOpacity>
 
         <Text
           style={[
-            typography.bodySmall,
-            { color: colors.primary, marginLeft: spacing.sm, flex: 1 },
+            typography.caption,
+            { color: colors.primary, marginHorizontal: spacing.sm, fontWeight: '500' },
           ]}
         >
           {formatDuration(audio.duration)}
@@ -325,12 +304,17 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <TouchableOpacity
           onPress={audio.deleteRecording}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          activeOpacity={0.7}
+          style={[
+            styles.audioChipButton,
+            {
+              backgroundColor: colors.statusErrorSoft,
+              borderRadius: radii.full,
+            },
+          ]}
           accessibilityRole="button"
-          accessibilityLabel="Delete audio note"
+          accessibilityLabel="Delete recording"
         >
-          <Icon name="delete" size={18} color={colors.textSecondary} />
+          <Icon name="delete" size={14} color={colors.statusError} />
         </TouchableOpacity>
       </View>
     );
@@ -353,35 +337,37 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
       ]}
     >
       {/* Left: Photo thumbnail */}
-      <TouchableOpacity
-        style={[
-          styles.thumbnailContainer,
-          {
-            borderRadius: radii.md,
-            backgroundColor: colors.surfaceVariant,
-            borderWidth: 1,
-            borderColor: colors.border,
-          },
-        ]}
-        onPress={() => {
-          if (photoUri) {
-            Alert.alert('Photo Preview', 'Full-screen preview coming soon.');
-          }
-        }}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel="View captured photo"
-      >
-        {photoUri ? (
-          <Image
-            source={{ uri: photoUri }}
-            style={[styles.thumbnail, { borderRadius: radii.md }]}
-            resizeMode="cover"
-          />
-        ) : (
-          <Icon name="image" size={20} color={colors.textMuted} />
-        )}
-      </TouchableOpacity>
+      <View style={styles.bottomSlot}>
+        <TouchableOpacity
+          style={[
+            styles.thumbnailContainer,
+            {
+              borderRadius: radii.md,
+              backgroundColor: colors.surfaceVariant,
+              borderWidth: 1,
+              borderColor: colors.border,
+            },
+          ]}
+          onPress={() => {
+            if (photoUri) {
+              Alert.alert('Photo Preview', 'Full-screen preview coming soon.');
+            }
+          }}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="View captured photo"
+        >
+          {photoUri ? (
+            <Image
+              source={{ uri: photoUri }}
+              style={[styles.thumbnail, { borderRadius: radii.md }]}
+              resizeMode="cover"
+            />
+          ) : (
+            <Icon name="image" size={20} color={colors.textMuted} />
+          )}
+        </TouchableOpacity>
+      </View>
 
       {/* Center: Shutter button + label */}
       <View style={styles.shutterColumn}>
@@ -400,10 +386,7 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
           accessibilityLabel="Capture photo"
         >
           <View
-            style={[
-              styles.shutterInner,
-              { backgroundColor: colors.primary },
-            ]}
+            style={[styles.shutterInner, { backgroundColor: colors.primary }]}
           />
         </TouchableOpacity>
         <Text
@@ -422,38 +405,40 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
 
       {/* Right: Next button */}
-      <TouchableOpacity
-        style={[
-          styles.nextButton,
-          {
-            backgroundColor: canProceed ? colors.primary : colors.disabledBg,
-            borderRadius: radii.pill,
-          },
-        ]}
-        onPress={handleNext}
-        disabled={!canProceed}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel="Next"
-        accessibilityState={{ disabled: !canProceed }}
-      >
-        <Text
+      <View style={styles.bottomSlot}>
+        <TouchableOpacity
           style={[
-            typography.buttonSmall,
+            styles.nextButton,
             {
-              color: canProceed ? colors.textOnPrimary : colors.disabled,
-              marginRight: spacing.xs,
+              backgroundColor: canProceed ? colors.primary : colors.disabledBg,
+              borderRadius: radii.pill,
             },
           ]}
+          onPress={handleNext}
+          disabled={!canProceed}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Next"
+          accessibilityState={{ disabled: !canProceed }}
         >
-          Next
-        </Text>
-        <Icon
-          name="arrowRight"
-          size={16}
-          color={canProceed ? colors.textOnPrimary : colors.disabled}
-        />
-      </TouchableOpacity>
+          <Text
+            style={[
+              typography.buttonSmall,
+              {
+                color: canProceed ? colors.textOnPrimary : colors.disabled,
+                marginRight: spacing.xs,
+              },
+            ]}
+          >
+            Next
+          </Text>
+          <Icon
+            name="arrowRight"
+            size={16}
+            color={canProceed ? colors.textOnPrimary : colors.disabled}
+          />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
@@ -466,10 +451,9 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
-        {/* App Bar */}
+        {/* App Bar — no back button (this is home) */}
         <AppBar
           title="🌿 Plantera"
-          onBack={() => navigation.goBack()}
           rightAction={
             <Button
               variant="icon"
@@ -481,89 +465,79 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
           }
         />
 
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.scrollContent,
-            { padding: spacing.screenPadding },
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Mode selector */}
-          <View style={{ marginBottom: spacing.md }}>
-            <Tabs
-              tabs={MODE_TABS}
-              activeKey={mode}
-              onChange={(key) => setMode(key as CaptureMode)}
-            />
-          </View>
+        {/* Mode selector */}
+        <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
+          <Tabs
+            tabs={MODE_TABS}
+            activeKey={mode}
+            onChange={(key) => setMode(key as CaptureMode)}
+          />
+        </View>
 
-          {/* Camera preview area */}
-          <View style={{ marginBottom: spacing.md }}>
-            {renderCameraPreview()}
-          </View>
+        {/* Camera preview — fills available space between tabs and note section */}
+        <View style={[styles.cameraContainer, { marginHorizontal: spacing.screenPadding }]}>
+          {renderCameraPreview()}
+        </View>
 
-          {/* Note section */}
-          <View style={{ marginBottom: spacing.lg }}>
-            <Text
-              style={[
-                typography.bodySmall,
-                {
-                  color: colors.textSecondary,
-                  marginBottom: spacing.sm,
-                  fontWeight: '500',
-                },
-              ]}
-            >
-              Note (optional)
-            </Text>
+        {/* Note section — fixed at bottom above the bar */}
+        <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
+          <Text
+            style={[
+              typography.bodySmall,
+              {
+                color: colors.textSecondary,
+                marginBottom: spacing.sm,
+                fontWeight: '500',
+              },
+            ]}
+          >
+            Note (optional)
+          </Text>
 
-            <View style={[styles.noteRow, { gap: spacing.ms }]}>
-              {/* Audio control */}
-              {audio.state !== 'recorded' ? (
-                <View style={styles.audioButtonWrapper}>
-                  {renderAudioControls()}
-                </View>
-              ) : null}
-
-              {/* Text input */}
-              <View style={styles.flex}>
-                <TextInput
-                  style={[
-                    typography.body,
-                    {
-                      color: colors.text,
-                      backgroundColor: colors.surface,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      borderRadius: radii.lg,
-                      paddingHorizontal: spacing.md,
-                      paddingVertical: spacing.ms,
-                      minHeight: 44,
-                      maxHeight: 120,
-                      textAlignVertical: 'top',
-                    },
-                  ]}
-                  placeholder="Type"
-                  placeholderTextColor={colors.textMuted}
-                  value={textNote}
-                  onChangeText={setTextNote}
-                  multiline
-                  blurOnSubmit
-                  returnKeyType="done"
-                />
-              </View>
-            </View>
-
-            {/* Show recorded audio chip below the row */}
-            {audio.state === 'recorded' ? (
-              <View style={{ marginTop: spacing.sm }}>
+          <View style={[styles.noteRow, { gap: spacing.sm }]}>
+            {/* Audio control */}
+            {audio.state !== 'recorded' ? (
+              <View style={styles.audioButtonWrapper}>
                 {renderAudioControls()}
               </View>
             ) : null}
+
+            {/* Text input */}
+            <View style={styles.flex}>
+              <TextInput
+                style={[
+                  typography.body,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: radii.lg,
+                    paddingHorizontal: spacing.md,
+                    paddingVertical: spacing.sm,
+                    minHeight: 44,
+                    maxHeight: 80,
+                    textAlignVertical: 'top',
+                  },
+                ]}
+                placeholder="Add a note…"
+                placeholderTextColor={colors.textMuted}
+                value={textNote}
+                onChangeText={setTextNote}
+                multiline
+                blurOnSubmit
+                returnKeyType="done"
+              />
+            </View>
           </View>
-        </ScrollView>
+
+          {/* Show recorded audio chip below the row */}
+          {audio.state === 'recorded' ? (
+            <View style={{ marginTop: spacing.sm }}>
+              {renderAudioControls()}
+            </View>
+          ) : null}
+        </View>
 
         {/* Bottom bar */}
         {renderBottomBar()}
@@ -575,19 +549,20 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    paddingTop: 0,
   },
   flex: {
     flex: 1,
   },
-  scrollContent: {
-    flexGrow: 1,
-  },
 
-  // Camera preview
-  cameraPreview: {
+  // Camera
+  cameraContainer: {
+    flex: 1,
+    marginVertical: 8,
+    minHeight: 120,
+  },
+  cameraFill: {
+    flex: 1,
     width: '100%',
-    aspectRatio: 3 / 4,
     overflow: 'hidden',
   },
   cameraPlaceholder: {
@@ -598,7 +573,7 @@ const styles = StyleSheet.create({
   // Note section
   noteRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   audioButtonWrapper: {
     alignItems: 'center',
@@ -606,8 +581,8 @@ const styles = StyleSheet.create({
 
   // Mic / record button
   micButton: {
-    width: 64,
-    height: 64,
+    width: 48,
+    height: 48,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -628,8 +603,8 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   audioChipButton: {
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -638,11 +613,14 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+  },
+  bottomSlot: {
+    width: 80,
+    alignItems: 'center',
   },
   thumbnailContainer: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
@@ -652,29 +630,29 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   shutterColumn: {
-    alignItems: 'center',
     flex: 1,
+    alignItems: 'center',
   },
   shutterButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     borderWidth: 3,
     justifyContent: 'center',
     alignItems: 'center',
   },
   shutterInner: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
   },
   nextButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    minWidth: 48,
-    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    minHeight: 44,
   },
 });
+
