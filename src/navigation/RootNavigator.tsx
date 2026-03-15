@@ -7,7 +7,6 @@ import {
   AreaDetailScreen,
   AddPlantScreen,
   AnalysisScreen,
-  CameraCaptureScreen,
   ComponentShowcaseScreen,
 } from '../screens';
 import type { RootStackParamList } from './types';
@@ -53,11 +52,6 @@ export const RootNavigator: React.FC = () => {
         options={{ title: 'Analysis' }}
       />
       <Stack.Screen
-        name="CameraCapture"
-        component={CameraCaptureScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
         name="ComponentShowcase"
         component={ComponentShowcaseScreen}
         options={{ headerShown: false }}
@@ -65,3 +59,4 @@ export const RootNavigator: React.FC = () => {
     </Stack.Navigator>
   );
 };
+

@@ -22,7 +22,7 @@ export const AnalysisScreen: React.FC<Props> = ({ route }) => {
         ]}
       >
         <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-          🔬 Analysis
+          Analysis
         </Text>
         <Text
           style={[
@@ -56,4 +56,3 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
-

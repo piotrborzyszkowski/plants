@@ -22,11 +22,18 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     if (cameraStatus === 'undetermined') {
       grantForDemo();
     }
-    navigation.navigate('CameraCapture');
+    navigation.navigate('Home', { mode: 'have' });
   };
 
   const handleWantPlant = () => {
-    navigation.navigate('AddPlant', { status: 'Planned' });
+    if (cameraStatus === 'denied') {
+      requestPermission();
+      return;
+    }
+    if (cameraStatus === 'undetermined') {
+      grantForDemo();
+    }
+    navigation.navigate('Home', { mode: 'want' });
   };
 
   const handleMyPlants = () => {
@@ -127,7 +134,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     <Screen scroll>
       {/* ── Header ── */}
       <AppBar
-        title="🌿 Plantera"
+        title="Plantera"
         rightAction={
           <Button
             variant="icon"
@@ -220,4 +227,3 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
 });
-
