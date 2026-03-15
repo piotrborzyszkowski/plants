@@ -22,11 +22,18 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     if (cameraStatus === 'undetermined') {
       grantForDemo();
     }
-    navigation.navigate('CameraCapture');
+    navigation.navigate('CameraCapture', { mode: 'have' });
   };
 
   const handleWantPlant = () => {
-    navigation.navigate('AddPlant', { status: 'Planned' });
+    if (cameraStatus === 'denied') {
+      requestPermission();
+      return;
+    }
+    if (cameraStatus === 'undetermined') {
+      grantForDemo();
+    }
+    navigation.navigate('CameraCapture', { mode: 'want' });
   };
 
   const handleMyPlants = () => {
@@ -220,4 +227,3 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
 });
-

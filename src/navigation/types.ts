@@ -3,6 +3,23 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 
+// ──────────────────────────── Capture Types ─────────────────────
+
+/** Mode selected on the capture screen */
+export type CaptureMode = 'have' | 'want';
+
+/** Data structure handed off from the capture screen to the next step */
+export interface CaptureData {
+  /** Whether the user has a plant or wants a plant */
+  mode: CaptureMode;
+  /** URI of the captured photo, or null if none */
+  photo: string | null;
+  /** URI of the recorded audio clip, or null if none */
+  audioNote: string | null;
+  /** Free-form text note, or empty string if none */
+  textNote: string;
+}
+
 // ──────────────────────────── Bottom Tabs ───────────────────────
 
 export type MainTabParamList = {
@@ -16,9 +33,9 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
   PlantDetail: { plantId?: string };
   AreaDetail: { areaId?: string };
-  AddPlant: { status?: string } | undefined;
-  Analysis: { plantId?: string };
-  CameraCapture: undefined;
+  AddPlant: { status?: string; captureData?: CaptureData } | undefined;
+  Analysis: { plantId?: string; captureData?: CaptureData };
+  CameraCapture: { mode?: CaptureMode } | undefined;
   ComponentShowcase: undefined;
 };
 
@@ -39,3 +56,4 @@ declare global {
     interface RootParamList extends RootStackParamList {}
   }
 }
+
