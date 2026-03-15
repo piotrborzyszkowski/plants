@@ -21,7 +21,7 @@ export const AddPlantScreen: React.FC<Props> = () => {
         ]}
       >
         <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-          ➕ Add Plant
+          Add Plant
         </Text>
         <Text
           style={[
@@ -46,4 +46,3 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
-

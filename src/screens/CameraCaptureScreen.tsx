@@ -453,7 +453,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       >
         {/* App Bar — no back button (this is home) */}
         <AppBar
-          title="🌿 Plantera"
+          title="Plantera"
           rightAction={
             <Button
               variant="icon"
@@ -655,4 +655,3 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
 });
-

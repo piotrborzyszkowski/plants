@@ -134,7 +134,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     <Screen scroll>
       {/* ── Header ── */}
       <AppBar
-        title="🌿 Plantera"
+        title="Plantera"
         rightAction={
           <Button
             variant="icon"

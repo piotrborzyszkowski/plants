@@ -1,40 +1,48 @@
 import React from 'react';
-import { Text, StyleSheet } from 'react-native';
-import { useTheme } from '../theme';
+import { StyleSheet } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 /**
- * Minimal icon mapping using unicode / emoji characters.
+ * Icon component backed by @expo/vector-icons (Ionicons + MaterialCommunityIcons).
  *
- * This keeps Alpha1 dependency-free while providing the required icon set.
- * Can be swapped for @expo/vector-icons when the project is run in Expo.
+ * All icon names used across the app are mapped to real vector icons that render
+ * correctly in both Expo Go and development builds.
  */
-const ICON_MAP = {
-  camera: '📷',
-  plant: '🌱',
-  area: '🏠',
-  voice: '🎤',
-  settings: '⚙️',
-  back: '‹',
-  chevronRight: '›',
-  plus: '+',
-  search: '🔍',
-  close: '✕',
-  check: '✓',
-  leaf: '🍃',
-  sun: '☀️',
-  water: '💧',
-  alert: '⚠️',
-  info: 'ℹ️',
-  help: '❓',
-  mic: '🎤',
-  play: '▶',
-  pause: '⏸',
-  stop: '⏹',
-  delete: '🗑',
-  image: '🖼',
-  record: '⏺',
-  arrowRight: '→',
-} as const;
+
+type IconLib = 'ion' | 'mci';
+
+interface IconEntry {
+  lib: IconLib;
+  glyph: string;
+}
+
+const ICON_MAP: Record<string, IconEntry> = {
+  camera:       { lib: 'ion', glyph: 'camera' },
+  plant:        { lib: 'mci', glyph: 'sprout' },
+  area:         { lib: 'ion', glyph: 'grid-outline' },
+  voice:        { lib: 'ion', glyph: 'mic' },
+  settings:     { lib: 'ion', glyph: 'settings-sharp' },
+  back:         { lib: 'ion', glyph: 'chevron-back' },
+  chevronRight: { lib: 'ion', glyph: 'chevron-forward' },
+  plus:         { lib: 'ion', glyph: 'add' },
+  search:       { lib: 'ion', glyph: 'search' },
+  close:        { lib: 'ion', glyph: 'close' },
+  check:        { lib: 'ion', glyph: 'checkmark' },
+  leaf:         { lib: 'ion', glyph: 'leaf' },
+  sun:          { lib: 'ion', glyph: 'sunny' },
+  water:        { lib: 'ion', glyph: 'water' },
+  alert:        { lib: 'ion', glyph: 'alert-circle' },
+  info:         { lib: 'ion', glyph: 'information-circle' },
+  help:         { lib: 'ion', glyph: 'help-circle' },
+  mic:          { lib: 'ion', glyph: 'mic' },
+  play:         { lib: 'ion', glyph: 'play' },
+  pause:        { lib: 'ion', glyph: 'pause' },
+  stop:         { lib: 'ion', glyph: 'stop' },
+  delete:       { lib: 'ion', glyph: 'trash' },
+  image:        { lib: 'ion', glyph: 'image' },
+  record:       { lib: 'ion', glyph: 'radio-button-on' },
+  arrowRight:   { lib: 'ion', glyph: 'arrow-forward' },
+};
 
 export type IconName = keyof typeof ICON_MAP;
 
@@ -44,32 +52,32 @@ interface IconProps {
   color?: string;
 }
 
-export const Icon: React.FC<IconProps> = ({ name, size, color }) => {
-  const { iconSizes, colors } = useTheme();
-  const resolvedSize = size ?? iconSizes.lg;
-  const resolvedColor = color ?? colors.text;
+export const Icon: React.FC<IconProps> = ({ name, size = 24, color }) => {
+  const entry = ICON_MAP[name];
 
-  // "back" and "close" are text glyphs that should match the font weight
-  const isGlyph = name === 'back' || name === 'close' || name === 'plus'
-    || name === 'check' || name === 'chevronRight' || name === 'play'
-    || name === 'pause' || name === 'stop' || name === 'record'
-    || name === 'arrowRight';
+  if (!entry) {
+    // Fallback — should never happen if IconName is typed correctly
+    return null;
+  }
+
+  if (entry.lib === 'mci') {
+    return (
+      <MaterialCommunityIcons
+        name={entry.glyph as any}
+        size={size}
+        color={color}
+        style={styles.icon}
+      />
+    );
+  }
 
   return (
-    <Text
-      style={[
-        styles.icon,
-        {
-          fontSize: resolvedSize,
-          lineHeight: resolvedSize * 1.2,
-          color: isGlyph ? resolvedColor : undefined,
-        },
-        isGlyph && { fontWeight: '600' },
-      ]}
-      accessibilityLabel={name}
-    >
-      {ICON_MAP[name]}
-    </Text>
+    <Ionicons
+      name={entry.glyph as any}
+      size={size}
+      color={color}
+      style={styles.icon}
+    />
   );
 };
 
@@ -78,3 +86,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+

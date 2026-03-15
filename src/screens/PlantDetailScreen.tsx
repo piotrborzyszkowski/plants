@@ -22,7 +22,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ route }) => {
         ]}
       >
         <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-          🌱 Plant Detail
+          Plant Detail
         </Text>
         <Text
           style={[
@@ -55,4 +55,3 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
-

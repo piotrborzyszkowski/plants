@@ -20,7 +20,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     <Screen>
       <View style={{ paddingTop: spacing.xl }}>
         <Text style={[typography.h1, { color: colors.text, marginBottom: spacing.sm }]}>
-          🪴 My Plants
+          My Plants
         </Text>
         <Text
           style={[
@@ -60,7 +60,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
                 />
               </View>
               <Text style={[typography.caption, { color: colors.textSecondary, marginTop: spacing.xs }]}>
-                📍 {item.area}
+                {item.area}
               </Text>
             </Card>
           )}
@@ -77,4 +77,3 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     </Screen>
   );
 };
-

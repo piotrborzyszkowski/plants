@@ -1,6 +1,6 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
 import { CameraCaptureScreen, MyPlantsScreen } from '../screens';
 import type { MainTabParamList } from './types';
@@ -34,7 +34,7 @@ export const MainTabNavigator: React.FC = () => {
         options={{
           tabBarLabel: 'Capture',
           tabBarIcon: ({ color, size }) => (
-            <Text style={{ fontSize: size, color }}>📷</Text>
+            <Ionicons name="camera" size={size} color={color} />
           ),
         }}
       />
@@ -44,7 +44,7 @@ export const MainTabNavigator: React.FC = () => {
         options={{
           tabBarLabel: 'My Plants',
           tabBarIcon: ({ color, size }) => (
-            <Text style={{ fontSize: size, color }}>🪴</Text>
+            <MaterialCommunityIcons name="sprout" size={size} color={color} />
           ),
         }}
       />
