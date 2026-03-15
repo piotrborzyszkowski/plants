@@ -100,11 +100,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       textNote: textNote.trim(),
     };
 
-    if (mode === 'have') {
-      navigation.navigate('Analysis', { captureData });
-    } else {
-      navigation.navigate('AddPlant', { captureData });
-    }
+    navigation.navigate('AddPlant', { captureData });
   }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation]);
 
   const handleMicPress = useCallback(() => {
