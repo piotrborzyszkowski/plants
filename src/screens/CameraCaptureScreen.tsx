@@ -14,9 +14,27 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useAudioRecording } from '../hooks';
 import type { CaptureMode, CaptureData } from '../navigation/types';
+
+// Lazy-load expo-camera — native module may not be present in Expo Go
+let CameraViewComponent: any = null;
+let useCameraPermissionsHook: any = null;
+try {
+  const mod = require('expo-camera');
+  CameraViewComponent = mod.CameraView;
+  useCameraPermissionsHook = mod.useCameraPermissions;
+} catch {
+  // Expected in Expo Go; camera will show a fallback placeholder.
+}
+
+/** No-op hook when expo-camera is missing */
+const noOpPermissionHook = (): [any, () => Promise<any>] => [
+  null,
+  async () => ({ granted: false, canAskAgain: false }),
+];
+
+const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
 
 const MODE_TABS = [
   { key: 'have', label: 'Have plant' },
@@ -43,7 +61,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const [textNote, setTextNote] = useState('');
 
   // ── Camera ──
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [cameraPermission, requestCameraPermission] = usePermissions();
   const cameraRef = useRef<any>(null);
 
   // ── Audio ──
@@ -113,9 +131,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       );
     }
 
-    if (cameraPermission?.granted) {
+    if (cameraPermission?.granted && CameraViewComponent) {
       return (
-        <CameraView
+        <CameraViewComponent
           ref={cameraRef}
           style={[styles.cameraFill, { borderRadius: radii.xl }]}
           facing="back"
@@ -150,9 +168,11 @@ export const CameraCaptureScreen: React.FC<any> = () => {
             { color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
           ]}
         >
-          {cameraPermission?.canAskAgain !== false
-            ? 'Tap to enable camera'
-            : 'Camera access denied.\nGrant permission in settings.'}
+          {!CameraViewComponent
+            ? 'Camera requires a development build.\nUse a dev build to enable camera.'
+            : cameraPermission?.canAskAgain !== false
+              ? 'Tap to enable camera'
+              : 'Camera access denied.\nGrant permission in settings.'}
         </Text>
       </TouchableOpacity>
     );
