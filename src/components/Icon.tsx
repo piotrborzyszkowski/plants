@@ -32,6 +32,7 @@ const ICON_MAP = {
   forward: '→',
   delete: '🗑️',
   image: '🖼️',
+  noImage: '🚫',
 } as const;
 
 export type IconName = keyof typeof ICON_MAP;

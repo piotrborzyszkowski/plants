@@ -69,6 +69,10 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
     // Placeholder – settings not yet implemented
   };
 
+  const handleCancel = () => {
+    navigation.goBack();
+  };
+
   // ── Audio button handler ──
   const handleAudioPress = () => {
     switch (audio.status) {
@@ -153,7 +157,6 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
               ]}
             >
               {hasPhoto ? (
-                // Photo captured – show mock preview
                 <View style={styles.previewContent}>
                   <Icon name="image" size={64} color={colors.primary} />
                   <Text
@@ -164,38 +167,28 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
                   >
                     Zdjęcie zrobione ✓
                   </Text>
-                  <Text
-                    style={[
-                      typography.caption,
-                      { color: colors.textMuted, marginTop: spacing.xs },
-                    ]}
-                  >
-                    {photoUri}
-                  </Text>
                 </View>
               ) : (
-                // No photo yet – show camera placeholder
+                // No photo – show "no image" placeholder (matches mockup)
                 <View style={styles.previewContent}>
-                  <Icon name="camera" size={64} color={colors.textMuted} />
-                  <Text
-                    style={[
-                      typography.bodySmall,
-                      { color: colors.textMuted, marginTop: spacing.sm },
-                    ]}
-                  >
-                    Podgląd kamery
+                  <Text style={{ fontSize: 72, color: colors.textMuted, opacity: 0.6 }}>
+                    🖼
                   </Text>
+                  <View style={styles.noImageSlash}>
+                    <View
+                      style={[
+                        styles.slashLine,
+                        { backgroundColor: colors.textMuted },
+                      ]}
+                    />
+                  </View>
                 </View>
               )}
             </View>
           </View>
 
           {/* ── Notes section ── */}
-          <View
-            style={{
-              paddingHorizontal: spacing.screenPadding,
-            }}
-          >
+          <View style={{ paddingHorizontal: spacing.screenPadding }}>
             <Text
               style={[
                 typography.bodySmall,
@@ -209,23 +202,12 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
               Notatka (opcjonalnie)
             </Text>
 
-            {/* ── Audio recorder ── */}
-            <View
-              style={[
-                styles.audioSection,
-                {
-                  backgroundColor: colors.surface,
-                  borderRadius: radii.lg,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  padding: spacing.md,
-                  marginBottom: spacing.ms,
-                },
-              ]}
-            >
-              {audio.status === 'idle' && (
+            {/* ── Idle: mic button + text field side by side ── */}
+            {audio.status === 'idle' && (
+              <View style={styles.notesRow}>
+                {/* Mic button (left) */}
                 <TouchableOpacity
-                  style={styles.audioRow}
+                  style={styles.micColumn}
                   onPress={handleAudioPress}
                   activeOpacity={0.7}
                   accessibilityRole="button"
@@ -233,85 +215,130 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
                 >
                   <View
                     style={[
-                      styles.micCircle,
+                      styles.micCircleLarge,
                       {
-                        backgroundColor: colors.primarySoft,
-                        width: 44,
-                        height: 44,
-                        borderRadius: 22,
+                        borderWidth: 2,
+                        borderColor: colors.border,
+                        backgroundColor: colors.surface,
                       },
                     ]}
                   >
-                    <Icon name="mic" size={24} color={colors.primary} />
+                    <Icon name="mic" size={32} color={colors.textMuted} />
                   </View>
                   <Text
                     style={[
-                      typography.body,
-                      { color: colors.text, marginLeft: spacing.ms },
+                      typography.caption,
+                      { color: colors.textSecondary, marginTop: spacing.xs },
                     ]}
                   >
                     Nagraj notatkę
                   </Text>
                 </TouchableOpacity>
-              )}
 
-              {audio.status === 'recording' && (
+                {/* Text field (right) */}
+                <View style={styles.textFieldWrapper}>
+                  <TextField
+                    placeholder="Dodaj tekstową notatkę (opcjonalnie)"
+                    value={textNote}
+                    onChangeText={setTextNote}
+                    multiline
+                    numberOfLines={3}
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* ── Recording state ── */}
+            {audio.status === 'recording' && (
+              <View>
                 <TouchableOpacity
-                  style={styles.audioRow}
+                  style={[
+                    styles.audioCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderRadius: radii.lg,
+                      borderWidth: 1,
+                      borderColor: colors.statusError,
+                      padding: spacing.md,
+                      marginBottom: spacing.ms,
+                    },
+                  ]}
                   onPress={handleAudioPress}
                   activeOpacity={0.7}
                   accessibilityRole="button"
                   accessibilityLabel="Zatrzymaj nagrywanie"
                 >
-                  <View
-                    style={[
-                      styles.micCircle,
-                      {
-                        backgroundColor: colors.statusErrorSoft,
-                        width: 44,
-                        height: 44,
-                        borderRadius: 22,
-                      },
-                    ]}
-                  >
-                    <Icon name="record" size={20} color={colors.statusError} />
-                  </View>
-                  <View style={{ marginLeft: spacing.ms, flex: 1 }}>
-                    <Text style={[typography.body, { color: colors.statusError }]}>
-                      Nagrywanie… {audio.durationFormatted}
-                    </Text>
-                    <Text style={[typography.caption, { color: colors.textMuted }]}>
-                      Kliknij, by zatrzymać
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {(audio.status === 'recorded' || audio.status === 'playing') && (
-                <View>
                   <View style={styles.audioRow}>
-                    {/* Waveform placeholder */}
                     <View
                       style={[
-                        styles.waveformBar,
+                        styles.micCircle,
                         {
-                          backgroundColor: colors.primarySoft,
-                          borderRadius: radii.sm,
-                          flex: 1,
-                          height: 36,
-                          justifyContent: 'center',
-                          paddingHorizontal: spacing.ms,
+                          backgroundColor: colors.statusErrorSoft,
+                          width: 44,
+                          height: 44,
+                          borderRadius: 22,
                         },
                       ]}
                     >
-                      <Text style={[typography.caption, { color: colors.primary }]}>
-                        {audio.status === 'playing'
-                          ? `▶ ${audio.playbackFormatted} / ${audio.durationFormatted}`
-                          : `🎵 ${audio.durationFormatted}`}
+                      <Icon name="record" size={20} color={colors.statusError} />
+                    </View>
+                    <View style={{ marginLeft: spacing.ms, flex: 1 }}>
+                      <Text style={[typography.body, { color: colors.statusError }]}>
+                        Nagrywanie… {audio.durationFormatted}
+                      </Text>
+                      <Text style={[typography.caption, { color: colors.textMuted }]}>
+                        Kliknij, by zatrzymać
                       </Text>
                     </View>
                   </View>
+                </TouchableOpacity>
+                <TextField
+                  placeholder="Dodaj tekstową notatkę (opcjonalnie)"
+                  value={textNote}
+                  onChangeText={setTextNote}
+                  multiline
+                  numberOfLines={3}
+                />
+              </View>
+            )}
 
+            {/* ── Recorded / Playing state ── */}
+            {(audio.status === 'recorded' || audio.status === 'playing') && (
+              <View>
+                <View
+                  style={[
+                    styles.audioCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderRadius: radii.lg,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      padding: spacing.md,
+                      marginBottom: spacing.ms,
+                    },
+                  ]}
+                >
+                  {/* Waveform bar */}
+                  <View
+                    style={[
+                      styles.waveformBar,
+                      {
+                        backgroundColor: colors.primarySoft,
+                        borderRadius: radii.sm,
+                        height: 36,
+                        justifyContent: 'center',
+                        paddingHorizontal: spacing.ms,
+                      },
+                    ]}
+                  >
+                    <Text style={[typography.caption, { color: colors.primary }]}>
+                      {audio.status === 'playing'
+                        ? `▶ ${audio.playbackFormatted} / ${audio.durationFormatted}`
+                        : `🎵 ${audio.durationFormatted}`}
+                    </Text>
+                  </View>
+
+                  {/* Play/Delete actions */}
                   <View
                     style={[
                       styles.audioActions,
@@ -371,17 +398,15 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
                     </TouchableOpacity>
                   </View>
                 </View>
-              )}
-            </View>
-
-            {/* ── Text note ── */}
-            <TextField
-              placeholder="Dodaj tekstową notatkę (opcjonalnie)"
-              value={textNote}
-              onChangeText={setTextNote}
-              multiline
-              numberOfLines={3}
-            />
+                <TextField
+                  placeholder="Dodaj tekstową notatkę (opcjonalnie)"
+                  value={textNote}
+                  onChangeText={setTextNote}
+                  multiline
+                  numberOfLines={3}
+                />
+              </View>
+            )}
           </View>
         </ScrollView>
 
@@ -391,46 +416,45 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
             styles.bottomBar,
             {
               paddingHorizontal: spacing.screenPadding,
-              paddingVertical: spacing.ms,
+              paddingTop: spacing.ms,
+              paddingBottom: spacing.md,
               backgroundColor: colors.surface,
               borderTopWidth: 1,
               borderTopColor: colors.border,
             },
           ]}
         >
-          {/* Thumbnail (left) */}
-          <View
+          {/* Left – Cancel (X) button */}
+          <TouchableOpacity
             style={[
-              styles.thumbnail,
+              styles.cancelButton,
               {
                 width: 48,
                 height: 48,
                 borderRadius: radii.md,
-                backgroundColor: hasPhoto ? colors.primarySoft : colors.surfaceVariant,
+                backgroundColor: colors.surfaceVariant,
                 borderWidth: 1,
                 borderColor: colors.border,
               },
             ]}
+            onPress={handleCancel}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Anuluj"
           >
-            {hasPhoto ? (
-              <Icon name="image" size={24} color={colors.primary} />
-            ) : (
-              <Icon name="camera" size={20} color={colors.textMuted} />
-            )}
-          </View>
+            <Icon name="close" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
 
-          {/* Center – capture button + label */}
+          {/* Center – shutter button + label */}
           <View style={styles.captureCenter}>
             <TouchableOpacity
               style={[
                 styles.shutterButton,
                 {
-                  width: 64,
-                  height: 64,
-                  borderRadius: 32,
-                  backgroundColor: colors.surface,
-                  borderWidth: 3,
-                  borderColor: colors.primary,
+                  width: 72,
+                  height: 72,
+                  borderRadius: 36,
+                  backgroundColor: colors.primary,
                   ...shadows.md,
                 },
               ]}
@@ -439,12 +463,15 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
               accessibilityRole="button"
               accessibilityLabel={CAPTURE_COPY[mode]}
             >
+              {/* White ring inside */}
               <View
                 style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 26,
-                  backgroundColor: colors.primary,
+                  width: 58,
+                  height: 58,
+                  borderRadius: 29,
+                  borderWidth: 3,
+                  borderColor: colors.textOnPrimary,
+                  backgroundColor: 'transparent',
                 }}
               />
             </TouchableOpacity>
@@ -463,15 +490,17 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
             </Text>
           </View>
 
-          {/* Right – "Dalej" button */}
+          {/* Right – "→ Dalej" rounded rectangle button */}
           <TouchableOpacity
             style={[
               styles.nextButton,
               {
-                width: 48,
-                height: 48,
-                borderRadius: 24,
                 backgroundColor: canProceed ? colors.primary : colors.disabledBg,
+                borderRadius: radii.md,
+                paddingVertical: spacing.ms,
+                paddingHorizontal: spacing.md,
+                flexDirection: 'row',
+                alignItems: 'center',
                 ...shadows.sm,
               },
             ]}
@@ -483,9 +512,20 @@ export const CameraCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
           >
             <Icon
               name="forward"
-              size={24}
+              size={18}
               color={canProceed ? colors.textOnPrimary : colors.disabled}
             />
+            <Text
+              style={[
+                typography.button,
+                {
+                  color: canProceed ? colors.textOnPrimary : colors.disabled,
+                  marginLeft: spacing.xs,
+                },
+              ]}
+            >
+              Dalej
+            </Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -507,7 +547,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  audioSection: {},
+  noImageSlash: {
+    position: 'absolute',
+    width: 80,
+    height: 80,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  slashLine: {
+    width: 100,
+    height: 3,
+    borderRadius: 2,
+    transform: [{ rotate: '-45deg' }],
+  },
+  notesRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  micColumn: {
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  micCircleLarge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  textFieldWrapper: {
+    flex: 1,
+  },
+  audioCard: {},
   audioRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -530,7 +601,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  thumbnail: {
+  cancelButton: {
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -541,9 +612,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  nextButton: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  nextButton: {},
 });
 
