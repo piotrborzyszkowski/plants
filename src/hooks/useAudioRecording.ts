@@ -1,18 +1,18 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import {
+  useAudioRecorder,
+  useAudioRecorderState,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioPlayerStatus,
+} from 'expo-audio';
 
 export type AudioRecordingState = 'idle' | 'recording' | 'recorded';
 
-// Lazy-load expo-av — the native module (ExponentAV) is NOT present in Expo Go,
-// so a direct import would crash the app at bundle time.
-let AudioModule: any = null;
-try {
-  AudioModule = require('expo-av').Audio;
-} catch {
-  // Expected in Expo Go; audio features will be disabled gracefully.
-}
-
 interface UseAudioRecordingReturn {
-  /** Whether the native audio module is available (false in Expo Go) */
+  /** expo-audio is available in Expo Go for SDK 55 */
   isAvailable: boolean;
   /** Current state of the audio recording flow */
   state: AudioRecordingState;
@@ -36,81 +36,64 @@ interface UseAudioRecordingReturn {
 
 export function useAudioRecording(): UseAudioRecordingReturn {
   const [state, setState] = useState<AudioRecordingState>('idle');
-  const [duration, setDuration] = useState(0);
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const recordingRef = useRef<any>(null);
-  const soundRef = useRef<any>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // expo-audio recorder (SDK 55 replacement for expo-av)
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(recorder, 500);
 
-  const isAvailable = AudioModule !== null;
+  // Playback via expo-audio player — source set when a recording is available
+  const player = useAudioPlayer(audioUri ? { uri: audioUri } : null);
+  const playerStatus = useAudioPlayerStatus(player);
 
-  // Cleanup on unmount
+  // Keep isPlaying in sync with the player
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      recordingRef.current?.stopAndUnloadAsync?.().catch(() => {});
-      soundRef.current?.unloadAsync?.().catch(() => {});
-    };
-  }, []);
+    setIsPlaying(playerStatus.playing);
+  }, [playerStatus.playing]);
+
+  // Derive duration: while recording use recorderState, after recording use stored value
+  const storedDurationRef = useRef(0);
+  const duration =
+    state === 'recording'
+      ? Math.floor(recorderState.durationMillis / 1000)
+      : storedDurationRef.current;
 
   const startRecording = useCallback(async () => {
-    if (!AudioModule) return;
-
     try {
-      const { status } = await AudioModule.requestPermissionsAsync();
-      if (status !== 'granted') return;
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) return;
 
-      await AudioModule.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: true,
       });
 
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-
-      const { recording } = await AudioModule.Recording.createAsync(
-        AudioModule.RecordingOptionsPresets.HIGH_QUALITY
-      );
-
-      recordingRef.current = recording;
-      setState('recording');
-      setDuration(0);
       setAudioUri(null);
+      storedDurationRef.current = 0;
+      setState('recording');
 
-      const startTime = Date.now();
-      timerRef.current = setInterval(() => {
-        setDuration(Math.floor((Date.now() - startTime) / 1000));
-      }, 500);
+      await recorder.prepareToRecordAsync();
+      recorder.record();
     } catch (error) {
       console.warn('Failed to start recording:', error);
+      setState('idle');
     }
-  }, []);
+  }, [recorder]);
 
   const stopRecording = useCallback(async () => {
     try {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+      await recorder.stop();
 
-      if (!recordingRef.current) return;
+      const uri = recorder.uri;
 
-      await recordingRef.current.stopAndUnloadAsync();
-      const uri = recordingRef.current.getURI();
-      recordingRef.current = null;
-
-      if (AudioModule) {
-        await AudioModule.setAudioModeAsync({
-          allowsRecordingIOS: false,
-          playsInSilentModeIOS: true,
-        });
-      }
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
 
       if (uri) {
+        storedDurationRef.current = Math.floor(recorderState.durationMillis / 1000);
         setAudioUri(uri);
         setState('recorded');
       } else {
@@ -120,74 +103,40 @@ export function useAudioRecording(): UseAudioRecordingReturn {
       console.warn('Failed to stop recording:', error);
       setState('idle');
     }
-  }, []);
+  }, [recorder, recorderState.durationMillis]);
 
   const playAudio = useCallback(async () => {
-    if (!audioUri || !AudioModule) return;
-
+    if (!audioUri) return;
     try {
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-      }
-
-      const { sound } = await AudioModule.Sound.createAsync(
-        { uri: audioUri },
-        { shouldPlay: true }
-      );
-
-      soundRef.current = sound;
-      setIsPlaying(true);
-
-      sound.setOnPlaybackStatusUpdate((status: any) => {
-        if (status.isLoaded && status.didJustFinish) {
-          setIsPlaying(false);
-        }
-      });
+      player.seekTo(0);
+      player.play();
     } catch (error) {
       console.warn('Failed to play audio:', error);
-      setIsPlaying(false);
     }
-  }, [audioUri]);
+  }, [audioUri, player]);
 
   const pauseAudio = useCallback(async () => {
     try {
-      if (soundRef.current) {
-        await soundRef.current.pauseAsync();
-      }
-      setIsPlaying(false);
+      player.pause();
     } catch (error) {
       console.warn('Failed to pause audio:', error);
     }
-  }, []);
+  }, [player]);
 
   const deleteRecording = useCallback(async () => {
     try {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-
-      if (recordingRef.current) {
-        await recordingRef.current.stopAndUnloadAsync().catch(() => {});
-        recordingRef.current = null;
-      }
-
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync().catch(() => {});
-        soundRef.current = null;
-      }
-
+      player.pause();
       setAudioUri(null);
-      setDuration(0);
+      storedDurationRef.current = 0;
       setIsPlaying(false);
       setState('idle');
     } catch (error) {
       console.warn('Failed to delete recording:', error);
     }
-  }, []);
+  }, [player]);
 
   return {
-    isAvailable,
+    isAvailable: true, // expo-audio is bundled in Expo Go for SDK 55
     state,
     duration,
     audioUri,
