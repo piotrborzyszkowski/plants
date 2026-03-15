@@ -228,10 +228,12 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       return (
         <TouchableOpacity
           style={[
-            styles.micButton,
+            styles.recordingButton,
             {
               backgroundColor: colors.statusErrorSoft,
-              borderRadius: radii.full,
+              borderRadius: radii.pill,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.sm,
             },
           ]}
           onPress={handleMicPress}
@@ -248,12 +250,14 @@ export const CameraCaptureScreen: React.FC<any> = () => {
                 typography.caption,
                 { color: colors.statusError, marginLeft: spacing.xs },
               ]}
+              numberOfLines={1}
             >
               {formatDuration(audio.duration)}
             </Text>
           </View>
           <Text
             style={[typography.caption, { color: colors.statusError, marginTop: 2 }]}
+            numberOfLines={1}
           >
             Listening…
           </Text>
@@ -583,6 +587,11 @@ const styles = StyleSheet.create({
   micButton: {
     width: 48,
     height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  recordingButton: {
+    minWidth: 80,
     justifyContent: 'center',
     alignItems: 'center',
   },
