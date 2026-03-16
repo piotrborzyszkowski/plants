@@ -1,48 +1,507 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
 import { useTheme } from '../theme';
-import type { RootStackScreenProps } from '../navigation/types';
+import { Screen, Card, Button, Chip, TextField, Icon } from '../components';
+import { useData, useAreas } from '../data';
+import { PlantStatus } from '../models';
+import type { CreatePlantInput } from '../models';
+import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AddPlant'>;
 
-export const AddPlantScreen: React.FC<Props> = () => {
-  const { colors, typography, spacing, radii } = useTheme();
+/** Derive default PlantStatus from route params. */
+function deriveStatus(captureData?: CaptureData, statusParam?: string): PlantStatus {
+  if (captureData?.mode === 'have') return PlantStatus.EXISTING;
+  if (captureData?.mode === 'want') return PlantStatus.PLANNED;
+  if (statusParam === 'PLANNED') return PlantStatus.PLANNED;
+  return PlantStatus.EXISTING;
+}
 
-  return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { colors, typography, spacing, radii, shadows } = useTheme();
+  const { addPlant } = useData();
+  const { areas } = useAreas();
+
+  const captureData = route.params?.captureData;
+  const statusParam = route.params?.status;
+
+  // ── Form state ──
+
+  const [name, setName] = useState('');
+  const [species, setSpecies] = useState('');
+  const [status, setStatus] = useState<PlantStatus>(deriveStatus(captureData, statusParam));
+  const [areaId, setAreaId] = useState<string | null>(null);
+  const [notes, setNotes] = useState(captureData?.textNote ?? '');
+  const [watering, setWatering] = useState('');
+  const [light, setLight] = useState('');
+  const [otherCare, setOtherCare] = useState('');
+  const [showAreaPicker, setShowAreaPicker] = useState(false);
+
+  // ── Validation ──
+
+  const [nameError, setNameError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // ── Derived ──
+
+  const photoUri = captureData?.photo ?? null;
+  const audioUri = captureData?.audioNote ?? null;
+
+  const selectedArea = useMemo(
+    () => (areaId ? areas.find((a) => a.id === areaId) ?? null : null),
+    [areas, areaId],
+  );
+
+  // ── Handlers ──
+
+  const handleSave = useCallback(async () => {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setNameError('Plant name is required');
+      return;
+    }
+    setNameError('');
+    setSaving(true);
+
+    try {
+      const input: CreatePlantInput = {
+        name: trimmedName,
+        species: species.trim(),
+        status,
+        areaId,
+        notes: notes.trim(),
+        watering: watering.trim(),
+        light: light.trim(),
+        otherCare: otherCare.trim(),
+        plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
+        photoUris: photoUri ? [photoUri] : [],
+        voiceNoteUris: audioUri ? [audioUri] : [],
+      };
+
+      const plant = await addPlant(input);
+      navigation.replace('PlantDetail', { plantId: plant.id });
+    } catch (error) {
+      console.error('[AddPlant] Save failed:', error);
+      setSaving(false);
+    }
+  }, [name, species, status, areaId, notes, watering, light, otherCare, photoUri, audioUri, addPlant, navigation]);
+
+  // ── Section: Photo & Name ──
+
+  const renderPhotoSection = () => (
+    <View style={[styles.photoRow, { gap: spacing.md }]}>
       <View
         style={[
-          styles.placeholder,
+          styles.photoContainer,
           {
-            backgroundColor: colors.primarySoft,
-            borderRadius: radii.xl,
-            padding: spacing.xl,
+            borderRadius: radii.lg,
+            backgroundColor: colors.surfaceVariant,
+            borderWidth: 1,
+            borderColor: colors.border,
           },
         ]}
       >
-        <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-          Add Plant
-        </Text>
-        <Text
-          style={[
-            typography.caption,
-            { color: colors.textSecondary, textAlign: 'center', marginTop: spacing.lg },
-          ]}
-        >
-          Form to manually add a new plant will be built here.
-        </Text>
+        {photoUri ? (
+          <Image
+            source={{ uri: photoUri }}
+            style={[styles.photo, { borderRadius: radii.lg }]}
+            resizeMode="cover"
+          />
+        ) : (
+          <Icon name="plant" size={36} color={colors.textMuted} />
+        )}
+      </View>
+
+      <View style={styles.nameColumn}>
+        <TextField
+          label="Plant name *"
+          placeholder="e.g. Monstera Deliciosa"
+          value={name}
+          onChangeText={(text) => {
+            setName(text);
+            if (nameError) setNameError('');
+          }}
+          error={nameError}
+          autoFocus
+        />
+        <View style={{ height: spacing.sm }} />
+        <TextField
+          label="Species (optional)"
+          placeholder="e.g. Monstera"
+          value={species}
+          onChangeText={setSpecies}
+        />
       </View>
     </View>
+  );
+
+  // ── Section: Status ──
+
+  const renderStatusSection = () => (
+    <View style={[styles.section, { gap: spacing.sm }]}>
+      <Text style={[typography.bodySmall, { color: colors.text, fontWeight: '500' }]}>
+        Status
+      </Text>
+      <View style={[styles.chipRow, { gap: spacing.sm }]}>
+        <Chip
+          label="Existing"
+          icon="plant"
+          variant="existing"
+          selected={status === PlantStatus.EXISTING}
+          onPress={() => setStatus(PlantStatus.EXISTING)}
+        />
+        <Chip
+          label="Planned"
+          icon="leaf"
+          variant="planned"
+          selected={status === PlantStatus.PLANNED}
+          onPress={() => setStatus(PlantStatus.PLANNED)}
+        />
+      </View>
+    </View>
+  );
+
+  // ── Section: Area ──
+
+  const renderAreaSection = () => (
+    <View style={[styles.section, { gap: spacing.sm }]}>
+      <Text style={[typography.bodySmall, { color: colors.text, fontWeight: '500' }]}>
+        Area
+      </Text>
+
+      <TouchableOpacity
+        style={[
+          styles.areaRow,
+          {
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radii.lg,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.ms,
+          },
+        ]}
+        onPress={() => setShowAreaPicker(!showAreaPicker)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel="Select area"
+      >
+        <Icon name="area" size={20} color={colors.textSecondary} />
+        <Text
+          style={[
+            typography.body,
+            {
+              color: selectedArea ? colors.text : colors.textMuted,
+              flex: 1,
+              marginLeft: spacing.sm,
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {selectedArea ? selectedArea.name : 'No area selected'}
+        </Text>
+        <Icon
+          name={showAreaPicker ? 'back' : 'chevronRight'}
+          size={18}
+          color={colors.textMuted}
+        />
+      </TouchableOpacity>
+
+      {showAreaPicker && (
+        <View
+          style={[
+            styles.areaPicker,
+            {
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: radii.lg,
+              padding: spacing.ms,
+              gap: spacing.sm,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={[
+              styles.areaOption,
+              {
+                backgroundColor: !areaId ? colors.primarySoft : colors.surfaceVariant,
+                borderRadius: radii.md,
+                paddingHorizontal: spacing.md,
+                paddingVertical: spacing.sm,
+              },
+            ]}
+            onPress={() => {
+              setAreaId(null);
+              setShowAreaPicker(false);
+            }}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: !areaId ? colors.primary : colors.textSecondary },
+              ]}
+            >
+              No area
+            </Text>
+          </TouchableOpacity>
+
+          {areas.map((area) => (
+            <TouchableOpacity
+              key={area.id}
+              style={[
+                styles.areaOption,
+                {
+                  backgroundColor:
+                    areaId === area.id ? colors.primarySoft : colors.surfaceVariant,
+                  borderRadius: radii.md,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.sm,
+                },
+              ]}
+              onPress={() => {
+                setAreaId(area.id);
+                setShowAreaPicker(false);
+              }}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  typography.bodySmall,
+                  {
+                    color:
+                      areaId === area.id ? colors.primary : colors.text,
+                    fontWeight: areaId === area.id ? '600' : '400',
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {area.name}
+              </Text>
+              {area.description ? (
+                <Text
+                  style={[
+                    typography.caption,
+                    { color: colors.textSecondary, marginTop: 2 },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {area.description}
+                </Text>
+              ) : null}
+            </TouchableOpacity>
+          ))}
+
+          {areas.length === 0 && (
+            <Text style={[typography.caption, { color: colors.textMuted, textAlign: 'center' }]}>
+              No areas created yet
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+
+  // ── Section: Notes ──
+
+  const renderNotesSection = () => (
+    <View style={styles.section}>
+      <TextField
+        label="Notes & conditions"
+        placeholder="Any notes about this plant…"
+        value={notes}
+        onChangeText={setNotes}
+        multiline
+        numberOfLines={3}
+      />
+    </View>
+  );
+
+  // ── Section: Maintenance ──
+
+  const renderMaintenanceSection = () => (
+    <Card style={{ marginTop: spacing.md }}>
+      <Text
+        style={[
+          typography.bodySmall,
+          { color: colors.text, fontWeight: '600', marginBottom: spacing.ms },
+        ]}
+      >
+        Maintenance
+      </Text>
+
+      <View style={{ gap: spacing.ms }}>
+        <TextField
+          label="Watering"
+          placeholder="e.g. Every 3 days, keep soil moist"
+          value={watering}
+          onChangeText={setWatering}
+        />
+        <TextField
+          label="Light"
+          placeholder="e.g. Bright indirect light"
+          value={light}
+          onChangeText={setLight}
+        />
+        <TextField
+          label="Other care"
+          placeholder="e.g. Mist leaves weekly"
+          value={otherCare}
+          onChangeText={setOtherCare}
+        />
+      </View>
+    </Card>
+  );
+
+  // ── Render ──
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.flex, { backgroundColor: colors.bg }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+    >
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { padding: spacing.screenPadding, paddingBottom: spacing.xxl + 80 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {renderPhotoSection()}
+
+        {renderStatusSection()}
+
+        {renderAreaSection()}
+
+        {renderNotesSection()}
+
+        {renderMaintenanceSection()}
+
+        {/* Voice note indicator */}
+        {audioUri && (
+          <View
+            style={[
+              styles.voiceNoteIndicator,
+              {
+                backgroundColor: colors.primarySoft,
+                borderRadius: radii.lg,
+                padding: spacing.ms,
+                marginTop: spacing.md,
+              },
+            ]}
+          >
+            <Icon name="mic" size={18} color={colors.primary} />
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.primary, marginLeft: spacing.sm },
+              ]}
+            >
+              Voice note attached
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Sticky Save button */}
+      <View
+        style={[
+          styles.bottomAction,
+          {
+            paddingHorizontal: spacing.screenPadding,
+            paddingVertical: spacing.ms,
+            backgroundColor: colors.bg,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+          },
+        ]}
+      >
+        <Button
+          variant="primary"
+          label={saving ? 'Saving…' : 'Save Plant'}
+          icon="check"
+          onPress={handleSave}
+          disabled={saving}
+        />
+      </View>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
   },
-  placeholder: {
+  scrollContent: {
+    flexGrow: 1,
+  },
+
+  // Photo & Name
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  photoContainer: {
+    width: 80,
+    height: 80,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  photo: {
+    width: '100%',
+    height: '100%',
+  },
+  nameColumn: {
+    flex: 1,
+  },
+
+  // Sections
+  section: {
+    marginTop: 16,
+  },
+
+  // Status
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+
+  // Area
+  areaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  areaPicker: {
+    // styles applied inline
+  },
+  areaOption: {
+    // styles applied inline
+  },
+
+  // Voice note
+  voiceNoteIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  // Bottom
+  bottomAction: {
+    width: '100%',
     alignItems: 'center',
   },
 });
+
