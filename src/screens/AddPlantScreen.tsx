@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,10 +8,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, Card, Button, Chip, TextField, Icon } from '../components';
 import { useData, useAreas } from '../data';
+import { usePlantAISuggestions } from '../hooks';
 import { PlantStatus } from '../models';
 import type { CreatePlantInput } from '../models';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
@@ -34,6 +36,11 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
 
+  // ── AI Suggestions ──
+
+  const { suggestions, isLoading: aiLoading } = usePlantAISuggestions(captureData);
+  const suggestionsApplied = useRef(false);
+
   // ── Form state ──
 
   const [name, setName] = useState('');
@@ -50,6 +57,21 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const [nameError, setNameError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // ── Apply AI suggestions once they arrive ──
+
+  useEffect(() => {
+    if (!suggestions || suggestionsApplied.current) return;
+    suggestionsApplied.current = true;
+
+    setName(suggestions.name);
+    setSpecies(suggestions.species);
+    setStatus(suggestions.status);
+    setNotes(suggestions.notes);
+    setWatering(suggestions.watering);
+    setLight(suggestions.light);
+    setOtherCare(suggestions.otherCare);
+  }, [suggestions]);
 
   // ── Derived ──
 
@@ -380,6 +402,31 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {/* AI suggestions loading banner */}
+        {aiLoading && (
+          <View
+            style={[
+              styles.aiBanner,
+              {
+                backgroundColor: colors.primarySoft,
+                borderRadius: radii.lg,
+                padding: spacing.ms,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.primary, marginLeft: spacing.sm },
+              ]}
+            >
+              Getting AI suggestions…
+            </Text>
+          </View>
+        )}
+
         {renderPhotoSection()}
 
         {renderStatusSection()}
@@ -449,6 +496,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
 
+  // AI banner
+  aiBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
   // Photo & Name
   photoRow: {
     flexDirection: 'row',
@@ -504,4 +557,3 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
-
