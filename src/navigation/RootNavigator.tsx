@@ -34,7 +34,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="PlantDetail"
         component={PlantDetailScreen}
-        options={{ title: 'Plant Detail' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="AreaDetail"
@@ -59,4 +59,3 @@ export const RootNavigator: React.FC = () => {
     </Stack.Navigator>
   );
 };
-
