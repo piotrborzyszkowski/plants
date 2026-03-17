@@ -16,6 +16,36 @@ export enum PlantStatus {
   EXISTING = 'EXISTING',
 }
 
+/**
+ * Derived health / attention state for a plant.
+ *
+ * This is NOT persisted — it is computed at read time by
+ * `derivePlantHealth()` so the UI can show the correct chip.
+ * Only HEALTHY and ATTENTION are visible in Alpha1; CRITICAL
+ * is reserved for future sensor / diagnostic data.
+ */
+export enum PlantHealth {
+  HEALTHY = 'HEALTHY',
+  ATTENTION = 'ATTENTION',
+  CRITICAL = 'CRITICAL',
+}
+
+/**
+ * Derive the health state of a plant from its current data.
+ *
+ * Heuristic (Alpha1):
+ *  – ATTENTION: watering OR light info is missing (empty string).
+ *  – HEALTHY: everything else.
+ *
+ * When real health signals (sensors, care logs, diagnostics) are
+ * available, only this function needs to change.
+ */
+export function derivePlantHealth(plant: Plant): PlantHealth {
+  const missingCareInfo = !plant.watering.trim() || !plant.light.trim();
+  if (missingCareInfo) return PlantHealth.ATTENTION;
+  return PlantHealth.HEALTHY;
+}
+
 // ──────────────────────────── Area ───────────────────────────────
 
 export interface Area {
@@ -86,4 +116,3 @@ export type UpdatePlantInput = Partial<Omit<Plant, 'id' | 'createdAt' | 'updated
  * layer can detect stale data and upgrade it.
  */
 export const SCHEMA_VERSION = 1;
-
