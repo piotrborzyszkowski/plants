@@ -6,6 +6,7 @@ import {
   PlantDetailScreen,
   AreaDetailScreen,
   AddPlantScreen,
+  VoiceCaptureScreen,
   AnalysisScreen,
   ComponentShowcaseScreen,
 } from '../screens';
@@ -45,6 +46,11 @@ export const RootNavigator: React.FC = () => {
         name="AddPlant"
         component={AddPlantScreen}
         options={{ title: 'Add Plant' }}
+      />
+      <Stack.Screen
+        name="VoiceCapture"
+        component={VoiceCaptureScreen}
+        options={{ title: 'Voice Note' }}
       />
       <Stack.Screen
         name="Analysis"

@@ -56,6 +56,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
+  const areaIdParam: string | undefined = route.params?.areaId;
   const [mode, setMode] = useState<CaptureMode>(initialMode);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [textNote, setTextNote] = useState('');
@@ -108,8 +109,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       textNote: textNote.trim(),
     };
 
-    navigation.navigate('AddPlant', { captureData });
-  }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation]);
+    navigation.navigate('AddPlant', { captureData, areaId: areaIdParam });
+  }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation, areaIdParam]);
 
   const handleMicPress = useCallback(() => {
     if (audio.state === 'idle') {
