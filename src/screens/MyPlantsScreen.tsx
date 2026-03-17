@@ -580,13 +580,8 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
           ? plannedPlants.map(renderPlannedPlantCard)
           : renderPlannedEmptyState()}
 
-        {/* ── Add plant CTA ── */}
-        <View style={{ marginTop: spacing.md }}>
-          <Button variant="primary" label="Add plant" icon="plus" onPress={handleAddPlant} />
-        </View>
-
         {/* ── View Areas footer ── */}
-        <View style={{ marginTop: spacing.sm, marginBottom: spacing.lg }}>
+        <View style={{ marginTop: spacing.md, marginBottom: spacing.lg }}>
           <Button variant="secondary" label="View Areas →" onPress={handleViewAreas} />
         </View>
       </>
