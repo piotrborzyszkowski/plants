@@ -1,57 +1,385 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useCallback } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  ScrollView,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import { useTheme } from '../theme';
+import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
+import { useArea, usePlantsByArea } from '../data';
+import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
+import type { Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AreaDetail'>;
 
-export const AreaDetailScreen: React.FC<Props> = ({ route }) => {
-  const { colors, typography, spacing, radii } = useTheme();
-  const areaId = route.params?.areaId ?? 'unknown';
+// ── Health chip mapping ──────────────────────────────────────────
 
-  return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <View
+const HEALTH_CONFIG: Record<
+  PlantHealth,
+  { label: string; variant: 'ok' | 'warn' | 'error'; icon: 'leaf' | 'alert' }
+> = {
+  [PlantHealth.HEALTHY]: { label: 'Healthy', variant: 'ok', icon: 'leaf' },
+  [PlantHealth.ATTENTION]: { label: 'Attention', variant: 'warn', icon: 'alert' },
+  [PlantHealth.CRITICAL]: { label: 'Critical', variant: 'error', icon: 'alert' },
+};
+
+const STATUS_LABEL: Record<PlantStatus, string> = {
+  [PlantStatus.EXISTING]: 'Existing',
+  [PlantStatus.PLANNED]: 'Planned',
+};
+
+// ── Main screen ──────────────────────────────────────────────────
+
+export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { colors, typography, spacing, radii } = useTheme();
+  const areaId = route.params?.areaId;
+  const { area, loading: areaLoading } = useArea(areaId);
+  const { plants, loading: plantsLoading } = usePlantsByArea(areaId ?? '');
+
+  const loading = areaLoading || plantsLoading;
+
+  // ── Handlers ──
+
+  const handleBack = useCallback(() => {
+    navigation.goBack();
+  }, [navigation]);
+
+  const handlePlantPress = useCallback(
+    (plantId: string) => {
+      navigation.navigate('PlantDetail', { plantId });
+    },
+    [navigation],
+  );
+
+  const handleAddPlant = useCallback(() => {
+    navigation.navigate('AddPlant', { areaId: areaId ?? undefined });
+  }, [navigation, areaId]);
+
+  // ── Loading state ──
+
+  if (loading) {
+    return (
+      <Screen>
+        <AppBar title="Area" onBack={handleBack} />
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </Screen>
+    );
+  }
+
+  // ── Not found state ──
+
+  if (!area) {
+    return (
+      <Screen>
+        <AppBar title="Area" onBack={handleBack} />
+        <View style={styles.centered}>
+          <Icon name="alert" size={48} color={colors.textMuted} />
+          <Text
+            style={[
+              typography.h3,
+              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
+            ]}
+          >
+            Area not found
+          </Text>
+          <Text
+            style={[
+              typography.body,
+              { color: colors.textSecondary, marginTop: spacing.sm, textAlign: 'center' },
+            ]}
+          >
+            This area may have been removed.
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  // ── Sections ──
+
+  const renderHero = () => (
+    <View
+      style={[
+        styles.heroContainer,
+        {
+          backgroundColor: colors.surfaceVariant,
+          borderRadius: radii.xl,
+          overflow: 'hidden',
+        },
+      ]}
+    >
+      {area.photoUri ? (
+        <Image
+          source={{ uri: area.photoUri }}
+          style={styles.heroImage}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={styles.heroPlaceholder}>
+          <Icon name="area" size={64} color={colors.textMuted} />
+        </View>
+      )}
+    </View>
+  );
+
+  const renderConditions = () => {
+    if (!area.description.trim()) return null;
+
+    return (
+      <Card style={{ marginTop: spacing.md }}>
+        <View style={[styles.sectionTitleRow, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+          <Icon name="info" size={18} color={colors.primary} />
+          <Text style={[typography.h3, { color: colors.text }]}>
+            Conditions
+          </Text>
+        </View>
+        <Text style={[typography.body, { color: colors.text, lineHeight: 22 }]}>
+          {area.description}
+        </Text>
+      </Card>
+    );
+  };
+
+  const renderPlantCard = (plant: Plant) => {
+    const health = derivePlantHealth(plant);
+    const healthCfg = HEALTH_CONFIG[health];
+    const photoUri = plant.photoUris?.length ? plant.photoUris[0] : null;
+
+    return (
+      <Card
+        key={plant.id}
+        onPress={() => handlePlantPress(plant.id)}
+        style={{ marginBottom: spacing.sm }}
+      >
+        <View style={styles.plantCardRow}>
+          {/* Thumbnail */}
+          <View
+            style={[
+              styles.thumbnail,
+              {
+                backgroundColor: colors.surfaceVariant,
+                borderRadius: radii.md,
+                marginRight: spacing.ms,
+              },
+            ]}
+          >
+            {photoUri ? (
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.thumbnailImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <Icon name="plant" size={24} color={colors.textMuted} />
+            )}
+          </View>
+
+          {/* Name + species */}
+          <View style={styles.plantCardInfo}>
+            <Text
+              style={[typography.h3, { color: colors.text }]}
+              numberOfLines={1}
+            >
+              {plant.name}
+            </Text>
+            {plant.species.trim() ? (
+              <Text
+                style={[
+                  typography.bodySmall,
+                  { color: colors.textSecondary, marginTop: spacing.xs },
+                ]}
+                numberOfLines={1}
+              >
+                {plant.species}
+              </Text>
+            ) : null}
+          </View>
+
+          {/* Status / health chip */}
+          <View style={styles.plantCardChips}>
+            {plant.status === PlantStatus.PLANNED ? (
+              <Chip label={STATUS_LABEL[plant.status]} variant="planned" icon="plant" />
+            ) : (
+              <Chip
+                label={healthCfg.label}
+                variant={healthCfg.variant}
+                icon={healthCfg.icon}
+              />
+            )}
+          </View>
+        </View>
+      </Card>
+    );
+  };
+
+  const renderEmptyState = () => (
+    <View style={[styles.emptyState, { paddingVertical: spacing.xxl }]}>
+      <Icon name="plant" size={48} color={colors.textMuted} />
+      <Text
         style={[
-          styles.placeholder,
+          typography.h3,
+          { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
+        ]}
+      >
+        No plants in this area yet
+      </Text>
+      <Text
+        style={[
+          typography.body,
           {
-            backgroundColor: colors.primarySoft,
-            borderRadius: radii.xl,
-            padding: spacing.xl,
+            color: colors.textSecondary,
+            marginTop: spacing.sm,
+            textAlign: 'center',
+            paddingHorizontal: spacing.lg,
           },
         ]}
       >
-        <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-          Area Detail
-        </Text>
-        <Text
-          style={[
-            typography.body,
-            { color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm },
-          ]}
-        >
-          Area: {areaId}
-        </Text>
-        <Text
-          style={[
-            typography.caption,
-            { color: colors.textSecondary, textAlign: 'center', marginTop: spacing.lg },
-          ]}
-        >
-          Plants grouped by area will appear here.
-        </Text>
+        Add your first plant to start tracking it here.
+      </Text>
+      <View style={{ marginTop: spacing.lg }}>
+        <Button
+          variant="primary"
+          label="Add plant here"
+          icon="plus"
+          onPress={handleAddPlant}
+        />
       </View>
     </View>
+  );
+
+  const renderPlantList = () => (
+    <View style={{ marginTop: spacing.lg }}>
+      {/* Section header */}
+      <View
+        style={[
+          styles.sectionHeader,
+          { marginBottom: spacing.ms },
+        ]}
+      >
+        <Text style={[typography.h2, { color: colors.text }]}>
+          Plants in this area
+        </Text>
+        <Text style={[typography.body, { color: colors.textSecondary }]}>
+          {plants.length}
+        </Text>
+      </View>
+
+      {/* Plant cards or empty state */}
+      {plants.length > 0 ? (
+        <>
+          {plants.map(renderPlantCard)}
+
+          {/* CTA after the list */}
+          <View style={{ marginTop: spacing.md }}>
+            <Button
+              variant="secondary"
+              label="Add plant to this area"
+              icon="plus"
+              onPress={handleAddPlant}
+            />
+          </View>
+        </>
+      ) : (
+        renderEmptyState()
+      )}
+    </View>
+  );
+
+  // ── Render ──
+
+  return (
+    <Screen>
+      <AppBar title={area.name} onBack={handleBack} />
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            padding: spacing.screenPadding,
+            paddingBottom: spacing.xxl,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {renderHero()}
+        {renderConditions()}
+        {renderPlantList()}
+      </ScrollView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  centered: {
     flex: 1,
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 24,
   },
-  placeholder: {
+
+  // Hero
+  heroContainer: {
+    width: '100%',
+    height: 180,
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+  },
+  heroPlaceholder: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  // Section titles
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+
+  // Plant card
+  plantCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  thumbnail: {
+    width: 48,
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  thumbnailImage: {
+    width: '100%',
+    height: '100%',
+  },
+  plantCardInfo: {
+    flex: 1,
+  },
+  plantCardChips: {
+    marginLeft: 8,
+  },
+
+  // Empty state
+  emptyState: {
     alignItems: 'center',
   },
 });

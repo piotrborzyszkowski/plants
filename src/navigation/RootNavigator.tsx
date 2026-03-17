@@ -39,7 +39,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="AreaDetail"
         component={AreaDetailScreen}
-        options={{ title: 'Area Detail' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="AddPlant"

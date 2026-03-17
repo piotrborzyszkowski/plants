@@ -35,6 +35,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
+  const areaIdParam = route.params?.areaId ?? null;
 
   // ── AI Suggestions ──
 
@@ -46,19 +47,23 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const [name, setName] = useState('');
   const [species, setSpecies] = useState('');
   const [status, setStatus] = useState<PlantStatus>(deriveStatus(captureData, statusParam));
-  const [areaId, setAreaId] = useState<string | null>(null);
+  const [areaId, setAreaId] = useState<string | null>(areaIdParam);
   const [notes, setNotes] = useState(captureData?.textNote ?? '');
   const [watering, setWatering] = useState('');
   const [light, setLight] = useState('');
   const [otherCare, setOtherCare] = useState('');
   const [showAreaPicker, setShowAreaPicker] = useState(false);
 
-  // Keep status in sync when route params change (navigate() can
-  // reuse an existing screen instance without remounting it, so
+  // Keep status and areaId in sync when route params change (navigate()
+  // can reuse an existing screen instance without remounting it, so
   // the useState initializer above won't re-evaluate).
   useEffect(() => {
     setStatus(deriveStatus(captureData, statusParam));
   }, [captureData, statusParam]);
+
+  useEffect(() => {
+    if (areaIdParam) setAreaId(areaIdParam);
+  }, [areaIdParam]);
 
   // ── Validation ──
 
