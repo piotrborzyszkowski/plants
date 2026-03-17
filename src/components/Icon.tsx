@@ -42,6 +42,9 @@ const ICON_MAP: Record<string, IconEntry> = {
   image:        { lib: 'ion', glyph: 'image' },
   record:       { lib: 'ion', glyph: 'radio-button-on' },
   arrowRight:   { lib: 'ion', glyph: 'arrow-forward' },
+  flash:        { lib: 'ion', glyph: 'flash' },
+  flashOff:     { lib: 'ion', glyph: 'flash-off' },
+  switchCamera: { lib: 'ion', glyph: 'camera-reverse' },
 };
 
 export type IconName = keyof typeof ICON_MAP;
@@ -86,4 +89,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

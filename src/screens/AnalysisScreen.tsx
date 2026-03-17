@@ -5,11 +5,10 @@ import {
   Image,
   ScrollView,
   ActivityIndicator,
-  InteractionManager,
+  TouchableOpacity,
   StyleSheet,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
-import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Icon, Chip } from '../components';
 import { usePlant, useData } from '../data';
@@ -18,9 +17,30 @@ import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Analysis'>;
 
+// ── Lazy-load expo-camera ────────────────────────────────────────
+// Native module may not be present in Expo Go.
+
+let CameraViewComponent: any = null;
+let useCameraPermissionsHook: any = null;
+try {
+  const mod = require('expo-camera');
+  CameraViewComponent = mod.CameraView;
+  useCameraPermissionsHook = mod.useCameraPermissions;
+} catch {
+  // Expected in Expo Go; camera will show a fallback placeholder.
+}
+
+/** No-op hook when expo-camera is missing */
+const noOpPermissionHook = (): [any, () => Promise<any>] => [
+  null,
+  async () => ({ granted: false, canAskAgain: false }),
+];
+
+const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
+
 // ── Flow states ──────────────────────────────────────────────────
 
-type FlowState = 'ready' | 'processing' | 'results';
+type FlowState = 'camera' | 'preview' | 'processing' | 'results';
 
 // ── Mock analysis types ──────────────────────────────────────────
 
@@ -107,73 +127,33 @@ function generateMockAnalysis(plant: Plant): AnalysisResult {
 // ── Main screen ──────────────────────────────────────────────────
 
 export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { colors, typography, spacing, radii } = useTheme();
+  const { colors, typography, spacing, radii, shadows } = useTheme();
+  const insets = useSafeAreaInsets();
   const plantId = route.params?.plantId;
   const { plant, loading: plantLoading } = usePlant(plantId);
   const { editPlant } = useData();
 
-  const [flowState, setFlowState] = useState<FlowState>('ready');
+  const [flowState, setFlowState] = useState<FlowState>('camera');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [flashEnabled, setFlashEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Guard: prevent the camera from being launched more than once concurrently.
-  const cameraLaunchedRef = useRef(false);
+  // Camera
+  const [cameraPermission, requestCameraPermission] = usePermissions();
+  const cameraRef = useRef<any>(null);
 
   const analysis = useMemo(
     () => (plant ? generateMockAnalysis(plant) : null),
     [plant],
   );
 
-  // ── Camera launch ──
+  // ── Request permission on mount ──
 
-  const launchCamera = useCallback(async () => {
-    // Prevent double invocation (React 18 Strict Mode, fast re-renders, etc.)
-    if (cameraLaunchedRef.current) return;
-    cameraLaunchedRef.current = true;
-
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        // Permission denied — stay on the ready screen so user can retry or go back
-        cameraLaunchedRef.current = false;
-        return;
-      }
-
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        quality: 0.8,
-        allowsEditing: false,
-      });
-
-      if (result.canceled || !result.assets?.length) {
-        // User dismissed the camera — stay on the ready screen
-        cameraLaunchedRef.current = false;
-        return;
-      }
-
-      setPhotoUri(result.assets[0].uri);
-      setFlowState('processing');
-    } catch (error) {
-      console.warn('[AnalysisScreen] Camera error:', error);
-      // Stay on the ready screen so the user can retry
-      cameraLaunchedRef.current = false;
+  useEffect(() => {
+    if (!cameraPermission?.granted && cameraPermission?.canAskAgain !== false) {
+      requestCameraPermission();
     }
   }, []);
-
-  // Auto-launch camera once the screen is focused and the navigation
-  // transition has finished. useFocusEffect ensures we wait for focus;
-  // InteractionManager ensures animations are done.
-  useFocusEffect(
-    useCallback(() => {
-      if (plantLoading || flowState !== 'ready') return;
-
-      const task = InteractionManager.runAfterInteractions(() => {
-        launchCamera();
-      });
-
-      return () => task.cancel();
-    }, [plantLoading, flowState, launchCamera]),
-  );
 
   // ── Simulated processing ──
 
@@ -193,10 +173,38 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     navigation.goBack();
   }, [navigation]);
 
-  const handleRetakePhoto = useCallback(() => {
-    cameraLaunchedRef.current = false;
-    launchCamera();
-  }, [launchCamera]);
+  const handleToggleFlash = useCallback(() => {
+    setFlashEnabled((prev) => !prev);
+  }, []);
+
+  const handleShutter = useCallback(async () => {
+    if (!cameraRef.current) return;
+
+    try {
+      const result = await cameraRef.current.takePictureAsync({
+        quality: 0.8,
+      });
+      if (result?.uri) {
+        setPhotoUri(result.uri);
+        setFlowState('preview');
+      }
+    } catch (error) {
+      console.warn('[AnalysisScreen] Capture error:', error);
+    }
+  }, []);
+
+  const handleUsePhoto = useCallback(() => {
+    setFlowState('processing');
+  }, []);
+
+  const handleRetake = useCallback(() => {
+    setPhotoUri(null);
+    setFlowState('camera');
+  }, []);
+
+  const handleTryAgain = useCallback(() => {
+    requestCameraPermission();
+  }, [requestCameraPermission]);
 
   const handleSave = useCallback(async () => {
     if (!plant || !analysis) return;
@@ -231,7 +239,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   if (plantLoading) {
     return (
       <Screen>
-        <AppBar title="Analysis" onBack={handleBack} />
+        <AppBar title="Analyze plant" onBack={handleBack} />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -244,7 +252,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   if (!plant) {
     return (
       <Screen>
-        <AppBar title="Analysis" onBack={handleBack} />
+        <AppBar title="Analyze plant" onBack={handleBack} />
         <View style={styles.centered}>
           <Icon name="alert" size={48} color={colors.textMuted} />
           <Text
@@ -260,50 +268,240 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   }
 
-  // ── Ready state — waiting for / prompting camera ──
+  // ── Flash toggle button for AppBar ──
 
-  if (flowState === 'ready') {
-    return (
-      <Screen>
-        <AppBar title="Analyze Plant" onBack={handleBack} />
-        <View style={styles.centered}>
-          <Icon name="camera" size={48} color={colors.primary} />
-          <Text
-            style={[
-              typography.h3,
-              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
-            ]}
-          >
-            Take a photo of {plant.name}
-          </Text>
-          <Text
-            style={[
-              typography.body,
-              {
-                color: colors.textSecondary,
-                marginTop: spacing.sm,
-                textAlign: 'center',
-                lineHeight: 22,
-              },
-            ]}
-          >
-            We'll analyze the photo and suggest care updates.
-          </Text>
-          <View style={{ marginTop: spacing.xl, width: '100%', gap: spacing.sm }}>
-            <Button
-              variant="primary"
-              label="Take Photo"
-              icon="camera"
-              onPress={handleRetakePhoto}
-            />
-            <Button
-              variant="text"
-              label="Go Back"
-              onPress={handleBack}
-            />
+  const flashAction = (
+    <TouchableOpacity
+      onPress={handleToggleFlash}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel={flashEnabled ? 'Turn flash off' : 'Turn flash on'}
+    >
+      <Icon
+        name={flashEnabled ? 'flash' : 'flashOff'}
+        size={24}
+        color={colors.primary}
+      />
+    </TouchableOpacity>
+  );
+
+  // ── Camera state — live camera preview ──
+
+  if (flowState === 'camera') {
+    // Permission denied state
+    const permissionDenied =
+      cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain === false;
+
+    const noCameraModule = !CameraViewComponent;
+
+    const showPermissionError = permissionDenied || noCameraModule;
+
+    if (showPermissionError) {
+      return (
+        <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+          <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+          <View style={styles.centered}>
+            <Icon name="camera" size={56} color={colors.textMuted} />
+            <Text
+              style={[
+                typography.h3,
+                { color: colors.text, marginTop: spacing.lg, textAlign: 'center' },
+              ]}
+            >
+              Camera access needed
+            </Text>
+            <Text
+              style={[
+                typography.body,
+                {
+                  color: colors.textSecondary,
+                  marginTop: spacing.sm,
+                  textAlign: 'center',
+                  lineHeight: 22,
+                  paddingHorizontal: spacing.lg,
+                },
+              ]}
+            >
+              {noCameraModule
+                ? 'Camera requires a development build. Use a dev build to enable camera.'
+                : 'Allow camera access in your device settings to take a photo of your plant.'}
+            </Text>
+            <View style={{ marginTop: spacing.xl }}>
+              <Button
+                variant="secondary"
+                label="Try again"
+                onPress={handleTryAgain}
+              />
+            </View>
           </View>
         </View>
-      </Screen>
+      );
+    }
+
+    // Waiting for permission (loading/prompting)
+    if (!cameraPermission?.granted) {
+      return (
+        <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+          <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text
+              style={[
+                typography.body,
+                { color: colors.textSecondary, marginTop: spacing.md, textAlign: 'center' },
+              ]}
+            >
+              Requesting camera access…
+            </Text>
+          </View>
+        </View>
+      );
+    }
+
+    // Live camera preview
+    return (
+      <View style={[styles.screenContainer, { backgroundColor: '#000', paddingTop: insets.top }]}>
+        <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+
+        {/* Camera body */}
+        <View style={styles.cameraBody}>
+          <CameraViewComponent
+            ref={cameraRef}
+            style={styles.cameraFill}
+            facing="back"
+            flash={flashEnabled ? 'on' : 'off'}
+          />
+
+          {/* Overlay helper text */}
+          <View style={styles.overlayTextContainer} pointerEvents="none">
+            <View
+              style={[
+                styles.overlayTextBadge,
+                {
+                  backgroundColor: 'rgba(0,0,0,0.5)',
+                  borderRadius: radii.pill,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.sm,
+                },
+              ]}
+            >
+              <Text style={[typography.bodySmall, { color: '#fff', textAlign: 'center' }]}>
+                Center your plant in the frame
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Bottom controls */}
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingVertical: spacing.md,
+              paddingHorizontal: spacing.screenPadding,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+              backgroundColor: '#000',
+            },
+          ]}
+        >
+          {/* Left: thumbnail placeholder */}
+          <View style={styles.bottomSlot}>
+            <View
+              style={[
+                styles.thumbnailContainer,
+                {
+                  borderRadius: radii.md,
+                  backgroundColor: 'rgba(255,255,255,0.15)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.25)',
+                },
+              ]}
+            >
+              <Icon name="image" size={20} color="rgba(255,255,255,0.5)" />
+            </View>
+          </View>
+
+          {/* Center: shutter button */}
+          <View style={styles.shutterColumn}>
+            <TouchableOpacity
+              style={[
+                styles.shutterButton,
+                {
+                  borderColor: '#fff',
+                  backgroundColor: 'transparent',
+                },
+              ]}
+              onPress={handleShutter}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Take photo"
+            >
+              <View
+                style={[styles.shutterInner, { backgroundColor: '#fff' }]}
+              />
+            </TouchableOpacity>
+          </View>
+
+          {/* Right: empty slot for symmetry */}
+          <View style={styles.bottomSlot} />
+        </View>
+      </View>
+    );
+  }
+
+  // ── Preview state — frozen frame with Use photo / Retake ──
+
+  if (flowState === 'preview') {
+    return (
+      <View style={[styles.screenContainer, { backgroundColor: '#000', paddingTop: insets.top }]}>
+        <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+
+        {/* Frozen frame */}
+        <View style={styles.cameraBody}>
+          {photoUri && (
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.cameraFill}
+              resizeMode="cover"
+            />
+          )}
+        </View>
+
+        {/* Bottom actions */}
+        <View
+          style={[
+            styles.previewActions,
+            {
+              paddingHorizontal: spacing.screenPadding,
+              paddingVertical: spacing.lg,
+              paddingBottom: Math.max(insets.bottom, spacing.lg),
+              backgroundColor: '#000',
+            },
+          ]}
+        >
+          <Button
+            variant="primary"
+            label="Use photo"
+            onPress={handleUsePhoto}
+          />
+          <TouchableOpacity
+            onPress={handleRetake}
+            style={[styles.retakeButton, { marginTop: spacing.sm }]}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Retake photo"
+          >
+            <Text
+              style={[
+                typography.button,
+                { color: '#fff', textAlign: 'center' },
+              ]}
+            >
+              Retake
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     );
   }
 
@@ -312,7 +510,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   if (flowState === 'processing') {
     return (
       <Screen>
-        <AppBar title="Analyze Plant" onBack={handleBack} />
+        <AppBar title="Analyze plant" onBack={handleBack} />
         <View style={styles.centered}>
           {photoUri && (
             <Image
@@ -492,6 +690,9 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
+  screenContainer: {
+    flex: 1,
+  },
   flex: {
     flex: 1,
   },
@@ -504,10 +705,79 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
   },
+
+  // Camera
+  cameraBody: {
+    flex: 1,
+    position: 'relative',
+  },
+  cameraFill: {
+    flex: 1,
+    width: '100%',
+  },
+  overlayTextContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 24,
+    alignItems: 'center',
+  },
+  overlayTextBadge: {
+    // dynamic styles applied inline
+  },
+
+  // Bottom bar (camera state)
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomSlot: {
+    width: 72,
+    alignItems: 'center',
+  },
+  thumbnailContainer: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  shutterColumn: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  shutterButton: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shutterInner: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+  },
+
+  // Preview state (frozen frame)
+  previewActions: {
+    alignItems: 'stretch',
+  },
+  retakeButton: {
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+
+  // Processing
   processingImage: {
     width: 160,
     height: 160,
   },
+
+  // Results
   photoContainer: {
     width: '100%',
     height: 200,
