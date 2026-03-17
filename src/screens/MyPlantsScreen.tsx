@@ -1,8 +1,16 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  ActivityIndicator,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableOpacity,
+} from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Chip, Tabs, Button, Icon } from '../components';
-import { usePlants, useAreas } from '../data';
+import { Screen, Card, Chip, Tabs, Button, Icon, TextField } from '../components';
+import { usePlants, useAreas, useData } from '../data';
 import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
 import type { Plant } from '../models';
 import type { MainTabScreenProps } from '../navigation/types';
@@ -47,16 +55,34 @@ const SectionHeader: React.FC<{
 // ── Main screen ──────────────────────────────────────────────────
 
 export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
-  const { colors, typography, spacing } = useTheme();
+  const { colors, typography, spacing, radii } = useTheme();
   const { plants, loading } = usePlants();
   const { areas } = useAreas();
+  const { addArea } = useData();
   const [activeTab, setActiveTab] = useState<'plants' | 'areas'>('plants');
+
+  // ── Add Area modal state ──
+  const [showAddAreaModal, setShowAddAreaModal] = useState(false);
+  const [newAreaName, setNewAreaName] = useState('');
+  const [newAreaDescription, setNewAreaDescription] = useState('');
+  const [saving, setSaving] = useState(false);
 
   // Build a quick lookup for area names (O(1) per plant).
   const areaNameMap = useMemo(
     () => new Map(areas.map((a) => [a.id, a.name])),
     [areas],
   );
+
+  // Build a lookup for plant counts per area.
+  const plantCountByArea = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of plants) {
+      if (p.areaId) {
+        counts.set(p.areaId, (counts.get(p.areaId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [plants]);
 
   // Partition plants by status.
   const existingPlants = useMemo(
@@ -93,6 +119,44 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const handleAddFirstPlant = useCallback(() => {
     navigation.navigate('AddPlant');
   }, [navigation]);
+
+  const handleAreaPress = useCallback(
+    (areaId: string) => {
+      navigation.navigate('AreaDetail', { areaId });
+    },
+    [navigation],
+  );
+
+  const handleOpenAddArea = useCallback(() => {
+    setNewAreaName('');
+    setNewAreaDescription('');
+    setShowAddAreaModal(true);
+  }, []);
+
+  const handleCloseAddArea = useCallback(() => {
+    setShowAddAreaModal(false);
+    setNewAreaName('');
+    setNewAreaDescription('');
+  }, []);
+
+  const handleSaveArea = useCallback(async () => {
+    const trimmedName = newAreaName.trim();
+    if (!trimmedName) return;
+
+    setSaving(true);
+    try {
+      await addArea({
+        name: trimmedName,
+        description: newAreaDescription.trim(),
+        photoUri: null,
+      });
+      handleCloseAddArea();
+    } catch (error) {
+      console.error('[MyPlantsScreen] Failed to create area:', error);
+    } finally {
+      setSaving(false);
+    }
+  }, [newAreaName, newAreaDescription, addArea, handleCloseAddArea]);
 
   // ── Render: Existing plant card (with health chip) ──
 
@@ -229,10 +293,51 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     </Text>
   );
 
-  // ── Render: Areas tab placeholder ──
-  // Full Areas tab content is implemented in a separate task (869cftd3y).
+  // ── Render: Area card ──
 
-  const renderAreasTab = () => (
+  const renderAreaCard = (area: { id: string; name: string; description: string }) => {
+    const count = plantCountByArea.get(area.id) ?? 0;
+
+    return (
+      <Card
+        key={area.id}
+        onPress={() => handleAreaPress(area.id)}
+        style={{ marginBottom: spacing.sm }}
+      >
+        <Text
+          style={[typography.h3, { color: colors.text }]}
+          numberOfLines={1}
+        >
+          {area.name}
+        </Text>
+
+        {area.description.length > 0 && (
+          <Text
+            style={[
+              typography.bodySmall,
+              { color: colors.textSecondary, marginTop: spacing.xs },
+            ]}
+            numberOfLines={2}
+          >
+            {area.description}
+          </Text>
+        )}
+
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textMuted, marginTop: spacing.xs },
+          ]}
+        >
+          {count} plant{count !== 1 ? 's' : ''}
+        </Text>
+      </Card>
+    );
+  };
+
+  // ── Render: Areas tab — empty state ──
+
+  const renderAreasEmptyState = () => (
     <View
       style={{
         flex: 1,
@@ -248,7 +353,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
           { color: colors.text, marginTop: spacing.lg, textAlign: 'center' },
         ]}
       >
-        Areas
+        No areas yet
       </Text>
       <Text
         style={[
@@ -261,11 +366,143 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
           },
         ]}
       >
-        {areas.length === 0
-          ? 'No areas created yet.'
-          : `${areas.length} area${areas.length !== 1 ? 's' : ''} created.`}
+        Add the spots where your plants live.
       </Text>
+      <View style={{ marginTop: spacing.lg }}>
+        <Button
+          variant="primary"
+          label="Add first area"
+          icon="plus"
+          onPress={handleOpenAddArea}
+        />
+      </View>
     </View>
+  );
+
+  // ── Render: Areas tab — list ──
+
+  const renderAreasTab = () => {
+    if (areas.length === 0) {
+      return renderAreasEmptyState();
+    }
+
+    return (
+      <>
+        {areas.map(renderAreaCard)}
+
+        {/* Add area CTA */}
+        <View style={{ marginTop: spacing.md, marginBottom: spacing.lg }}>
+          <Button
+            variant="secondary"
+            label="Add area"
+            icon="plus"
+            onPress={handleOpenAddArea}
+          />
+        </View>
+      </>
+    );
+  };
+
+  // ── Render: Add Area modal ──
+
+  const renderAddAreaModal = () => (
+    <Modal
+      visible={showAddAreaModal}
+      animationType="slide"
+      transparent
+      onRequestClose={handleCloseAddArea}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+      >
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            backgroundColor: colors.overlay,
+            justifyContent: 'flex-end',
+          }}
+          activeOpacity={1}
+          onPress={handleCloseAddArea}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            style={{
+              backgroundColor: colors.surface,
+              borderTopLeftRadius: radii.xl,
+              borderTopRightRadius: radii.xl,
+              paddingHorizontal: spacing.lg,
+              paddingTop: spacing.lg,
+              paddingBottom: spacing.xxl,
+            }}
+          >
+            {/* Handle indicator */}
+            <View
+              style={{
+                alignSelf: 'center',
+                width: 40,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: colors.border,
+                marginBottom: spacing.lg,
+              }}
+            />
+
+            <Text
+              style={[
+                typography.h2,
+                { color: colors.text, marginBottom: spacing.lg },
+              ]}
+            >
+              New area
+            </Text>
+
+            <TextField
+              label="Name"
+              placeholder="e.g. Living Room, Balcony"
+              value={newAreaName}
+              onChangeText={setNewAreaName}
+              autoFocus
+            />
+
+            <View style={{ height: spacing.md }} />
+
+            <TextField
+              label="Conditions / description"
+              placeholder="e.g. Bright indirect light, south-facing"
+              value={newAreaDescription}
+              onChangeText={setNewAreaDescription}
+              multiline
+              numberOfLines={3}
+            />
+
+            <View style={{ height: spacing.lg }} />
+
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'flex-end',
+                gap: spacing.sm,
+              }}
+            >
+              <Button
+                variant="text"
+                label="Cancel"
+                onPress={handleCloseAddArea}
+                disabled={saving}
+              />
+              <Button
+                variant="primary"
+                label={saving ? 'Saving…' : 'Save'}
+                onPress={handleSaveArea}
+                disabled={newAreaName.trim().length === 0 || saving}
+              />
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 
   // ── Render: Plants tab content ──
@@ -363,6 +600,10 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         {/* Tab content */}
         {activeTab === 'plants' ? renderPlantsTab() : renderAreasTab()}
       </View>
+
+      {/* Add Area modal */}
+      {renderAddAreaModal()}
     </Screen>
   );
 };
+
