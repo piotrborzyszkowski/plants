@@ -1,4 +1,4 @@
-export { PlantStatus, SCHEMA_VERSION } from './types';
+export { PlantStatus, PlantHealth, derivePlantHealth, SCHEMA_VERSION } from './types';
 export type {
   Area,
   CreateAreaInput,
@@ -7,4 +7,3 @@ export type {
   CreatePlantInput,
   UpdatePlantInput,
 } from './types';
-
