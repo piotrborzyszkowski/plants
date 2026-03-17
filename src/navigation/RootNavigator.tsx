@@ -49,7 +49,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="Analysis"
         component={AnalysisScreen}
-        options={{ title: 'Analysis' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="ComponentShowcase"
