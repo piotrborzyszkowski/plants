@@ -66,7 +66,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
     setName(suggestions.name);
     setSpecies(suggestions.species);
-    setStatus(suggestions.status);
+    // status is NOT overwritten — deriveStatus(captureData) is the single source of truth
     setNotes(suggestions.notes);
     setWatering(suggestions.watering);
     setLight(suggestions.light);

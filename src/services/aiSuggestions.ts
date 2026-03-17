@@ -12,16 +12,19 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
-import { PlantStatus } from '../models';
 import type { CaptureData } from '../navigation/types';
 
 // ── Response type ──────────────────────────────────────────────────
 
-/** Shape of the AI-suggested values for the Add Plant form. */
+/**
+ * Shape of the AI-suggested values for the Add Plant form.
+ *
+ * Note: `status` is intentionally excluded — the user's capture-mode
+ * selection ("have" / "want") is the single source of truth for status.
+ */
 export interface PlantAISuggestion {
   name: string;
   species: string;
-  status: PlantStatus;
   notes: string;
   watering: string;
   light: string;
@@ -33,7 +36,6 @@ export interface PlantAISuggestion {
 const DUMMY_EXISTING_PLANT: PlantAISuggestion = {
   name: 'Monstera Deliciosa',
   species: 'Monstera',
-  status: PlantStatus.EXISTING,
   notes: 'Healthy specimen with fenestrated leaves. Prefers humid environment.',
   watering: 'Every 7–10 days, let top 2 inches of soil dry out between waterings.',
   light: 'Bright indirect light. Avoid direct afternoon sun.',
@@ -43,7 +45,6 @@ const DUMMY_EXISTING_PLANT: PlantAISuggestion = {
 const DUMMY_PLANNED_PLANT: PlantAISuggestion = {
   name: 'Ficus Lyrata',
   species: 'Ficus',
-  status: PlantStatus.PLANNED,
   notes: 'Great choice for an indoor statement plant. Thrives in consistent conditions.',
   watering: 'Every 10 days. Water thoroughly and allow soil to dry between sessions.',
   light: 'Bright indirect to medium light. Rotate pot quarterly for even growth.',
@@ -80,4 +81,3 @@ export async function getPlantSuggestions(
 
   return suggestions;
 }
-

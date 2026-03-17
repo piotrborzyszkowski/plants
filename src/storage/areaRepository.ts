@@ -5,7 +5,7 @@
  * This keeps things simple for Alpha1; for larger datasets the strategy
  * can be changed without touching the consumers of this module.
  */
-import { v4 as uuid } from 'uuid';
+import * as Crypto from 'expo-crypto';
 import type { Area, CreateAreaInput, UpdateAreaInput } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
 
@@ -38,7 +38,7 @@ export async function getAreaById(id: string): Promise<Area | null> {
 export async function createArea(input: CreateAreaInput): Promise<Area> {
   const now = new Date().toISOString();
   const area: Area = {
-    id: uuid(),
+    id: Crypto.randomUUID(),
     ...input,
     createdAt: now,
     updatedAt: now,
@@ -76,4 +76,3 @@ export async function deleteArea(id: string): Promise<boolean> {
   await writeAll(filtered);
   return true;
 }
-
