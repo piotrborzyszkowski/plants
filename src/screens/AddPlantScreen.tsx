@@ -53,6 +53,13 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const [otherCare, setOtherCare] = useState('');
   const [showAreaPicker, setShowAreaPicker] = useState(false);
 
+  // Keep status in sync when route params change (navigate() can
+  // reuse an existing screen instance without remounting it, so
+  // the useState initializer above won't re-evaluate).
+  useEffect(() => {
+    setStatus(deriveStatus(captureData, statusParam));
+  }, [captureData, statusParam]);
+
   // ── Validation ──
 
   const [nameError, setNameError] = useState('');
