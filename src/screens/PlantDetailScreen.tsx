@@ -1,15 +1,17 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useState } from 'react';
 import {
   View,
   Text,
   Image,
   ScrollView,
   ActivityIndicator,
+  Modal,
+  TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
-import { usePlant, useArea } from '../data';
+import { usePlant, useArea, useData } from '../data';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
@@ -38,8 +40,14 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const plantId = route.params?.plantId;
   const { plant, loading } = usePlant(plantId);
   const { area } = useArea(plant?.areaId ?? undefined);
+  const { editPlant } = useData();
+
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [marking, setMarking] = useState(false);
 
   // ── Derived values ──
+
+  const isPlanned = plant?.status === PlantStatus.PLANNED;
 
   const health = useMemo(
     () => (plant ? derivePlantHealth(plant) : null),
@@ -93,6 +101,30 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       navigation.navigate('AddPlant', { status: plant.status });
     }
   }, [navigation, plant]);
+
+  const handleMarkAsPlanted = useCallback(() => {
+    setShowConfirmModal(true);
+  }, []);
+
+  const handleConfirmMarkAsPlanted = useCallback(async () => {
+    if (!plant) return;
+    setMarking(true);
+    try {
+      await editPlant(plant.id, {
+        status: PlantStatus.EXISTING,
+        plantedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('[PlantDetail] Failed to mark as planted:', error);
+    } finally {
+      setMarking(false);
+      setShowConfirmModal(false);
+    }
+  }, [plant, editPlant]);
+
+  const handleCancelConfirm = useCallback(() => {
+    setShowConfirmModal(false);
+  }, []);
 
   // ── Loading state ──
 
@@ -183,6 +215,21 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const renderStatusSummary = () => {
+    // Planned plants show a planned-specific summary instead of health chip
+    if (isPlanned) {
+      return (
+        <Card style={{ marginTop: spacing.md }}>
+          <View style={[styles.statusRow, { gap: spacing.sm }]}>
+            <Icon name="info" size={20} color={colors.primary} />
+            <Text style={[typography.body, { color: colors.textSecondary, flex: 1 }]}>
+              Planned plant, not planted yet
+            </Text>
+          </View>
+        </Card>
+      );
+    }
+
+    // Existing plants show the health chip
     if (!healthCfg) return null;
 
     return (
@@ -272,18 +319,94 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const renderActions = () => (
     <View style={[styles.actionsContainer, { gap: spacing.sm, marginTop: spacing.lg }]}>
-      <Button
-        variant="primary"
-        label="Analyze with Camera"
-        icon="camera"
-        onPress={handleAnalyze}
-      />
+      {isPlanned && (
+        <Button
+          variant="primary"
+          label="Mark as planted"
+          icon="check"
+          onPress={handleMarkAsPlanted}
+        />
+      )}
+      {!isPlanned && (
+        <Button
+          variant="primary"
+          label="Analyze with Camera"
+          icon="camera"
+          onPress={handleAnalyze}
+        />
+      )}
       <Button
         variant="secondary"
         label="Edit Plant"
         onPress={handleEdit}
       />
     </View>
+  );
+
+  const renderConfirmModal = () => (
+    <Modal
+      visible={showConfirmModal}
+      transparent
+      animationType="fade"
+      onRequestClose={handleCancelConfirm}
+    >
+      <TouchableOpacity
+        style={styles.modalOverlay}
+        activeOpacity={1}
+        onPress={handleCancelConfirm}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          style={[
+            styles.modalContent,
+            {
+              backgroundColor: colors.surface,
+              borderRadius: radii.xl,
+              padding: spacing.xl,
+              ...shadows.md,
+            },
+          ]}
+        >
+          <Icon name="plant" size={40} color={colors.primary} />
+          <Text
+            style={[
+              typography.h2,
+              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
+            ]}
+          >
+            Mark this plant as planted?
+          </Text>
+          <Text
+            style={[
+              typography.body,
+              {
+                color: colors.textSecondary,
+                marginTop: spacing.sm,
+                textAlign: 'center',
+                lineHeight: 22,
+              },
+            ]}
+          >
+            We'll mark it as existing from today.
+          </Text>
+          <View style={[styles.modalActions, { gap: spacing.sm, marginTop: spacing.lg }]}>
+            <Button
+              variant="primary"
+              label={marking ? 'Marking…' : 'Mark as planted'}
+              icon="check"
+              onPress={handleConfirmMarkAsPlanted}
+              disabled={marking}
+            />
+            <Button
+              variant="secondary"
+              label="Cancel"
+              onPress={handleCancelConfirm}
+              disabled={marking}
+            />
+          </View>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
   );
 
   // ── Render ──
@@ -325,6 +448,8 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
         {renderActions()}
       </ScrollView>
+
+      {renderConfirmModal()}
     </Screen>
   );
 };
@@ -384,6 +509,22 @@ const styles = StyleSheet.create({
   // Actions
   actionsContainer: {
     // gap applied inline
+  },
+
+  // Confirmation modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  modalContent: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  modalActions: {
+    width: '100%',
   },
 });
 
