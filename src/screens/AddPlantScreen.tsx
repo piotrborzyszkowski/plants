@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from 'react';
 import {
   View,
   Text,
@@ -12,10 +12,10 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, Card, Button, Chip, TextField, Icon } from '../components';
-import { useData, useAreas } from '../data';
+import { useData, useAreas, usePlant } from '../data';
 import { usePlantAISuggestions } from '../hooks';
 import { PlantStatus } from '../models';
-import type { CreatePlantInput } from '../models';
+import type { CreatePlantInput, UpdatePlantInput } from '../models';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AddPlant'>;
@@ -30,12 +30,26 @@ function deriveStatus(captureData?: CaptureData, statusParam?: string): PlantSta
 
 export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
-  const { addPlant } = useData();
+  const { addPlant, editPlant } = useData();
   const { areas } = useAreas();
 
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
   const areaIdParam = route.params?.areaId ?? null;
+  const plantIdParam = route.params?.plantId;
+
+  // ── Edit mode ──
+
+  const isEditMode = !!plantIdParam;
+  const { plant: existingPlant } = usePlant(plantIdParam);
+  const editDataApplied = useRef(false);
+
+  // Update header title for edit mode
+  useLayoutEffect(() => {
+    if (isEditMode) {
+      navigation.setOptions({ title: 'Edit Plant' });
+    }
+  }, [navigation, isEditMode]);
 
   // ── AI Suggestions ──
 
@@ -54,16 +68,35 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const [otherCare, setOtherCare] = useState('');
   const [showAreaPicker, setShowAreaPicker] = useState(false);
 
+  // ── Prefill form with existing plant data in edit mode ──
+
+  useEffect(() => {
+    if (!existingPlant || editDataApplied.current) return;
+    editDataApplied.current = true;
+
+    setName(existingPlant.name);
+    setSpecies(existingPlant.species);
+    setStatus(existingPlant.status);
+    setAreaId(existingPlant.areaId);
+    setNotes(existingPlant.notes);
+    setWatering(existingPlant.watering);
+    setLight(existingPlant.light);
+    setOtherCare(existingPlant.otherCare);
+  }, [existingPlant]);
+
   // Keep status and areaId in sync when route params change (navigate()
   // can reuse an existing screen instance without remounting it, so
   // the useState initializer above won't re-evaluate).
+  // Skip these syncs in edit mode — the existing plant data takes precedence.
   useEffect(() => {
-    setStatus(deriveStatus(captureData, statusParam));
-  }, [captureData, statusParam]);
+    if (!isEditMode) {
+      setStatus(deriveStatus(captureData, statusParam));
+    }
+  }, [captureData, statusParam, isEditMode]);
 
   useEffect(() => {
-    if (areaIdParam) setAreaId(areaIdParam);
-  }, [areaIdParam]);
+    if (!isEditMode && areaIdParam) setAreaId(areaIdParam);
+  }, [areaIdParam, isEditMode]);
 
   // ── Validation ──
 
@@ -87,8 +120,10 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // ── Derived ──
 
-  const photoUri = captureData?.photo ?? null;
-  const audioUri = captureData?.audioNote ?? null;
+  const photoUri = captureData?.photo
+    ?? (existingPlant?.photoUris?.length ? existingPlant.photoUris[0] : null);
+  const audioUri = captureData?.audioNote
+    ?? (existingPlant?.voiceNoteUris?.length ? existingPlant.voiceNoteUris[0] : null);
 
   const selectedArea = useMemo(
     () => (areaId ? areas.find((a) => a.id === areaId) ?? null : null),
@@ -107,27 +142,45 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setSaving(true);
 
     try {
-      const input: CreatePlantInput = {
-        name: trimmedName,
-        species: species.trim(),
-        status,
-        areaId,
-        notes: notes.trim(),
-        watering: watering.trim(),
-        light: light.trim(),
-        otherCare: otherCare.trim(),
-        plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
-        photoUris: photoUri ? [photoUri] : [],
-        voiceNoteUris: audioUri ? [audioUri] : [],
-      };
+      if (isEditMode && plantIdParam) {
+        // ── Edit existing plant ──
+        const changes: UpdatePlantInput = {
+          name: trimmedName,
+          species: species.trim(),
+          status,
+          areaId,
+          notes: notes.trim(),
+          watering: watering.trim(),
+          light: light.trim(),
+          otherCare: otherCare.trim(),
+        };
 
-      const plant = await addPlant(input);
-      navigation.replace('PlantDetail', { plantId: plant.id });
+        await editPlant(plantIdParam, changes);
+        navigation.goBack();
+      } else {
+        // ── Create new plant ──
+        const input: CreatePlantInput = {
+          name: trimmedName,
+          species: species.trim(),
+          status,
+          areaId,
+          notes: notes.trim(),
+          watering: watering.trim(),
+          light: light.trim(),
+          otherCare: otherCare.trim(),
+          plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
+          photoUris: photoUri ? [photoUri] : [],
+          voiceNoteUris: audioUri ? [audioUri] : [],
+        };
+
+        const plant = await addPlant(input);
+        navigation.replace('PlantDetail', { plantId: plant.id });
+      }
     } catch (error) {
-      console.error('[AddPlant] Save failed:', error);
+      console.error(`[AddPlant] ${isEditMode ? 'Update' : 'Save'} failed:`, error);
       setSaving(false);
     }
-  }, [name, species, status, areaId, notes, watering, light, otherCare, photoUri, audioUri, addPlant, navigation]);
+  }, [name, species, status, areaId, notes, watering, light, otherCare, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation]);
 
   // ── Section: Photo & Name ──
 
@@ -490,7 +543,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
       >
         <Button
           variant="primary"
-          label={saving ? 'Saving…' : 'Save Plant'}
+          label={saving ? 'Saving…' : isEditMode ? 'Update Plant' : 'Save Plant'}
           icon="check"
           onPress={handleSave}
           disabled={saving}

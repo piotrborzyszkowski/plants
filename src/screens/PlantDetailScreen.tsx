@@ -95,10 +95,12 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [navigation, plant]);
 
   const handleEdit = useCallback(() => {
-    // Edit flow — for Alpha1 navigate to AddPlant as an edit placeholder
-    // A dedicated Edit screen can be added in a future task
     if (plant) {
-      navigation.navigate('AddPlant', { status: plant.status });
+      navigation.navigate('AddPlant', {
+        plantId: plant.id,
+        status: plant.status,
+        areaId: plant.areaId ?? undefined,
+      });
     }
   }, [navigation, plant]);
 
@@ -527,4 +529,3 @@ const styles = StyleSheet.create({
     width: '100%',
   },
 });
-
