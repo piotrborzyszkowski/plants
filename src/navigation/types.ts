@@ -33,7 +33,7 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
   PlantDetail: { plantId?: string };
   AreaDetail: { areaId?: string };
-  AddPlant: { status?: string; captureData?: CaptureData; areaId?: string } | undefined;
+  AddPlant: { status?: string; captureData?: CaptureData; areaId?: string; plantId?: string } | undefined;
   Analysis: { plantId?: string; captureData?: CaptureData };
   ComponentShowcase: undefined;
 };
