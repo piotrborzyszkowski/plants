@@ -1,13 +1,15 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   Image,
   ScrollView,
   ActivityIndicator,
+  InteractionManager,
   StyleSheet,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Icon, Chip } from '../components';
 import { usePlant, useData } from '../data';
@@ -18,7 +20,7 @@ type Props = RootStackScreenProps<'Analysis'>;
 
 // ── Flow states ──────────────────────────────────────────────────
 
-type FlowState = 'camera' | 'processing' | 'results';
+type FlowState = 'ready' | 'processing' | 'results';
 
 // ── Mock analysis types ──────────────────────────────────────────
 
@@ -105,14 +107,17 @@ function generateMockAnalysis(plant: Plant): AnalysisResult {
 // ── Main screen ──────────────────────────────────────────────────
 
 export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { colors, typography, spacing, radii, shadows } = useTheme();
+  const { colors, typography, spacing, radii } = useTheme();
   const plantId = route.params?.plantId;
   const { plant, loading: plantLoading } = usePlant(plantId);
   const { editPlant } = useData();
 
-  const [flowState, setFlowState] = useState<FlowState>('camera');
+  const [flowState, setFlowState] = useState<FlowState>('ready');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Guard: prevent the camera from being launched more than once concurrently.
+  const cameraLaunchedRef = useRef(false);
 
   const analysis = useMemo(
     () => (plant ? generateMockAnalysis(plant) : null),
@@ -122,11 +127,15 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   // ── Camera launch ──
 
   const launchCamera = useCallback(async () => {
+    // Prevent double invocation (React 18 Strict Mode, fast re-renders, etc.)
+    if (cameraLaunchedRef.current) return;
+    cameraLaunchedRef.current = true;
+
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        // Permission denied — go back
-        navigation.goBack();
+        // Permission denied — stay on the ready screen so user can retry or go back
+        cameraLaunchedRef.current = false;
         return;
       }
 
@@ -137,8 +146,8 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
       });
 
       if (result.canceled || !result.assets?.length) {
-        // User cancelled the camera — go back
-        navigation.goBack();
+        // User dismissed the camera — stay on the ready screen
+        cameraLaunchedRef.current = false;
         return;
       }
 
@@ -146,17 +155,25 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
       setFlowState('processing');
     } catch (error) {
       console.warn('[AnalysisScreen] Camera error:', error);
-      navigation.goBack();
+      // Stay on the ready screen so the user can retry
+      cameraLaunchedRef.current = false;
     }
-  }, [navigation]);
+  }, []);
 
-  // Auto-launch camera on mount
-  useEffect(() => {
-    if (flowState === 'camera' && !plantLoading) {
-      launchCamera();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plantLoading]);
+  // Auto-launch camera once the screen is focused and the navigation
+  // transition has finished. useFocusEffect ensures we wait for focus;
+  // InteractionManager ensures animations are done.
+  useFocusEffect(
+    useCallback(() => {
+      if (plantLoading || flowState !== 'ready') return;
+
+      const task = InteractionManager.runAfterInteractions(() => {
+        launchCamera();
+      });
+
+      return () => task.cancel();
+    }, [plantLoading, flowState, launchCamera]),
+  );
 
   // ── Simulated processing ──
 
@@ -175,6 +192,11 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleBack = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
+
+  const handleRetakePhoto = useCallback(() => {
+    cameraLaunchedRef.current = false;
+    launchCamera();
+  }, [launchCamera]);
 
   const handleSave = useCallback(async () => {
     if (!plant || !analysis) return;
@@ -238,9 +260,9 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   }
 
-  // ── Camera state (waiting for camera to open) ──
+  // ── Ready state — waiting for / prompting camera ──
 
-  if (flowState === 'camera') {
+  if (flowState === 'ready') {
     return (
       <Screen>
         <AppBar title="Analyze Plant" onBack={handleBack} />
@@ -252,16 +274,34 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
             ]}
           >
-            Opening camera…
+            Take a photo of {plant.name}
           </Text>
           <Text
             style={[
               typography.body,
-              { color: colors.textSecondary, marginTop: spacing.sm, textAlign: 'center' },
+              {
+                color: colors.textSecondary,
+                marginTop: spacing.sm,
+                textAlign: 'center',
+                lineHeight: 22,
+              },
             ]}
           >
-            Take a photo of {plant.name} for analysis.
+            We'll analyze the photo and suggest care updates.
           </Text>
+          <View style={{ marginTop: spacing.xl, width: '100%', gap: spacing.sm }}>
+            <Button
+              variant="primary"
+              label="Take Photo"
+              icon="camera"
+              onPress={handleRetakePhoto}
+            />
+            <Button
+              variant="text"
+              label="Go Back"
+              onPress={handleBack}
+            />
+          </View>
         </View>
       </Screen>
     );
