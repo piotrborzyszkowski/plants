@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, FlatList, ActivityIndicator } from 'react-native';
+import { View, Text, ActivityIndicator } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, Card, Chip, Tabs, Button, Icon } from '../components';
 import { usePlants, useAreas } from '../data';
-import { PlantHealth, derivePlantHealth } from '../models';
+import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
 import type { Plant } from '../models';
 import type { MainTabScreenProps } from '../navigation/types';
 
@@ -20,6 +20,30 @@ const HEALTH_CONFIG: Record<
   [PlantHealth.CRITICAL]: { label: 'Critical', variant: 'error', icon: 'alert' },
 };
 
+// ── Section header ───────────────────────────────────────────────
+
+const SectionHeader: React.FC<{
+  title: string;
+  count: number;
+  colors: any;
+  typography: any;
+  spacing: any;
+}> = ({ title, count, colors, typography, spacing }) => (
+  <View
+    style={{
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: spacing.sm,
+    }}
+  >
+    <Text style={[typography.h2, { color: colors.text }]}>{title}</Text>
+    <Text style={[typography.body, { color: colors.textSecondary }]}>
+      {count}
+    </Text>
+  </View>
+);
+
 // ── Main screen ──────────────────────────────────────────────────
 
 export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
@@ -32,6 +56,16 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const areaNameMap = useMemo(
     () => new Map(areas.map((a) => [a.id, a.name])),
     [areas],
+  );
+
+  // Partition plants by status.
+  const existingPlants = useMemo(
+    () => plants.filter((p) => p.status === PlantStatus.EXISTING),
+    [plants],
+  );
+  const plannedPlants = useMemo(
+    () => plants.filter((p) => p.status === PlantStatus.PLANNED),
+    [plants],
   );
 
   /** Resolve the area label for a plant, with a readable fallback. */
@@ -60,58 +94,84 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     navigation.navigate('AddPlant');
   }, [navigation]);
 
-  // ── Render: Plant card ──
+  // ── Render: Existing plant card (with health chip) ──
 
-  const renderPlantCard = useCallback(
-    ({ item }: { item: Plant }) => {
-      const health = derivePlantHealth(item);
-      const chipCfg = HEALTH_CONFIG[health];
+  const renderExistingPlantCard = (item: Plant) => {
+    const health = derivePlantHealth(item);
+    const chipCfg = HEALTH_CONFIG[health];
 
-      return (
-        <Card
-          onPress={() => handlePlantPress(item.id)}
-          style={{ marginBottom: spacing.sm }}
+    return (
+      <Card
+        key={item.id}
+        onPress={() => handlePlantPress(item.id)}
+        style={{ marginBottom: spacing.sm }}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
         >
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <View style={{ flex: 1, marginRight: spacing.sm }}>
-              <Text
-                style={[typography.h3, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                {item.name}
-              </Text>
-              <Text
-                style={[
-                  typography.bodySmall,
-                  { color: colors.textSecondary, marginTop: spacing.xs },
-                ]}
-                numberOfLines={1}
-              >
-                {areaLabel(item)}
-              </Text>
-            </View>
-
-            <Chip
-              label={chipCfg.label}
-              variant={chipCfg.variant}
-              icon={chipCfg.icon}
-            />
+          <View style={{ flex: 1, marginRight: spacing.sm }}>
+            <Text
+              style={[typography.h3, { color: colors.text }]}
+              numberOfLines={1}
+            >
+              {item.name}
+            </Text>
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
+              numberOfLines={1}
+            >
+              {areaLabel(item)}
+            </Text>
           </View>
-        </Card>
-      );
-    },
-    [colors, typography, spacing, areaLabel, handlePlantPress],
+
+          <Chip
+            label={chipCfg.label}
+            variant={chipCfg.variant}
+            icon={chipCfg.icon}
+          />
+        </View>
+      </Card>
+    );
+  };
+
+  // ── Render: Planned plant card (NO health chip) ──
+
+  const renderPlannedPlantCard = (item: Plant) => (
+    <Card
+      key={item.id}
+      onPress={() => handlePlantPress(item.id)}
+      style={{ marginBottom: spacing.sm }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text
+          style={[typography.h3, { color: colors.text }]}
+          numberOfLines={1}
+        >
+          {item.name}
+        </Text>
+        <Text
+          style={[
+            typography.bodySmall,
+            { color: colors.textMuted, marginTop: spacing.xs },
+          ]}
+          numberOfLines={1}
+        >
+          {item.areaId ? areaLabel(item) : 'Planned'}
+        </Text>
+      </View>
+    </Card>
   );
 
-  // ── Render: Empty state ──
+  // ── Render: Full empty state (no plants at all) ──
 
-  const renderEmptyState = () => (
+  const renderFullEmptyState = () => (
     <View
       style={{
         flex: 1,
@@ -153,12 +213,20 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     </View>
   );
 
-  // ── Render: View Areas footer ──
+  // ── Render: Planned section empty state ──
 
-  const renderListFooter = () => (
-    <View style={{ marginTop: spacing.md, marginBottom: spacing.lg }}>
-      <Button variant="secondary" label="View Areas →" onPress={handleViewAreas} />
-    </View>
+  const renderPlannedEmptyState = () => (
+    <Text
+      style={[
+        typography.body,
+        {
+          color: colors.textMuted,
+          marginTop: spacing.xs,
+        },
+      ]}
+    >
+      Add plants you're planning to get so you don't forget about them.
+    </Text>
   );
 
   // ── Render: Areas tab placeholder ──
@@ -211,26 +279,61 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
       );
     }
 
+    // Both sections are empty — show the original full empty state.
     if (plants.length === 0) {
-      return renderEmptyState();
+      return renderFullEmptyState();
     }
 
     return (
-      <FlatList
-        data={plants}
-        keyExtractor={(item) => item.id}
-        renderItem={renderPlantCard}
-        ListFooterComponent={renderListFooter}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: spacing.lg }}
-      />
+      <>
+        {/* ── Existing plants section ── */}
+        <SectionHeader
+          title="Existing"
+          count={existingPlants.length}
+          colors={colors}
+          typography={typography}
+          spacing={spacing}
+        />
+        {existingPlants.length > 0
+          ? existingPlants.map(renderExistingPlantCard)
+          : (
+            <Text
+              style={[
+                typography.body,
+                { color: colors.textMuted, marginTop: spacing.xs },
+              ]}
+            >
+              No existing plants yet.
+            </Text>
+          )}
+
+        {/* ── Spacer between sections ── */}
+        <View style={{ height: spacing.lg }} />
+
+        {/* ── Planned plants section ── */}
+        <SectionHeader
+          title="Planned"
+          count={plannedPlants.length}
+          colors={colors}
+          typography={typography}
+          spacing={spacing}
+        />
+        {plannedPlants.length > 0
+          ? plannedPlants.map(renderPlannedPlantCard)
+          : renderPlannedEmptyState()}
+
+        {/* ── View Areas footer ── */}
+        <View style={{ marginTop: spacing.md, marginBottom: spacing.lg }}>
+          <Button variant="secondary" label="View Areas →" onPress={handleViewAreas} />
+        </View>
+      </>
     );
   };
 
   // ── Main render ──
 
   return (
-    <Screen scroll={activeTab === 'areas'}>
+    <Screen scroll>
       <View style={{ paddingTop: spacing.xl }}>
         {/* Header */}
         <Text style={[typography.h1, { color: colors.text, marginBottom: spacing.sm }]}>
@@ -263,4 +366,3 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     </Screen>
   );
 };
-
