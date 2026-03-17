@@ -4,6 +4,8 @@ export type { CameraPermissionStatus } from './useCameraPermission';
 export { useAudioRecording } from './useAudioRecording';
 export type { AudioRecordingState } from './useAudioRecording';
 
+export { usePlantAISuggestions } from './usePlantAISuggestions';
+
 // Re-export data hooks for convenience
 export {
   useData,
@@ -13,4 +15,3 @@ export {
   usePlant,
   usePlantsByArea,
 } from '../data';
-

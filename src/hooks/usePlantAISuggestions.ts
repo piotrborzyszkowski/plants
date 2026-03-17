@@ -1,0 +1,54 @@
+import { useState, useEffect, useRef } from 'react';
+import { getPlantSuggestions } from '../services';
+import type { PlantAISuggestion } from '../services';
+import type { CaptureData } from '../navigation/types';
+
+interface UsePlantAISuggestionsResult {
+  /** AI-suggested field values, or `null` while loading / if no captureData. */
+  suggestions: PlantAISuggestion | null;
+  /** `true` while the (dummy) AI call is in flight. */
+  isLoading: boolean;
+}
+
+/**
+ * Fetches AI plant suggestions when `captureData` is provided.
+ *
+ * The hook triggers a single fetch on mount (or when `captureData` changes).
+ * It handles cleanup if the component unmounts before the result arrives.
+ */
+export function usePlantAISuggestions(
+  captureData: CaptureData | undefined,
+): UsePlantAISuggestionsResult {
+  const [suggestions, setSuggestions] = useState<PlantAISuggestion | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    if (!captureData) return;
+
+    cancelledRef.current = false;
+    setIsLoading(true);
+
+    getPlantSuggestions(captureData)
+      .then((result) => {
+        if (!cancelledRef.current) {
+          setSuggestions(result);
+        }
+      })
+      .catch((err) => {
+        console.warn('[usePlantAISuggestions] Failed to fetch suggestions:', err);
+      })
+      .finally(() => {
+        if (!cancelledRef.current) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, [captureData]);
+
+  return { suggestions, isLoading };
+}
+

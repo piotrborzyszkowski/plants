@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -59,6 +59,14 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const [mode, setMode] = useState<CaptureMode>(initialMode);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [textNote, setTextNote] = useState('');
+
+  // Sync mode when route params change (tab screens stay mounted, so
+  // useState's initial value is only evaluated on first mount).
+  useEffect(() => {
+    if (route.params?.mode) {
+      setMode(route.params.mode);
+    }
+  }, [route.params?.mode]);
 
   // ── Camera ──
   const [cameraPermission, requestCameraPermission] = usePermissions();

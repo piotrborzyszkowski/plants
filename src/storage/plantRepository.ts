@@ -3,7 +3,7 @@
  *
  * All plants are stored as a single JSON array under the "plants" key.
  */
-import { v4 as uuid } from 'uuid';
+import * as Crypto from 'expo-crypto';
 import type { Plant, CreatePlantInput, UpdatePlantInput } from '../models';
 import { PlantStatus } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
@@ -58,7 +58,7 @@ export async function getPlantsByAreaId(areaId: string): Promise<Plant[]> {
 export async function createPlant(input: CreatePlantInput): Promise<Plant> {
   const now = new Date().toISOString();
   const plant: Plant = {
-    id: uuid(),
+    id: Crypto.randomUUID(),
     ...input,
     createdAt: now,
     updatedAt: now,
@@ -96,4 +96,3 @@ export async function deletePlant(id: string): Promise<boolean> {
   await writeAll(filtered);
   return true;
 }
-

@@ -64,14 +64,14 @@ export const Chip: React.FC<ChipProps> = ({
       border: colors.statusErrorSoft,
     },
     planned: {
-      bg: colors.surfaceVariant,
-      text: colors.textSecondary,
-      border: colors.border,
+      bg: selected ? colors.primarySoft : colors.surfaceVariant,
+      text: selected ? colors.primary : colors.textSecondary,
+      border: selected ? colors.primary : colors.border,
     },
     existing: {
-      bg: colors.primarySoft,
-      text: colors.primary,
-      border: colors.primarySoft,
+      bg: selected ? colors.primarySoft : colors.surfaceVariant,
+      text: selected ? colors.primary : colors.textSecondary,
+      border: selected ? colors.primary : colors.border,
     },
   };
 
@@ -121,4 +121,3 @@ export const Chip: React.FC<ChipProps> = ({
 
   return <View style={containerStyle}>{content}</View>;
 };
-
