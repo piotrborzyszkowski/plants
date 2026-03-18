@@ -268,7 +268,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   }
 
-  // ── Flash toggle button for AppBar ──
+  // ── Flash toggle button for AppBar (circular, soft green, 32×32) ──
 
   const flashAction = (
     <TouchableOpacity
@@ -276,123 +276,154 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityLabel={flashEnabled ? 'Turn flash off' : 'Turn flash on'}
+      style={[
+        styles.flashToggle,
+        { backgroundColor: colors.primarySoft },
+      ]}
     >
       <Icon
         name={flashEnabled ? 'flash' : 'flashOff'}
-        size={24}
+        size={18}
         color={colors.primary}
       />
     </TouchableOpacity>
   );
 
-  // ── Camera state — live camera preview ──
+  // ── Camera state — live camera preview (card-based layout) ──
 
   if (flowState === 'camera') {
-    // Permission denied state
     const permissionDenied =
       cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain === false;
-
     const noCameraModule = !CameraViewComponent;
-
     const showPermissionError = permissionDenied || noCameraModule;
 
+    // Permission denied — message inside the camera card slot
     if (showPermissionError) {
       return (
         <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
           <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
-          <View style={styles.centered}>
-            <Icon name="camera" size={56} color={colors.textMuted} />
-            <Text
+
+          {/* Camera card slot — permission error */}
+          <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+            <View
               style={[
-                typography.h3,
-                { color: colors.text, marginTop: spacing.lg, textAlign: 'center' },
-              ]}
-            >
-              Camera access needed
-            </Text>
-            <Text
-              style={[
-                typography.body,
+                styles.cameraCardInner,
                 {
-                  color: colors.textSecondary,
-                  marginTop: spacing.sm,
-                  textAlign: 'center',
-                  lineHeight: 22,
-                  paddingHorizontal: spacing.lg,
+                  borderRadius: radii.xl,
+                  backgroundColor: colors.surfaceVariant,
                 },
               ]}
             >
-              {noCameraModule
-                ? 'Camera requires a development build. Use a dev build to enable camera.'
-                : 'Allow camera access in your device settings to take a photo of your plant.'}
-            </Text>
-            <View style={{ marginTop: spacing.xl }}>
-              <Button
-                variant="secondary"
-                label="Try again"
-                onPress={handleTryAgain}
-              />
+              <Icon name="camera" size={48} color={colors.textMuted} />
+              <Text
+                style={[
+                  typography.h3,
+                  { color: colors.text, marginTop: spacing.lg, textAlign: 'center' },
+                ]}
+              >
+                Camera access needed
+              </Text>
+              <Text
+                style={[
+                  typography.body,
+                  {
+                    color: colors.textSecondary,
+                    marginTop: spacing.sm,
+                    textAlign: 'center',
+                    lineHeight: 22,
+                    paddingHorizontal: spacing.lg,
+                  },
+                ]}
+              >
+                {noCameraModule
+                  ? 'Camera requires a development build. Use a dev build to enable camera.'
+                  : 'Allow camera access in your device settings to take a photo of your plant.'}
+              </Text>
+              <View style={{ marginTop: spacing.xl }}>
+                <Button
+                  variant="secondary"
+                  label="Try again"
+                  onPress={handleTryAgain}
+                />
+              </View>
             </View>
           </View>
+
+          {/* Empty bottom — maintain safe area spacing */}
+          <View style={{ paddingBottom: Math.max(insets.bottom, spacing.md) }} />
         </View>
       );
     }
 
-    // Waiting for permission (loading/prompting)
+    // Waiting for permission (loading inside the card slot)
     if (!cameraPermission?.granted) {
       return (
         <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
           <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text
+
+          <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+            <View
               style={[
-                typography.body,
-                { color: colors.textSecondary, marginTop: spacing.md, textAlign: 'center' },
+                styles.cameraCardInner,
+                {
+                  borderRadius: radii.xl,
+                  backgroundColor: colors.surfaceVariant,
+                },
               ]}
             >
-              Requesting camera access…
-            </Text>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text
+                style={[
+                  typography.body,
+                  { color: colors.textSecondary, marginTop: spacing.md, textAlign: 'center' },
+                ]}
+              >
+                Requesting camera access…
+              </Text>
+            </View>
           </View>
+
+          <View style={{ paddingBottom: Math.max(insets.bottom, spacing.md) }} />
         </View>
       );
     }
 
-    // Live camera preview
+    // Live camera preview — card-based layout matching Capture tab
     return (
-      <View style={[styles.screenContainer, { backgroundColor: '#000', paddingTop: insets.top }]}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
         <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
 
-        {/* Camera body */}
-        <View style={styles.cameraBody}>
-          <CameraViewComponent
-            ref={cameraRef}
-            style={styles.cameraFill}
-            facing="back"
-            flash={flashEnabled ? 'on' : 'off'}
-          />
+        {/* Camera card — live preview */}
+        <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+          <View style={{ flex: 1, borderRadius: radii.xl, overflow: 'hidden', backgroundColor: '#000' }}>
+            <CameraViewComponent
+              ref={cameraRef}
+              style={styles.cameraFill}
+              facing="back"
+              flash={flashEnabled ? 'on' : 'off'}
+            />
 
-          {/* Overlay helper text */}
-          <View style={styles.overlayTextContainer} pointerEvents="none">
-            <View
-              style={[
-                styles.overlayTextBadge,
-                {
-                  backgroundColor: 'rgba(0,0,0,0.5)',
-                  borderRadius: radii.pill,
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm,
-                },
-              ]}
-            >
-              <Text style={[typography.bodySmall, { color: '#fff', textAlign: 'center' }]}>
+            {/* Overlay helper text inside the card */}
+            <View style={styles.overlayTextContainer} pointerEvents="none">
+              <Text
+                style={[
+                  typography.bodySmall,
+                  {
+                    color: 'rgba(255,255,255,0.7)',
+                    textAlign: 'center',
+                    textShadowColor: 'rgba(0,0,0,0.4)',
+                    textShadowOffset: { width: 0, height: 1 },
+                    textShadowRadius: 3,
+                  },
+                ]}
+              >
                 Center your plant in the frame
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Bottom controls */}
+        {/* Bottom controls — matches Capture tab bottom bar */}
         <View
           style={[
             styles.bottomBar,
@@ -400,35 +431,38 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               paddingVertical: spacing.md,
               paddingHorizontal: spacing.screenPadding,
               paddingBottom: Math.max(insets.bottom, spacing.md),
-              backgroundColor: '#000',
+              backgroundColor: colors.surface,
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
             },
           ]}
         >
-          {/* Left: thumbnail placeholder */}
+          {/* Left: Gallery button */}
           <View style={styles.bottomSlot}>
             <View
               style={[
                 styles.thumbnailContainer,
                 {
                   borderRadius: radii.md,
-                  backgroundColor: 'rgba(255,255,255,0.15)',
+                  backgroundColor: colors.surfaceVariant,
                   borderWidth: 1,
-                  borderColor: 'rgba(255,255,255,0.25)',
+                  borderColor: colors.border,
                 },
               ]}
             >
-              <Icon name="image" size={20} color="rgba(255,255,255,0.5)" />
+              <Icon name="image" size={20} color={colors.textMuted} />
             </View>
           </View>
 
-          {/* Center: shutter button */}
+          {/* Center: Shutter button + helper text */}
           <View style={styles.shutterColumn}>
             <TouchableOpacity
               style={[
                 styles.shutterButton,
                 {
-                  borderColor: '#fff',
-                  backgroundColor: 'transparent',
+                  borderColor: colors.primary,
+                  backgroundColor: colors.surface,
+                  ...shadows.md,
                 },
               ]}
               onPress={handleShutter}
@@ -437,9 +471,22 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               accessibilityLabel="Take photo"
             >
               <View
-                style={[styles.shutterInner, { backgroundColor: '#fff' }]}
+                style={[styles.shutterInner, { backgroundColor: colors.primary }]}
               />
             </TouchableOpacity>
+            <Text
+              style={[
+                typography.caption,
+                {
+                  color: colors.textSecondary,
+                  marginTop: spacing.xs,
+                  textAlign: 'center',
+                },
+              ]}
+              numberOfLines={1}
+            >
+              Take a photo of the plant
+            </Text>
           </View>
 
           {/* Right: empty slot for symmetry */}
@@ -453,21 +500,23 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
 
   if (flowState === 'preview') {
     return (
-      <View style={[styles.screenContainer, { backgroundColor: '#000', paddingTop: insets.top }]}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
         <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
 
-        {/* Frozen frame */}
-        <View style={styles.cameraBody}>
-          {photoUri && (
-            <Image
-              source={{ uri: photoUri }}
-              style={styles.cameraFill}
-              resizeMode="cover"
-            />
-          )}
+        {/* Camera card — frozen frame */}
+        <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+          <View style={{ flex: 1, borderRadius: radii.xl, overflow: 'hidden', backgroundColor: '#000' }}>
+            {photoUri && (
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.cameraFill}
+                resizeMode="cover"
+              />
+            )}
+          </View>
         </View>
 
-        {/* Bottom actions */}
+        {/* Bottom actions — Use photo / Retake */}
         <View
           style={[
             styles.previewActions,
@@ -475,7 +524,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               paddingHorizontal: spacing.screenPadding,
               paddingVertical: spacing.lg,
               paddingBottom: Math.max(insets.bottom, spacing.lg),
-              backgroundColor: '#000',
+              backgroundColor: colors.bg,
             },
           ]}
         >
@@ -494,7 +543,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
             <Text
               style={[
                 typography.button,
-                { color: '#fff', textAlign: 'center' },
+                { color: colors.primary, textAlign: 'center' },
               ]}
             >
               Retake
@@ -706,10 +755,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
 
-  // Camera
-  cameraBody: {
+  // Flash toggle — circular icon button (32×32)
+  flashToggle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  // Camera card — card-based preview matching Capture tab
+  cameraCard: {
     flex: 1,
-    position: 'relative',
+    marginVertical: 8,
+    minHeight: 120,
+  },
+  cameraCardInner: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
   },
   cameraFill: {
     flex: 1,
@@ -723,11 +788,8 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     alignItems: 'center',
   },
-  overlayTextBadge: {
-    // dynamic styles applied inline
-  },
 
-  // Bottom bar (camera state)
+  // Bottom bar (camera state) — matches Capture tab
   bottomBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -749,17 +811,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   shutterButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 4,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 3,
     justifyContent: 'center',
     alignItems: 'center',
   },
   shutterInner: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
   },
 
   // Preview state (frozen frame)
