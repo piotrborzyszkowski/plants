@@ -30,7 +30,20 @@
     },
     "plugins": [
       "expo-audio",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Plantera to access your camera to photograph plants."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Plantera to access your camera to photograph plants.",
+          "photosPermission": "Allow Plantera to access your photos to import plant images."
+        }
+      ]
     ]
   }
 }
