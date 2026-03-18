@@ -3,7 +3,7 @@ import { Animated, Dimensions, StyleSheet, Image, View } from 'react-native';
 import { colors } from '../theme';
 
 const FADE_DURATION = 350;
-const DISPLAY_DURATION = 800;
+const DISPLAY_DURATION = 2000;
 
 /** Plantera logo aspect ratio (1408 × 768) */
 const LOGO_ASPECT = 1408 / 768;
@@ -67,4 +67,3 @@ const styles = StyleSheet.create({
     height: LOGO_HEIGHT,
   },
 });
-
