@@ -39,21 +39,19 @@ export const Screen: React.FC<ScreenProps> = ({
 
   const contentPadding = padding ?? spacing.screenPadding;
 
-  const contentStyle: ViewStyle = {
-    flex: 1,
-    paddingHorizontal: contentPadding,
-  };
-
   const content = scroll ? (
     <ScrollView
-      style={contentStyle}
-      contentContainerStyle={{ paddingBottom: spacing.xxl }}
+      style={{ flex: 1 }}
+      contentContainerStyle={{
+        paddingHorizontal: contentPadding,
+        paddingBottom: spacing.xxl,
+      }}
       showsVerticalScrollIndicator={false}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={contentStyle}>{children}</View>
+    <View style={{ flex: 1 }}>{children}</View>
   );
 
   return (
@@ -85,4 +83,3 @@ const styles = StyleSheet.create({
     width: '100%',
   },
 });
-
