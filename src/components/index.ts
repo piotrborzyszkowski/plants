@@ -7,4 +7,4 @@ export { Tabs } from './Tabs';
 export { TextField } from './TextField';
 export { Icon } from './Icon';
 export type { IconName } from './Icon';
-
+export { SplashOverlay } from './SplashOverlay';
