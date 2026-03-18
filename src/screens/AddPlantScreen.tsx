@@ -174,7 +174,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         };
 
         const plant = await addPlant(input);
-        navigation.replace('PlantDetail', { plantId: plant.id });
+        navigation.replace('PlantDetail', { plantId: plant.id, justAdded: true });
       }
     } catch (error) {
       console.error(`[AddPlant] ${isEditMode ? 'Update' : 'Save'} failed:`, error);
