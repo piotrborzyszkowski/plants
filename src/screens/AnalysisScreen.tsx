@@ -713,7 +713,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               { color: colors.textSecondary, textAlign: 'center' },
             ]}
           >
-            Local-only analysis • No AI or backend calls • Alpha1
+            Local-only analysis • No AI or backend calls • Plantera
           </Text>
         </View>
 
@@ -868,4 +868,3 @@ const styles = StyleSheet.create({
     // gap applied inline
   },
 });
-
