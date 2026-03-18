@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
-import { usePlant, useArea, useData } from '../data';
+import { usePlant, useArea, useAreas, useData } from '../data';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
@@ -40,10 +40,17 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const plantId = route.params?.plantId;
   const { plant, loading } = usePlant(plantId);
   const { area } = useArea(plant?.areaId ?? undefined);
+  const { areas } = useAreas();
   const { editPlant } = useData();
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [marking, setMarking] = useState(false);
+
+  // ── Area assignment modal state ──
+  const [showAreaModal, setShowAreaModal] = useState(false);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
+  const [savingArea, setSavingArea] = useState(false);
+  const [areaError, setAreaError] = useState<string | null>(null);
 
   // ── Derived values ──
 
@@ -116,16 +123,50 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         status: PlantStatus.EXISTING,
         plantedAt: new Date().toISOString(),
       });
+      setShowConfirmModal(false);
+
+      // If no area is assigned, prompt the user to optionally pick one.
+      if (!plant.areaId) {
+        setSelectedAreaId(null);
+        setAreaError(null);
+        setShowAreaModal(true);
+      }
     } catch (error) {
       console.error('[PlantDetail] Failed to mark as planted:', error);
     } finally {
       setMarking(false);
-      setShowConfirmModal(false);
     }
   }, [plant, editPlant]);
 
   const handleCancelConfirm = useCallback(() => {
     setShowConfirmModal(false);
+  }, []);
+
+  // ── Area assignment modal handlers ──
+
+  const handleAreaContinue = useCallback(async () => {
+    if (!plant) return;
+    setAreaError(null);
+
+    if (selectedAreaId) {
+      setSavingArea(true);
+      try {
+        await editPlant(plant.id, { areaId: selectedAreaId });
+        setShowAreaModal(false);
+      } catch (error) {
+        console.error('[PlantDetail] Failed to save area:', error);
+        setAreaError('Something went wrong while saving this plant. Please try again.');
+      } finally {
+        setSavingArea(false);
+      }
+    } else {
+      // No area selected — just close
+      setShowAreaModal(false);
+    }
+  }, [plant, editPlant, selectedAreaId]);
+
+  const handleAreaSkip = useCallback(() => {
+    setShowAreaModal(false);
   }, []);
 
   // ── Loading state ──
@@ -411,6 +452,221 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     </Modal>
   );
 
+  const renderAreaAssignmentModal = () => (
+    <Modal
+      visible={showAreaModal}
+      transparent
+      animationType="fade"
+      onRequestClose={handleAreaSkip}
+    >
+      <TouchableOpacity
+        style={styles.modalOverlay}
+        activeOpacity={1}
+        onPress={handleAreaSkip}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          style={[
+            styles.modalContent,
+            {
+              backgroundColor: colors.surface,
+              borderRadius: radii.xl,
+              padding: spacing.xl,
+              ...shadows.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              typography.h2,
+              { color: colors.text, textAlign: 'center' },
+            ]}
+          >
+            Assign area
+          </Text>
+          <Text
+            style={[
+              typography.body,
+              {
+                color: colors.textSecondary,
+                marginTop: spacing.sm,
+                textAlign: 'center',
+                lineHeight: 22,
+              },
+            ]}
+          >
+            Do you want to assign an area to this plant? You can also skip this and do it later.
+          </Text>
+
+          {/* Area label */}
+          <Text
+            style={[
+              typography.bodySmall,
+              {
+                color: colors.text,
+                fontWeight: '500',
+                marginTop: spacing.lg,
+                marginBottom: spacing.sm,
+              },
+            ]}
+          >
+            Area
+          </Text>
+
+          {/* Area selection list */}
+          <View
+            style={[
+              styles.areaPickerContainer,
+              {
+                borderColor: colors.border,
+                borderRadius: radii.lg,
+                backgroundColor: colors.surfaceVariant,
+              },
+            ]}
+          >
+            {areas.length === 0 ? (
+              <Text
+                style={[
+                  typography.body,
+                  {
+                    color: colors.textMuted,
+                    padding: spacing.md,
+                    textAlign: 'center',
+                  },
+                ]}
+              >
+                No areas available
+              </Text>
+            ) : (
+              <ScrollView
+                style={styles.areaPickerScroll}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator={false}
+              >
+                {areas.map((a) => {
+                  const isSelected = selectedAreaId === a.id;
+                  return (
+                    <TouchableOpacity
+                      key={a.id}
+                      style={[
+                        styles.areaPickerItem,
+                        {
+                          padding: spacing.ms,
+                          borderBottomColor: colors.border,
+                          backgroundColor: isSelected
+                            ? colors.primarySoft
+                            : 'transparent',
+                        },
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() =>
+                        setSelectedAreaId(isSelected ? null : a.id)
+                      }
+                    >
+                      <View
+                        style={[
+                          styles.areaRadio,
+                          {
+                            borderColor: isSelected
+                              ? colors.primary
+                              : colors.border,
+                            backgroundColor: isSelected
+                              ? colors.primary
+                              : 'transparent',
+                          },
+                        ]}
+                      >
+                        {isSelected && (
+                          <View style={styles.areaRadioInner} />
+                        )}
+                      </View>
+                      <Text
+                        style={[
+                          typography.body,
+                          {
+                            color: colors.text,
+                            marginLeft: spacing.sm,
+                            flex: 1,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {a.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+
+          {/* Placeholder / helper text */}
+          {!selectedAreaId && areas.length > 0 && (
+            <Text
+              style={[
+                typography.caption,
+                {
+                  color: colors.textMuted,
+                  marginTop: spacing.xs,
+                },
+              ]}
+            >
+              Select area (optional)
+            </Text>
+          )}
+          <Text
+            style={[
+              typography.caption,
+              {
+                color: colors.textMuted,
+                marginTop: spacing.xs,
+              },
+            ]}
+          >
+            You can leave this empty and set an area later.
+          </Text>
+
+          {/* Error message */}
+          {areaError && (
+            <Text
+              style={[
+                typography.bodySmall,
+                {
+                  color: colors.statusError,
+                  marginTop: spacing.sm,
+                  textAlign: 'center',
+                },
+              ]}
+            >
+              {areaError}
+            </Text>
+          )}
+
+          {/* Actions — right-aligned with Skip for now on the left of Continue */}
+          <View
+            style={[
+              styles.areaModalActions,
+              { marginTop: spacing.lg, gap: spacing.sm },
+            ]}
+          >
+            <Button
+              variant="text"
+              label="Skip for now"
+              onPress={handleAreaSkip}
+              disabled={savingArea}
+            />
+            <Button
+              variant="primary"
+              label={savingArea ? 'Saving…' : 'Continue'}
+              onPress={handleAreaContinue}
+              disabled={savingArea}
+            />
+          </View>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+  );
+
   // ── Render ──
 
   return (
@@ -452,6 +708,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       </ScrollView>
 
       {renderConfirmModal()}
+      {renderAreaAssignmentModal()}
     </Screen>
   );
 };
@@ -527,5 +784,40 @@ const styles = StyleSheet.create({
   },
   modalActions: {
     width: '100%',
+  },
+
+  // Area assignment modal
+  areaPickerContainer: {
+    width: '100%',
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  areaPickerScroll: {
+    maxHeight: 200,
+  },
+  areaPickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  areaRadio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  areaRadioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  areaModalActions: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
   },
 });
