@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "Alpha1 - Plant Companion",
+    "name": "Plantera",
     "slug": "alpha1-plant-companion",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#3D8B37"
     },

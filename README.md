@@ -1,4 +1,4 @@
-# 🌿 Alpha1 — Plant Companion
+# 🌿 Plantera
 
 A local-only mobile plant companion built with React Native + Expo.
 
@@ -8,4 +8,3 @@ A local-only mobile plant companion built with React Native + Expo.
 npm install
 npx expo start
 ```
-
