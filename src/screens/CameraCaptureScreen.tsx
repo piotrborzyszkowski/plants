@@ -681,7 +681,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           {renderCameraPreview()}
         </View>
 
-        {/* Note section — fixed at bottom above the bar */}
+        {/* Describe-your-plant section — fixed at bottom above the bar */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
           <Text
             style={[
@@ -693,7 +693,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
               },
             ]}
           >
-            Note (optional)
+            Show or describe your plant
           </Text>
 
           <View style={[styles.noteRow, { gap: spacing.sm }]}>
