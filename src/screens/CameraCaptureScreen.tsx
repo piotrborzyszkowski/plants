@@ -63,6 +63,10 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const [textNote, setTextNote] = useState('');
   const [isPicking, setIsPicking] = useState(false);
 
+  // Area selected via the "Want plant" area selector (UI wired separately).
+  // `null` means "Any" / no specific area chosen.
+  const [targetAreaId, setTargetAreaId] = useState<string | null>(null);
+
   // Sync mode when route params change (tab screens stay mounted, so
   // useState's initial value is only evaluated on first mount).
   useEffect(() => {
@@ -132,10 +136,11 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       photo: photoUri,
       audioNote: audio.audioUri,
       textNote: textNote.trim(),
+      targetAreaId: mode === 'want' ? targetAreaId : null,
     };
 
     navigation.navigate('AddPlant', { captureData });
-  }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation]);
+  }, [canProceed, mode, photoUri, audio.audioUri, textNote, targetAreaId, navigation]);
 
   const handleMicPress = useCallback(() => {
     if (audio.state === 'idle') {

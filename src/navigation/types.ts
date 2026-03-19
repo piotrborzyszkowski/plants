@@ -18,6 +18,16 @@ export interface CaptureData {
   audioNote: string | null;
   /** Free-form text note, or empty string if none */
   textNote: string;
+  /**
+   * Area selected on the Capture screen (Want-plant flow).
+   *
+   * - `null`        — user chose "Any" or did not pick an area.
+   * - `string` (id) — the internal id of the concrete Area selected.
+   *
+   * Consumed by the Add-plant form to pre-fill the Area field and
+   * available downstream for LLM prompt construction.
+   */
+  targetAreaId: string | null;
 }
 
 // ──────────────────────────── Bottom Tabs ───────────────────────

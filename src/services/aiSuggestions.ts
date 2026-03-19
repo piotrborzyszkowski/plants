@@ -9,6 +9,10 @@
  * with an HTTP call to your AI service. The `PlantAISuggestion` interface
  * and the function signature should remain the same so that consuming
  * code (hooks, screens) requires no changes.
+ *
+ * `CaptureData.targetAreaId` is available in the input and can be used
+ * to include Area context in the LLM prompt (e.g. resolve the Area
+ * object and append its name/description to the prompt).
  * ──────────────────────────────────────────────────────────────────────
  */
 
@@ -64,7 +68,7 @@ const SIMULATED_DELAY_MS = 600;
  * replace the implementation with a network call — the signature and
  * return type stay the same.
  *
- * @param captureData Data collected on the capture screen (photo, audio, text, mode).
+ * @param captureData Data collected on the capture screen (photo, audio, text, mode, targetAreaId).
  * @returns Suggested field values for the Add Plant form.
  */
 export async function getPlantSuggestions(
