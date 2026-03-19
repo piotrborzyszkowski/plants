@@ -7,7 +7,6 @@ import {
   Animated,
   StyleSheet,
   AccessibilityInfo,
-  Platform,
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Icon } from './Icon';

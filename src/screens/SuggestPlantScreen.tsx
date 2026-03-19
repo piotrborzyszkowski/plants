@@ -9,17 +9,13 @@ import {
   ScrollView,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Button, Chip, Icon, PlantDescriptionInput } from '../components';
+import { AppBar, Button, Chip, Icon, PlantDescriptionInput } from '../components';
 import { useAreas } from '../data';
 import type { RootStackScreenProps, MainTabScreenProps } from '../navigation/types';
 
 type StackProps = RootStackScreenProps<'SuggestPlant'>;
 type TabProps = MainTabScreenProps<'SuggestTab'>;
 type Props = StackProps | TabProps;
-
-function isStackProps(props: Props): props is StackProps {
-  return 'route' in props && props.route?.params != null && 'areaId' in (props.route.params as any);
-}
 
 export const SuggestPlantScreen: React.FC<Props> = (props) => {
   const { colors, typography, spacing, radii } = useTheme();
