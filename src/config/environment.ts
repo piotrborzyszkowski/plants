@@ -11,7 +11,7 @@ export const environment = {
   phase: 'alpha1' as const,
 
   /** Human-readable label */
-  label: 'Alpha1 — Local Only',
+  label: 'Plantera — Local Only',
 
   /** App version */
   version: '0.1.0',
@@ -29,4 +29,3 @@ export const environment = {
 } as const;
 
 export type Environment = typeof environment;
-
