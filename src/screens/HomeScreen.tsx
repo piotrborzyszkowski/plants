@@ -44,10 +44,6 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     navigation.navigate('AreaDetail', {});
   };
 
-  const handleSettings = () => {
-    // Settings screen not yet implemented — placeholder
-  };
-
   // ── Permission-denied card content ──
 
   const renderPermissionDenied = () => (
@@ -133,18 +129,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <Screen scroll>
       {/* ── Header ── */}
-      <AppBar
-        title="Plantera"
-        rightAction={
-          <Button
-            variant="icon"
-            icon="settings"
-            size="sm"
-            onPress={handleSettings}
-            accessibilityLabel="Settings"
-          />
-        }
-      />
+      <AppBar title="Plantera" />
 
       {/* ── Hero capture card ── */}
       <Card
