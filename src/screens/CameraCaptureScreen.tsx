@@ -654,18 +654,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
         keyboardVerticalOffset={0}
       >
         {/* App Bar — no back button (this is home) */}
-        <AppBar
-          title="Plantera"
-          rightAction={
-            <Button
-              variant="icon"
-              icon="settings"
-              size="sm"
-              onPress={() => {}}
-              accessibilityLabel="Settings"
-            />
-          }
-        />
+        <AppBar title="Plantera" />
 
         {/* Mode selector */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
