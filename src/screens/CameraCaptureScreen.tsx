@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   TextInput,
+  ScrollView,
   Alert,
   ActivityIndicator,
 } from 'react-native';
@@ -15,7 +16,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
-import { AppBar, Button, Tabs, Icon } from '../components';
+import { AppBar, Button, Chip, Tabs, Icon } from '../components';
+import { useAreas } from '../data';
 import { useAudioRecording } from '../hooks';
 import type { CaptureMode, CaptureData } from '../navigation/types';
 
@@ -55,6 +57,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+
+  const { areas } = useAreas();
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
@@ -436,6 +440,43 @@ export const CameraCaptureScreen: React.FC<any> = () => {
     );
   };
 
+  // ── Render: Area Selector (Want-plant only) ──
+
+  const renderAreaSelector = () => {
+    if (mode !== 'want') return null;
+
+    return (
+      <View style={{ paddingTop: spacing.xs, paddingBottom: spacing.xs }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.screenPadding,
+            gap: spacing.sm,
+          }}
+        >
+          <Chip
+            label="Any area"
+            icon="area"
+            selected={targetAreaId === null}
+            onPress={() => setTargetAreaId(null)}
+          />
+          {areas.map((area) => (
+            <Chip
+              key={area.id}
+              label={area.name}
+              icon="area"
+              selected={targetAreaId === area.id}
+              onPress={() =>
+                setTargetAreaId(targetAreaId === area.id ? null : area.id)
+              }
+            />
+          ))}
+        </ScrollView>
+      </View>
+    );
+  };
+
   // ── Render: Bottom Bar ──
 
   const renderBottomBar = () => {
@@ -669,6 +710,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
             onChange={(key) => setMode(key as CaptureMode)}
           />
         </View>
+
+        {/* Area selector — visible only in Want-plant mode */}
+        {renderAreaSelector()}
 
         {/* Camera preview — fills available space between tabs and note section */}
         <View style={[styles.cameraContainer, { marginHorizontal: spacing.screenPadding }]}>
