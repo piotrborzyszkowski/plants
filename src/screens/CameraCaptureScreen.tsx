@@ -134,7 +134,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       textNote: textNote.trim(),
     };
 
-    navigation.navigate('AddPlant', { captureData });
+    navigation.navigate('PlantSuggestions', { captureData });
   }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation]);
 
   const handleMicPress = useCallback(() => {
