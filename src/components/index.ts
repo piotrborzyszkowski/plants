@@ -7,5 +7,6 @@ export { Tabs } from './Tabs';
 export { TextField } from './TextField';
 export { Icon } from './Icon';
 export type { IconName } from './Icon';
+export { MatchBadge } from './MatchBadge';
 export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';

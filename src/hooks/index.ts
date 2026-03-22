@@ -5,6 +5,7 @@ export { useAudioRecording } from './useAudioRecording';
 export type { AudioRecordingState } from './useAudioRecording';
 
 export { usePlantAISuggestions } from './usePlantAISuggestions';
+export { usePlantAISuggestionsList } from './usePlantAISuggestionsList';
 
 // Re-export data hooks for convenience
 export {

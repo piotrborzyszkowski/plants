@@ -5,6 +5,7 @@ import { MainTabNavigator } from './MainTabNavigator';
 import {
   PlantDetailScreen,
   AreaDetailScreen,
+  PlantSuggestionsScreen,
   AddPlantScreen,
   SuggestPlantScreen,
   AnalysisScreen,
@@ -41,6 +42,11 @@ export const RootNavigator: React.FC = () => {
         name="AreaDetail"
         component={AreaDetailScreen}
         options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="PlantSuggestions"
+        component={PlantSuggestionsScreen}
+        options={{ title: 'Suggestions' }}
       />
       <Stack.Screen
         name="AddPlant"
