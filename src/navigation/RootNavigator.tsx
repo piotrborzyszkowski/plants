@@ -5,7 +5,10 @@ import { MainTabNavigator } from './MainTabNavigator';
 import {
   PlantDetailScreen,
   AreaDetailScreen,
+  PlantSuggestionsScreen,
   AddPlantScreen,
+  VoiceCaptureScreen,
+  SuggestPlantScreen,
   AnalysisScreen,
   ComponentShowcaseScreen,
 } from '../screens';
@@ -42,9 +45,24 @@ export const RootNavigator: React.FC = () => {
         options={{ headerShown: false }}
       />
       <Stack.Screen
+        name="PlantSuggestions"
+        component={PlantSuggestionsScreen}
+        options={{ title: 'Suggestions' }}
+      />
+      <Stack.Screen
         name="AddPlant"
         component={AddPlantScreen}
         options={{ title: 'Add Plant' }}
+      />
+      <Stack.Screen
+        name="VoiceCapture"
+        component={VoiceCaptureScreen}
+        options={{ title: 'Voice Note' }}
+      />
+      <Stack.Screen
+        name="SuggestPlant"
+        component={SuggestPlantScreen}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="Analysis"

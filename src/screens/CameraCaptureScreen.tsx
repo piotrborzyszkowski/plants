@@ -8,17 +8,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   TextInput,
-  ScrollView,
-  Alert,
   ActivityIndicator,
+  Modal,
+  ScrollView,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
-import { AppBar, Button, Chip, Tabs, Icon } from '../components';
-import { useAreas } from '../data';
+import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
+import { useAreas } from '../data';
 import type { CaptureMode, CaptureData } from '../navigation/types';
 
 // Lazy-load expo-camera — native module may not be present in Expo Go
@@ -62,14 +62,22 @@ export const CameraCaptureScreen: React.FC<any> = () => {
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
+  const areaIdParam: string | undefined = route.params?.areaId;
   const [mode, setMode] = useState<CaptureMode>(initialMode);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [textNote, setTextNote] = useState('');
   const [isPicking, setIsPicking] = useState(false);
 
-  // Area selected via the "Want plant" area selector (UI wired separately).
-  // `null` means "Any" / no specific area chosen.
+  // ── Area selector (Want plant only) ──
   const [targetAreaId, setTargetAreaId] = useState<string | null>(null);
+  const [showAreaSheet, setShowAreaSheet] = useState(false);
+
+  // Reset to "Any" if the selected area is deleted while on this screen
+  useEffect(() => {
+    if (targetAreaId && !areas.find((a) => a.id === targetAreaId)) {
+      setTargetAreaId(null);
+    }
+  }, [areas, targetAreaId]);
 
   // Sync mode when route params change (tab screens stay mounted, so
   // useState's initial value is only evaluated on first mount).
@@ -143,7 +151,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       targetAreaId: mode === 'want' ? targetAreaId : null,
     };
 
-    navigation.navigate('AddPlant', { captureData });
+    navigation.navigate('PlantSuggestions', { captureData });
   }, [canProceed, mode, photoUri, audio.audioUri, textNote, targetAreaId, navigation]);
 
   const handleMicPress = useCallback(() => {
@@ -440,42 +448,199 @@ export const CameraCaptureScreen: React.FC<any> = () => {
     );
   };
 
-  // ── Render: Area Selector (Want-plant only) ──
+  // ── Render: Area Row (Want plant only) ──
 
-  const renderAreaSelector = () => {
+  const selectedAreaName = targetAreaId
+    ? areas.find((a) => a.id === targetAreaId)?.name ?? 'Any'
+    : 'Any';
+
+  const renderAreaRow = () => {
     if (mode !== 'want') return null;
 
+    const hasAreas = areas.length > 0;
+
     return (
-      <View style={{ paddingTop: spacing.xs, paddingBottom: spacing.xs }}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{
-            paddingHorizontal: spacing.screenPadding,
-            gap: spacing.sm,
-          }}
+      <View style={{ paddingHorizontal: spacing.screenPadding, marginTop: spacing.sm, marginBottom: spacing.ms }}>
+        <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.xs }]}>
+          Area
+        </Text>
+        <TouchableOpacity
+          style={[
+            styles.areaRowContainer,
+            {
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: radii.lg,
+              paddingHorizontal: spacing.md,
+            },
+          ]}
+          activeOpacity={0.7}
+          onPress={() => setShowAreaSheet(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Area: ${selectedAreaName}. Tap to change.`}
         >
-          <Chip
-            label="Any area"
-            icon="area"
-            selected={targetAreaId === null}
-            onPress={() => setTargetAreaId(null)}
-          />
-          {areas.map((area) => (
-            <Chip
-              key={area.id}
-              label={area.name}
-              icon="area"
-              selected={targetAreaId === area.id}
-              onPress={() =>
-                setTargetAreaId(targetAreaId === area.id ? null : area.id)
-              }
-            />
-          ))}
-        </ScrollView>
+          <Text
+            style={[typography.body, { color: colors.text, flex: 1 }]}
+            numberOfLines={1}
+          >
+            {selectedAreaName}
+          </Text>
+          <Icon name="chevronRight" size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textMuted, marginTop: spacing.xs },
+          ]}
+        >
+          {hasAreas
+            ? "Choose where you'd like this plant. 'Any' is fine if you're not sure yet."
+            : "You can create Areas later in My plants. 'Any' is fine for now."}
+        </Text>
       </View>
     );
   };
+
+  // ── Render: Area Picker Bottom Sheet ──
+
+  const renderAreaPickerSheet = () => (
+    <Modal
+      visible={showAreaSheet}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setShowAreaSheet(false)}
+    >
+      <TouchableOpacity
+        style={{
+          flex: 1,
+          backgroundColor: colors.overlay,
+          justifyContent: 'flex-end',
+        }}
+        activeOpacity={1}
+        onPress={() => setShowAreaSheet(false)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => {}}
+          style={{
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: radii.xl,
+            borderTopRightRadius: radii.xl,
+            paddingTop: spacing.lg,
+            paddingBottom: Math.max(insets.bottom, spacing.lg),
+            maxHeight: '60%',
+          }}
+        >
+          {/* Handle indicator */}
+          <View
+            style={{
+              alignSelf: 'center',
+              width: 40,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: colors.border,
+              marginBottom: spacing.md,
+            }}
+          />
+
+          {/* Header */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: spacing.lg,
+              marginBottom: spacing.md,
+            }}
+          >
+            <Text style={[typography.h3, { color: colors.text }]}>
+              Choose area
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowAreaSheet(false)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Icon name="close" size={22} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Area list */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            style={{ paddingHorizontal: spacing.lg }}
+          >
+            {/* "Any" option */}
+            {renderAreaPickerItem(null, 'Any', targetAreaId === null)}
+
+            {areas.map((area) =>
+              renderAreaPickerItem(area.id, area.name, targetAreaId === area.id),
+            )}
+
+            <View style={{ height: spacing.sm }} />
+          </ScrollView>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+  );
+
+  const renderAreaPickerItem = (
+    areaId: string | null,
+    label: string,
+    isSelected: boolean,
+  ) => (
+    <TouchableOpacity
+      key={areaId ?? '_any'}
+      style={[
+        styles.areaPickerRow,
+        {
+          backgroundColor: isSelected ? colors.primarySoft : 'transparent',
+          borderRadius: radii.md,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.ms,
+          marginBottom: spacing.xs,
+        },
+      ]}
+      activeOpacity={0.7}
+      onPress={() => {
+        setTargetAreaId(areaId);
+        setShowAreaSheet(false);
+      }}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: isSelected }}
+      accessibilityLabel={label}
+    >
+      <View
+        style={[
+          styles.areaRadioOuter,
+          {
+            borderColor: isSelected ? colors.primary : colors.border,
+          },
+        ]}
+      >
+        {isSelected && (
+          <View
+            style={[
+              styles.areaRadioFill,
+              { backgroundColor: colors.primary },
+            ]}
+          />
+        )}
+      </View>
+      <Text
+        style={[
+          typography.body,
+          { color: colors.text, marginLeft: spacing.sm, flex: 1 },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
 
   // ── Render: Bottom Bar ──
 
@@ -711,8 +876,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           />
         </View>
 
-        {/* Area selector — visible only in Want-plant mode */}
-        {renderAreaSelector()}
+        {/* Area row — only visible for "Want plant" mode */}
+        {renderAreaRow()}
 
         {/* Camera preview — fills available space between tabs and note section */}
         <View style={[styles.cameraContainer, { marginHorizontal: spacing.screenPadding }]}>
@@ -782,6 +947,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
         {/* Bottom bar */}
         {renderBottomBar()}
       </KeyboardAvoidingView>
+
+      {/* Area picker bottom sheet */}
+      {renderAreaPickerSheet()}
     </View>
   );
 };
@@ -927,5 +1095,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  // Area row
+  areaRowContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 46,
+  },
+
+  // Area picker bottom sheet
+  areaPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  areaRadioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  areaRadioFill: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
 });

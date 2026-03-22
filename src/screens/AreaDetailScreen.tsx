@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,8 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
+import { Screen, AppBar, Card, Chip, Button, Icon, AddPlantMethodSheet } from '../components';
+import type { AddPlantMethod } from '../components';
 import { useArea, usePlantsByArea } from '../data';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { Plant } from '../models';
@@ -42,6 +43,9 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const loading = areaLoading || plantsLoading;
 
+  // ── Method sheet state ──
+  const [showMethodSheet, setShowMethodSheet] = useState(false);
+
   // ── Handlers ──
 
   const handleBack = useCallback(() => {
@@ -56,8 +60,33 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const handleAddPlant = useCallback(() => {
-    navigation.navigate('AddPlant', { areaId: areaId ?? undefined });
-  }, [navigation, areaId]);
+    setShowMethodSheet(true);
+  }, []);
+
+  const handleMethodSelect = useCallback(
+    (method: AddPlantMethod) => {
+      const passAreaId = areaId ?? undefined;
+      switch (method) {
+        case 'camera':
+          navigation.navigate('MainTabs', { screen: 'Home', params: { areaId: passAreaId } });
+          break;
+        case 'voice':
+          navigation.navigate('VoiceCapture', { areaId: passAreaId });
+          break;
+        case 'manual':
+          navigation.navigate('AddPlant', { areaId: passAreaId });
+          break;
+      }
+    },
+    [navigation, areaId],
+  );
+
+  const handleSuggestPlant = useCallback(() => {
+    navigation.navigate('SuggestPlant', {
+      areaId: areaId ?? undefined,
+      areaName: area?.name,
+    });
+  }, [navigation, areaId, area?.name]);
 
   // ── Loading state ──
 
@@ -240,11 +269,17 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           },
         ]}
       >
-        Add your first plant to start tracking it here.
+        Add your first plant or describe what you want.
       </Text>
-      <View style={{ marginTop: spacing.lg }}>
+      <View style={{ marginTop: spacing.lg, gap: spacing.sm, alignItems: 'center' }}>
         <Button
           variant="primary"
+          label="Suggest a plant"
+          icon="search"
+          onPress={handleSuggestPlant}
+        />
+        <Button
+          variant="secondary"
           label="Add plant here"
           icon="plus"
           onPress={handleAddPlant}
@@ -275,8 +310,14 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         <>
           {plants.map(renderPlantCard)}
 
-          {/* CTA after the list */}
-          <View style={{ marginTop: spacing.md }}>
+          {/* CTAs after the list */}
+          <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+            <Button
+              variant="primary"
+              label="Suggest a plant"
+              icon="search"
+              onPress={handleSuggestPlant}
+            />
             <Button
               variant="secondary"
               label="Add plant to this area"
@@ -311,6 +352,13 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderConditions()}
         {renderPlantList()}
       </ScrollView>
+
+      {/* Add Plant method chooser */}
+      <AddPlantMethodSheet
+        visible={showMethodSheet}
+        onClose={() => setShowMethodSheet(false)}
+        onSelect={handleMethodSelect}
+      />
     </Screen>
   );
 };
