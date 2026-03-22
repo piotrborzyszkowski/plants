@@ -4,6 +4,8 @@ export { PlantDetailScreen } from './PlantDetailScreen';
 export { AreaDetailScreen } from './AreaDetailScreen';
 export { AddPlantScreen } from './AddPlantScreen';
 export { VoiceCaptureScreen } from './VoiceCaptureScreen';
+export { PlantSuggestionsScreen } from './PlantSuggestionsScreen';
 export { AnalysisScreen } from './AnalysisScreen';
 export { CameraCaptureScreen } from './CameraCaptureScreen';
+export { SuggestPlantScreen } from './SuggestPlantScreen';
 export { ComponentShowcaseScreen } from './ComponentShowcaseScreen';

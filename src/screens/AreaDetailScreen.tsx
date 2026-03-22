@@ -81,6 +81,13 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     [navigation, areaId],
   );
 
+  const handleSuggestPlant = useCallback(() => {
+    navigation.navigate('SuggestPlant', {
+      areaId: areaId ?? undefined,
+      areaName: area?.name,
+    });
+  }, [navigation, areaId, area?.name]);
+
   // ── Loading state ──
 
   if (loading) {
@@ -262,11 +269,17 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           },
         ]}
       >
-        Add your first plant to start tracking it here.
+        Add your first plant or describe what you want.
       </Text>
-      <View style={{ marginTop: spacing.lg }}>
+      <View style={{ marginTop: spacing.lg, gap: spacing.sm, alignItems: 'center' }}>
         <Button
           variant="primary"
+          label="Suggest a plant"
+          icon="search"
+          onPress={handleSuggestPlant}
+        />
+        <Button
+          variant="secondary"
           label="Add plant here"
           icon="plus"
           onPress={handleAddPlant}
@@ -297,8 +310,14 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         <>
           {plants.map(renderPlantCard)}
 
-          {/* CTA after the list */}
-          <View style={{ marginTop: spacing.md }}>
+          {/* CTAs after the list */}
+          <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+            <Button
+              variant="primary"
+              label="Suggest a plant"
+              icon="search"
+              onPress={handleSuggestPlant}
+            />
             <Button
               variant="secondary"
               label="Add plant to this area"

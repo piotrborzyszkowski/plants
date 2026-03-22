@@ -2,7 +2,7 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
-import { CameraCaptureScreen, MyPlantsScreen } from '../screens';
+import { CameraCaptureScreen, SuggestPlantScreen, MyPlantsScreen } from '../screens';
 import type { MainTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -39,6 +39,16 @@ export const MainTabNavigator: React.FC = () => {
         }}
       />
       <Tab.Screen
+        name="SuggestTab"
+        component={SuggestPlantScreen}
+        options={{
+          tabBarLabel: 'Suggest',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="search" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
         name="MyPlants"
         component={MyPlantsScreen}
         options={{
@@ -51,4 +61,3 @@ export const MainTabNavigator: React.FC = () => {
     </Tab.Navigator>
   );
 };
-

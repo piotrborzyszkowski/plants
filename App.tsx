@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider } from './src/theme';
 import { DataProvider } from './src/data';
 import { RootNavigator } from './src/navigation';
+import { SplashOverlay } from './src/components';
 
 export default function App() {
+  const [splashDone, setSplashDone] = useState(false);
+  const handleSplashFinish = useCallback(() => setSplashDone(true), []);
+
   return (
     <ThemeProvider>
       <DataProvider>
@@ -13,8 +17,8 @@ export default function App() {
           <StatusBar style="dark" />
           <RootNavigator />
         </NavigationContainer>
+        {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
       </DataProvider>
     </ThemeProvider>
   );
 }
-
