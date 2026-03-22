@@ -9,7 +9,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Chip, Tabs, Button, Icon, TextField } from '../components';
+import { Screen, Card, Chip, Tabs, Button, Icon, TextField, AddPlantMethodSheet } from '../components';
+import type { AddPlantMethod } from '../components';
 import { usePlants, useAreas, useData } from '../data';
 import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
 import type { Plant } from '../models';
@@ -60,6 +61,9 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const { areas } = useAreas();
   const { addArea } = useData();
   const [activeTab, setActiveTab] = useState<'plants' | 'areas'>('plants');
+
+  // ── Add Plant method sheet state ──
+  const [showMethodSheet, setShowMethodSheet] = useState(false);
 
   // ── Add Area modal state ──
   const [showAddAreaModal, setShowAddAreaModal] = useState(false);
@@ -116,9 +120,26 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setActiveTab('areas');
   }, []);
 
-  const handleAddFirstPlant = useCallback(() => {
-    navigation.navigate('AddPlant');
-  }, [navigation]);
+  const handleAddPlant = useCallback(() => {
+    setShowMethodSheet(true);
+  }, []);
+
+  const handleMethodSelect = useCallback(
+    (method: AddPlantMethod) => {
+      switch (method) {
+        case 'camera':
+          navigation.navigate('MainTabs', { screen: 'Home' });
+          break;
+        case 'voice':
+          navigation.navigate('VoiceCapture');
+          break;
+        case 'manual':
+          navigation.navigate('AddPlant');
+          break;
+      }
+    },
+    [navigation],
+  );
 
   const handleAreaPress = useCallback(
     (areaId: string) => {
@@ -271,7 +292,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
           variant="primary"
           label="Add first plant"
           icon="plus"
-          onPress={handleAddFirstPlant}
+          onPress={handleAddPlant}
         />
       </View>
     </View>
@@ -603,7 +624,13 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* Add Area modal */}
       {renderAddAreaModal()}
+
+      {/* Add Plant method chooser */}
+      <AddPlantMethodSheet
+        visible={showMethodSheet}
+        onClose={() => setShowMethodSheet(false)}
+        onSelect={handleMethodSelect}
+      />
     </Screen>
   );
 };
-
