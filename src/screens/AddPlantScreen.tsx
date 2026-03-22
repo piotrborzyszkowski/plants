@@ -35,8 +35,13 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
-  const areaIdParam = route.params?.areaId ?? null;
   const plantIdParam = route.params?.plantId;
+
+  // Area can be supplied explicitly via route param (e.g. from AreaDetail)
+  // or derived from the capture flow's targetAreaId (Want-plant prefill).
+  const areaIdParam = route.params?.areaId
+    ?? captureData?.targetAreaId
+    ?? null;
 
   // ── Edit mode ──
 

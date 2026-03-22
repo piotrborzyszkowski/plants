@@ -58,6 +58,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
+  const { areas } = useAreas();
+
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
   const areaIdParam: string | undefined = route.params?.areaId;
@@ -67,7 +69,6 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const [isPicking, setIsPicking] = useState(false);
 
   // ── Area selector (Want plant only) ──
-  const { areas } = useAreas();
   const [targetAreaId, setTargetAreaId] = useState<string | null>(null);
   const [showAreaSheet, setShowAreaSheet] = useState(false);
 
@@ -147,10 +148,11 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       photo: photoUri,
       audioNote: audio.audioUri,
       textNote: textNote.trim(),
+      targetAreaId: mode === 'want' ? targetAreaId : null,
     };
 
     navigation.navigate('PlantSuggestions', { captureData });
-  }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation]);
+  }, [canProceed, mode, photoUri, audio.audioUri, textNote, targetAreaId, navigation]);
 
   const handleMicPress = useCallback(() => {
     if (audio.state === 'idle') {
