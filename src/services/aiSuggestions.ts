@@ -56,6 +56,14 @@ export interface PlantAISuggestion {
   difficulty?: Difficulty;
   /** Approximate height range, e.g. "30–60 cm". */
   heightRange?: string;
+  /** Preferred soil type, e.g. "Well-draining loam". */
+  soilType?: string;
+  /** Minimum preferred soil pH. */
+  phMin?: number;
+  /** Maximum preferred soil pH. */
+  phMax?: number;
+  /** Optional pH descriptor, e.g. "slightly acidic". */
+  phDescriptor?: string;
 }
 
 // ── Dummy data sets ────────────────────────────────────────────────
@@ -71,6 +79,10 @@ const DUMMY_EXISTING_PLANTS: PlantAISuggestion[] = [
     matchScore: 95,
     difficulty: 'Easy',
     heightRange: '60–120 cm',
+    soilType: 'Well-draining peat mix',
+    phMin: 5.5,
+    phMax: 7.0,
+    phDescriptor: 'slightly acidic',
   },
   {
     name: 'Philodendron Birkin',
@@ -82,6 +94,10 @@ const DUMMY_EXISTING_PLANTS: PlantAISuggestion[] = [
     matchScore: 72,
     difficulty: 'Easy',
     heightRange: '30–50 cm',
+    soilType: 'Rich, well-draining potting mix',
+    phMin: 5.0,
+    phMax: 6.0,
+    phDescriptor: 'acidic',
   },
   {
     name: 'Calathea Orbifolia',
@@ -93,6 +109,70 @@ const DUMMY_EXISTING_PLANTS: PlantAISuggestion[] = [
     matchScore: 45,
     difficulty: 'Hard',
     heightRange: '40–80 cm',
+    soilType: 'Peat-based with perlite',
+    phMin: 6.0,
+    phMax: 7.0,
+    phDescriptor: 'slightly acidic to neutral',
+  },
+  {
+    name: 'Pothos Golden',
+    species: 'Epipremnum aureum',
+    notes: 'Trailing vine with heart-shaped golden-green leaves. Very hardy.',
+    watering: 'Every 7–14 days. Tolerates drought well.',
+    light: 'Low to bright indirect light',
+    otherCare: 'Trim to encourage bushier growth. Fertilise every 2 months.',
+    matchScore: 60,
+    difficulty: 'Easy',
+    heightRange: '20–40 cm (trailing)',
+    soilType: 'Standard potting mix',
+    phMin: 6.1,
+    phMax: 6.5,
+    phDescriptor: 'slightly acidic',
+  },
+  {
+    name: 'Snake Plant',
+    species: 'Dracaena trifasciata',
+    notes: 'Upright, architectural leaves. Excellent air purifier.',
+    watering: 'Every 14–21 days. Very drought tolerant.',
+    light: 'Low to bright indirect light',
+    otherCare: 'Avoid overwatering. Wipe leaves occasionally.',
+    matchScore: 55,
+    difficulty: 'Easy',
+    heightRange: '30–120 cm',
+    soilType: 'Sandy, well-draining mix',
+    phMin: 5.5,
+    phMax: 7.5,
+    phDescriptor: 'slightly acidic to neutral',
+  },
+  {
+    name: 'Alocasia Polly',
+    species: 'Alocasia',
+    notes: 'Dramatic arrowhead leaves with silver veining. Needs consistent care.',
+    watering: 'Every 5–7 days. Keep soil lightly moist but not soggy.',
+    light: 'Bright indirect light',
+    otherCare: 'High humidity. Mist regularly. Watch for spider mites.',
+    matchScore: 40,
+    difficulty: 'Hard',
+    heightRange: '30–60 cm',
+    soilType: 'Loose, well-draining aroid mix',
+    phMin: 5.5,
+    phMax: 6.5,
+    phDescriptor: 'acidic',
+  },
+  {
+    name: 'ZZ Plant',
+    species: 'Zamioculcas zamiifolia',
+    notes: 'Glossy, dark green leaves on thick stems. Nearly indestructible.',
+    watering: 'Every 14–21 days. Let soil dry completely.',
+    light: 'Low to medium indirect light',
+    otherCare: 'Very low maintenance. Fertilise 2–3 times per year.',
+    matchScore: 35,
+    difficulty: 'Easy',
+    heightRange: '40–80 cm',
+    soilType: 'Well-draining cactus mix',
+    phMin: 6.0,
+    phMax: 7.0,
+    phDescriptor: 'neutral',
   },
 ];
 
@@ -107,6 +187,10 @@ const DUMMY_PLANNED_PLANTS: PlantAISuggestion[] = [
     matchScore: 88,
     difficulty: 'Moderate',
     heightRange: '100–180 cm',
+    soilType: 'Well-draining loam',
+    phMin: 6.0,
+    phMax: 7.0,
+    phDescriptor: 'slightly acidic',
   },
   {
     name: 'Ficus Elastica',
@@ -118,6 +202,10 @@ const DUMMY_PLANNED_PLANTS: PlantAISuggestion[] = [
     matchScore: 64,
     difficulty: 'Easy',
     heightRange: '60–150 cm',
+    soilType: 'Well-draining potting mix',
+    phMin: 6.0,
+    phMax: 6.5,
+    phDescriptor: 'slightly acidic',
   },
   {
     name: 'Strelitzia Nicolai',
@@ -129,6 +217,70 @@ const DUMMY_PLANNED_PLANTS: PlantAISuggestion[] = [
     matchScore: 38,
     difficulty: 'Moderate',
     heightRange: '120–200 cm',
+    soilType: 'Rich, loamy soil with good drainage',
+    phMin: 5.5,
+    phMax: 7.5,
+    phDescriptor: 'slightly acidic to neutral',
+  },
+  {
+    name: 'Majesty Palm',
+    species: 'Ravenea rivularis',
+    notes: 'Elegant tropical palm. Adds a lush, resort-like feel to any room.',
+    watering: 'Every 7 days. Keep soil consistently moist.',
+    light: 'Bright indirect light',
+    otherCare: 'Mist frequently. Feed with palm fertiliser in growing season.',
+    matchScore: 52,
+    difficulty: 'Moderate',
+    heightRange: '100–250 cm',
+    soilType: 'Peat-based acidic mix',
+    phMin: 5.0,
+    phMax: 6.0,
+    phDescriptor: 'acidic',
+  },
+  {
+    name: 'Parlour Palm',
+    species: 'Chamaedorea elegans',
+    notes: 'Classic indoor palm. Compact, low-light tolerant, and easy to care for.',
+    watering: 'Every 7–10 days. Allow top inch to dry.',
+    light: 'Low to medium indirect light',
+    otherCare: 'Low maintenance. Fertilise every 2 months in spring/summer.',
+    matchScore: 48,
+    difficulty: 'Easy',
+    heightRange: '60–120 cm',
+    soilType: 'Peat-based potting mix',
+    phMin: 5.5,
+    phMax: 6.5,
+    phDescriptor: 'slightly acidic',
+  },
+  {
+    name: 'Bird of Paradise',
+    species: 'Strelitzia reginae',
+    notes: 'Smaller cousin of Nicolai. Can flower indoors with enough light.',
+    watering: 'Every 7–10 days. Let top soil dry between waterings.',
+    light: 'Bright direct to indirect light',
+    otherCare: 'Rotate regularly. Fertilise monthly in growing season.',
+    matchScore: 42,
+    difficulty: 'Moderate',
+    heightRange: '80–150 cm',
+    soilType: 'Well-draining loamy mix',
+    phMin: 5.5,
+    phMax: 7.0,
+    phDescriptor: 'slightly acidic',
+  },
+  {
+    name: 'Yucca',
+    species: 'Yucca elephantipes',
+    notes: 'Tough, architectural plant with sword-like leaves. Very drought tolerant.',
+    watering: 'Every 14–21 days. Very forgiving.',
+    light: 'Bright direct to indirect light',
+    otherCare: 'Minimal care needed. Fertilise 2–3 times per year.',
+    matchScore: 30,
+    difficulty: 'Easy',
+    heightRange: '60–200 cm',
+    soilType: 'Sandy, well-draining mix',
+    phMin: 6.0,
+    phMax: 7.5,
+    phDescriptor: 'neutral',
   },
 ];
 
@@ -174,4 +326,35 @@ export async function getPlantSuggestionsList(
     captureData.mode === 'want' ? DUMMY_PLANNED_PLANTS : DUMMY_EXISTING_PLANTS;
 
   return pool.map((s) => ({ ...s }));
+}
+
+// ── Paginated response type ─────────────────────────────────────
+
+export interface PaginatedSuggestionsResult {
+  items: PlantAISuggestion[];
+  hasMore: boolean;
+}
+
+/**
+ * Fetch a paginated batch of AI-generated plant suggestions.
+ *
+ * @param captureData Data collected on the capture screen.
+ * @param offset Number of items to skip.
+ * @param limit Maximum number of items to return.
+ * @returns A batch of suggestions and whether more are available.
+ */
+export async function getPlantSuggestionsListPaginated(
+  captureData: CaptureData,
+  offset: number,
+  limit: number,
+): Promise<PaginatedSuggestionsResult> {
+  await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
+
+  const pool =
+    captureData.mode === 'want' ? DUMMY_PLANNED_PLANTS : DUMMY_EXISTING_PLANTS;
+
+  const items = pool.slice(offset, offset + limit).map((s) => ({ ...s }));
+  const hasMore = offset + limit < pool.length;
+
+  return { items, hasMore };
 }

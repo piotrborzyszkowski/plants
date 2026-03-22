@@ -5,6 +5,7 @@ import {
   FlatList,
   ActivityIndicator,
   StyleSheet,
+  TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Card, Chip, Button, MatchBadge, Icon } from '../components';
@@ -16,9 +17,10 @@ import type { RootStackScreenProps } from '../navigation/types';
 type Props = RootStackScreenProps<'PlantSuggestions'>;
 
 export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { colors, typography, spacing } = useTheme();
+  const { colors, typography, spacing, radii } = useTheme();
   const { captureData } = route.params;
-  const { suggestions, isLoading } = usePlantAISuggestionsList(captureData);
+  const { suggestions, isLoading, isLoadingMore, hasMore, error, loadMore } =
+    usePlantAISuggestionsList(captureData);
 
   const handleSelectSuggestion = useCallback(
     (suggestion: PlantAISuggestion) => {
@@ -27,18 +29,30 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
     [navigation, captureData],
   );
 
-  const handleSkip = useCallback(() => {
-    navigation.navigate('AddPlant', { captureData });
-  }, [navigation, captureData]);
-
   const difficultyVariant = (d?: string) => {
     if (d === 'Easy') return 'ok' as const;
     if (d === 'Hard') return 'error' as const;
     return 'warn' as const;
   };
 
+  const formatSoilPh = (item: PlantAISuggestion): string | null => {
+    const parts: string[] = [];
+    if (item.soilType) {
+      parts.push(`Soil: ${item.soilType}`);
+    }
+    if (item.phMin != null && item.phMax != null) {
+      let phText = `pH: ${item.phMin}–${item.phMax}`;
+      if (item.phDescriptor) {
+        phText += ` (${item.phDescriptor})`;
+      }
+      parts.push(phText);
+    }
+    return parts.length > 0 ? parts.join(' • ') : null;
+  };
+
   const renderSuggestionCard = ({ item }: { item: PlantAISuggestion }) => {
     const matchQuality = scoreToMatchQuality(item.matchScore);
+    const soilPhText = formatSoilPh(item);
 
     const accessibleLabel = [
       item.name,
@@ -54,7 +68,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
         onPress={() => handleSelectSuggestion(item)}
       >
         <View accessible accessibilityLabel={accessibleLabel}>
-          {/* Top row: name + match badge */}
+          {/* Row 1: name + match badge */}
           <View style={styles.topRow}>
             <Text
               style={[typography.h3, { color: colors.text, flex: 1 }]}
@@ -65,7 +79,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
             {matchQuality && <MatchBadge quality={matchQuality} />}
           </View>
 
-          {/* Second row: difficulty + attributes */}
+          {/* Row 2: difficulty + light */}
           <View style={[styles.attributeRow, { marginTop: spacing.sm, gap: spacing.sm }]}>
             {item.difficulty && (
               <Chip label={item.difficulty} variant={difficultyVariant(item.difficulty)} />
@@ -81,20 +95,35 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
                 </Text>
               </View>
             ) : null}
-            {item.heightRange ? (
-              <View style={styles.attribute}>
-                <Icon name="leaf" size={14} color={colors.textSecondary} />
-                <Text
-                  style={[typography.caption, { color: colors.textSecondary, marginLeft: 4 }]}
-                  numberOfLines={1}
-                >
-                  {item.heightRange}
-                </Text>
-              </View>
-            ) : null}
           </View>
 
-          {/* Footer: CTA */}
+          {/* Row 3: height */}
+          {item.heightRange ? (
+            <View style={[styles.attribute, { marginTop: spacing.sm }]}>
+              <Icon name="leaf" size={14} color={colors.textSecondary} />
+              <Text
+                style={[typography.caption, { color: colors.textSecondary, marginLeft: 4 }]}
+                numberOfLines={1}
+              >
+                {item.heightRange}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Row 4: soil & pH */}
+          {soilPhText ? (
+            <View style={[styles.attribute, { marginTop: spacing.sm, alignItems: 'flex-start' }]}>
+              <Icon name="flask" size={14} color={colors.textSecondary} />
+              <Text
+                style={[typography.caption, { color: colors.textSecondary, marginLeft: 4, flex: 1 }]}
+                numberOfLines={2}
+              >
+                {soilPhText}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Row 5: CTA */}
           <View style={[styles.footer, { marginTop: spacing.ms }]}>
             <Button
               variant="primary"
@@ -106,6 +135,72 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
           </View>
         </View>
       </Card>
+    );
+  };
+
+  const renderFooter = () => {
+    if (isLoading) return null;
+
+    return (
+      <View style={{ paddingTop: spacing.lg, paddingBottom: spacing.lg }}>
+        {error ? (
+          <Text
+            style={[
+              typography.bodySmall,
+              {
+                color: colors.statusError,
+                textAlign: 'center',
+                marginBottom: spacing.ms,
+              },
+            ]}
+          >
+            {error}
+          </Text>
+        ) : null}
+
+        {hasMore || error ? (
+          <TouchableOpacity
+            onPress={loadMore}
+            disabled={isLoadingMore}
+            activeOpacity={0.7}
+            style={[
+              styles.loadMoreButton,
+              {
+                backgroundColor: colors.primarySoft,
+                borderRadius: radii.card,
+                paddingVertical: spacing.ms,
+                paddingHorizontal: spacing.md,
+              },
+            ]}
+          >
+            {isLoadingMore ? (
+              <>
+                <ActivityIndicator
+                  size="small"
+                  color={colors.primary}
+                  style={{ marginRight: spacing.sm }}
+                />
+                <Text style={[typography.button, { color: colors.primary }]}>
+                  Loading…
+                </Text>
+              </>
+            ) : (
+              <Text style={[typography.button, { color: colors.primary }]}>
+                Load more
+              </Text>
+            )}
+          </TouchableOpacity>
+        ) : suggestions.length > 0 ? (
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.textSecondary, textAlign: 'center' },
+            ]}
+          >
+            No more suggestions
+          </Text>
+        ) : null}
+      </View>
     );
   };
 
@@ -129,20 +224,10 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
         keyExtractor={(item, index) => `${item.name}-${index}`}
         renderItem={renderSuggestionCard}
         contentContainerStyle={{
-          padding: spacing.screenPadding,
-          paddingBottom: spacing.xxl,
+          paddingHorizontal: spacing.md,
+          paddingTop: spacing.md,
+          paddingBottom: spacing.lg,
         }}
-        ListHeaderComponent={
-          <Text
-            style={[
-              typography.bodySmall,
-              { color: colors.textSecondary, marginBottom: spacing.md },
-            ]}
-          >
-            We found {suggestions.length} plant{suggestions.length !== 1 ? 's' : ''} that
-            match your description. Tap a card to proceed.
-          </Text>
-        }
         ListEmptyComponent={
           <View style={styles.centered}>
             <Icon name="plant" size={48} color={colors.textMuted} />
@@ -156,23 +241,8 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
             </Text>
           </View>
         }
+        ListFooterComponent={renderFooter}
       />
-
-      {/* Bottom skip action */}
-      <View
-        style={[
-          styles.bottomBar,
-          {
-            paddingHorizontal: spacing.screenPadding,
-            paddingVertical: spacing.ms,
-            backgroundColor: colors.bg,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-          },
-        ]}
-      >
-        <Button variant="secondary" label="Skip — add manually" onPress={handleSkip} />
-      </View>
     </View>
   );
 };
@@ -205,7 +275,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
   },
-  bottomBar: {
+  loadMoreButton: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
   },
 });
