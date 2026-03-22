@@ -7,4 +7,5 @@ export { Tabs } from './Tabs';
 export { TextField } from './TextField';
 export { Icon } from './Icon';
 export type { IconName } from './Icon';
+export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';
