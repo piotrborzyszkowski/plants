@@ -1,37 +1,56 @@
-import { useState, useEffect, useRef } from 'react';
-import { getPlantSuggestionsList } from '../services';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { getPlantSuggestionsListPaginated } from '../services';
 import type { PlantAISuggestion } from '../services';
 import type { CaptureData } from '../navigation/types';
+
+const PAGE_SIZE = 3;
 
 interface UsePlantAISuggestionsListResult {
   suggestions: PlantAISuggestion[];
   isLoading: boolean;
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  error: string | null;
+  loadMore: () => void;
 }
 
 /**
- * Fetches a ranked list of AI plant suggestions when `captureData` is provided.
+ * Fetches a paginated list of AI plant suggestions.
+ * Initially loads the first batch; exposes `loadMore` to fetch subsequent pages.
  */
 export function usePlantAISuggestionsList(
   captureData: CaptureData | undefined,
 ): UsePlantAISuggestionsListResult {
   const [suggestions, setSuggestions] = useState<PlantAISuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const cancelledRef = useRef(false);
+  const offsetRef = useRef(0);
 
+  // Initial load
   useEffect(() => {
     if (!captureData) return;
 
     cancelledRef.current = false;
     setIsLoading(true);
+    setSuggestions([]);
+    setError(null);
+    offsetRef.current = 0;
 
-    getPlantSuggestionsList(captureData)
+    getPlantSuggestionsListPaginated(captureData, 0, PAGE_SIZE)
       .then((result) => {
         if (!cancelledRef.current) {
-          setSuggestions(result);
+          setSuggestions(result.items);
+          setHasMore(result.hasMore);
+          offsetRef.current = result.items.length;
         }
       })
       .catch((err) => {
-        console.warn('[usePlantAISuggestionsList] Failed to fetch suggestions:', err);
+        if (!cancelledRef.current) {
+          console.warn('[usePlantAISuggestionsList] Failed to fetch suggestions:', err);
+        }
       })
       .finally(() => {
         if (!cancelledRef.current) {
@@ -44,5 +63,31 @@ export function usePlantAISuggestionsList(
     };
   }, [captureData]);
 
-  return { suggestions, isLoading };
+  const loadMore = useCallback(() => {
+    if (!captureData || isLoadingMore || !hasMore) return;
+
+    setIsLoadingMore(true);
+    setError(null);
+
+    getPlantSuggestionsListPaginated(captureData, offsetRef.current, PAGE_SIZE)
+      .then((result) => {
+        if (!cancelledRef.current) {
+          setSuggestions((prev) => [...prev, ...result.items]);
+          setHasMore(result.hasMore);
+          offsetRef.current += result.items.length;
+        }
+      })
+      .catch(() => {
+        if (!cancelledRef.current) {
+          setError("Couldn't load more plants. Please try again.");
+        }
+      })
+      .finally(() => {
+        if (!cancelledRef.current) {
+          setIsLoadingMore(false);
+        }
+      });
+  }, [captureData, isLoadingMore, hasMore]);
+
+  return { suggestions, isLoading, isLoadingMore, hasMore, error, loadMore };
 }
