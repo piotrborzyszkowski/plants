@@ -1,58 +1,871 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  ScrollView,
+  ActivityIndicator,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { Screen, AppBar, Card, Button, Icon, Chip } from '../components';
+import { usePlant, useData } from '../data';
+import type { Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Analysis'>;
 
-export const AnalysisScreen: React.FC<Props> = ({ route }) => {
-  const { colors, typography, spacing, radii } = useTheme();
-  const plantId = route.params?.plantId ?? 'unknown';
+// ── Lazy-load expo-camera ────────────────────────────────────────
+// Native module may not be present in Expo Go.
+
+let CameraViewComponent: any = null;
+let useCameraPermissionsHook: any = null;
+try {
+  const mod = require('expo-camera');
+  CameraViewComponent = mod.CameraView;
+  useCameraPermissionsHook = mod.useCameraPermissions;
+} catch {
+  // Expected in Expo Go; camera will show a fallback placeholder.
+}
+
+/** No-op hook when expo-camera is missing */
+const noOpPermissionHook = (): [any, () => Promise<any>] => [
+  null,
+  async () => ({ granted: false, canAskAgain: false }),
+];
+
+const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
+
+// ── Flow states ──────────────────────────────────────────────────
+
+type FlowState = 'camera' | 'preview' | 'processing' | 'results';
+
+// ── Mock analysis types ──────────────────────────────────────────
+
+interface AnalysisResult {
+  observations: string[];
+  suggestions: string[];
+  suggestedNotes: string;
+  suggestedWatering: string;
+  suggestedLight: string;
+  suggestedOtherCare: string;
+}
+
+// ── Mock data generator ──────────────────────────────────────────
+
+function generateMockAnalysis(plant: Plant): AnalysisResult {
+  const name = plant.name || 'This plant';
+  const species = plant.species || 'Unknown species';
+
+  // Build contextual observations
+  const observations: string[] = [];
+  observations.push(
+    `Leaf color appears healthy — ${name} shows consistent green pigmentation.`,
+  );
+  if (plant.watering.trim()) {
+    observations.push(
+      `Soil moisture looks adequate based on current watering schedule.`,
+    );
+  } else {
+    observations.push(
+      `Soil appears slightly dry — consider establishing a watering routine.`,
+    );
+  }
+  observations.push(
+    `Overall growth pattern is normal for ${species !== 'Unknown species' ? species : 'this type of plant'}.`,
+  );
+
+  // Build contextual suggestions
+  const suggestions: string[] = [];
+  if (!plant.watering.trim()) {
+    suggestions.push(`Set up a watering schedule — every 5–7 days for most indoor plants.`);
+  } else {
+    suggestions.push(`Continue current watering routine — it's working well.`);
+  }
+  if (!plant.light.trim()) {
+    suggestions.push(`Move to a spot with bright indirect light if possible.`);
+  } else {
+    suggestions.push(`Light conditions look good — keep the current placement.`);
+  }
+  suggestions.push(`Consider rotating the pot quarterly for even growth.`);
+
+  // Build suggested field values
+  const suggestedWatering = plant.watering.trim()
+    ? plant.watering
+    : 'Every 5–7 days, keep soil lightly moist';
+
+  const suggestedLight = plant.light.trim()
+    ? plant.light
+    : 'Bright indirect light';
+
+  const suggestedOtherCare = plant.otherCare.trim()
+    ? plant.otherCare + '; Rotate pot quarterly'
+    : 'Rotate pot quarterly for even growth';
+
+  const timestamp = new Date().toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const summaryLine = `[Analysis ${timestamp}] Plant looks healthy. ${suggestions[0]}`;
+  const suggestedNotes = plant.notes.trim()
+    ? `${plant.notes}\n\n${summaryLine}`
+    : summaryLine;
+
+  return {
+    observations,
+    suggestions,
+    suggestedNotes,
+    suggestedWatering,
+    suggestedLight,
+    suggestedOtherCare,
+  };
+}
+
+// ── Main screen ──────────────────────────────────────────────────
+
+export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { colors, typography, spacing, radii, shadows } = useTheme();
+  const insets = useSafeAreaInsets();
+  const plantId = route.params?.plantId;
+  const { plant, loading: plantLoading } = usePlant(plantId);
+  const { editPlant } = useData();
+
+  const [flowState, setFlowState] = useState<FlowState>('camera');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [flashEnabled, setFlashEnabled] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Camera
+  const [cameraPermission, requestCameraPermission] = usePermissions();
+  const cameraRef = useRef<any>(null);
+
+  const analysis = useMemo(
+    () => (plant ? generateMockAnalysis(plant) : null),
+    [plant],
+  );
+
+  // ── Request permission on mount ──
+
+  useEffect(() => {
+    if (!cameraPermission?.granted && cameraPermission?.canAskAgain !== false) {
+      requestCameraPermission();
+    }
+  }, []);
+
+  // ── Simulated processing ──
+
+  useEffect(() => {
+    if (flowState !== 'processing') return;
+
+    const timer = setTimeout(() => {
+      setFlowState('results');
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [flowState]);
+
+  // ── Handlers ──
+
+  const handleBack = useCallback(() => {
+    navigation.goBack();
+  }, [navigation]);
+
+  const handleToggleFlash = useCallback(() => {
+    setFlashEnabled((prev) => !prev);
+  }, []);
+
+  const handleShutter = useCallback(async () => {
+    if (!cameraRef.current) return;
+
+    try {
+      const result = await cameraRef.current.takePictureAsync({
+        quality: 0.8,
+      });
+      if (result?.uri) {
+        setPhotoUri(result.uri);
+        setFlowState('preview');
+      }
+    } catch (error) {
+      console.warn('[AnalysisScreen] Capture error:', error);
+    }
+  }, []);
+
+  const handleUsePhoto = useCallback(() => {
+    setFlowState('processing');
+  }, []);
+
+  const handleRetake = useCallback(() => {
+    setPhotoUri(null);
+    setFlowState('camera');
+  }, []);
+
+  const handleTryAgain = useCallback(() => {
+    requestCameraPermission();
+  }, [requestCameraPermission]);
+
+  const handleSave = useCallback(async () => {
+    if (!plant || !analysis) return;
+    setSaving(true);
+    try {
+      const updates: Record<string, any> = {
+        notes: analysis.suggestedNotes,
+        watering: analysis.suggestedWatering,
+        light: analysis.suggestedLight,
+        otherCare: analysis.suggestedOtherCare,
+      };
+
+      // Append photo if we captured one
+      if (photoUri) {
+        updates.photoUris = [...(plant.photoUris || []), photoUri];
+      }
+
+      await editPlant(plant.id, updates);
+      navigation.goBack();
+    } catch (error) {
+      console.error('[AnalysisScreen] Save failed:', error);
+      setSaving(false);
+    }
+  }, [plant, analysis, photoUri, editPlant, navigation]);
+
+  const handleCancel = useCallback(() => {
+    navigation.goBack();
+  }, [navigation]);
+
+  // ── Loading state ──
+
+  if (plantLoading) {
+    return (
+      <Screen>
+        <AppBar title="Analyze plant" onBack={handleBack} />
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </Screen>
+    );
+  }
+
+  // ── Not found ──
+
+  if (!plant) {
+    return (
+      <Screen>
+        <AppBar title="Analyze plant" onBack={handleBack} />
+        <View style={styles.centered}>
+          <Icon name="alert" size={48} color={colors.textMuted} />
+          <Text
+            style={[
+              typography.h3,
+              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
+            ]}
+          >
+            Plant not found
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  // ── Flash toggle button for AppBar (circular, soft green, 32×32) ──
+
+  const flashAction = (
+    <TouchableOpacity
+      onPress={handleToggleFlash}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel={flashEnabled ? 'Turn flash off' : 'Turn flash on'}
+      style={[
+        styles.flashToggle,
+        { backgroundColor: colors.primarySoft },
+      ]}
+    >
+      <Icon
+        name={flashEnabled ? 'flash' : 'flashOff'}
+        size={18}
+        color={colors.primary}
+      />
+    </TouchableOpacity>
+  );
+
+  // ── Camera state — live camera preview (card-based layout) ──
+
+  if (flowState === 'camera') {
+    const permissionDenied =
+      cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain === false;
+    const noCameraModule = !CameraViewComponent;
+    const showPermissionError = permissionDenied || noCameraModule;
+
+    // Permission denied — message inside the camera card slot
+    if (showPermissionError) {
+      return (
+        <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+          <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+
+          {/* Camera card slot — permission error */}
+          <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+            <View
+              style={[
+                styles.cameraCardInner,
+                {
+                  borderRadius: radii.xl,
+                  backgroundColor: colors.surfaceVariant,
+                },
+              ]}
+            >
+              <Icon name="camera" size={48} color={colors.textMuted} />
+              <Text
+                style={[
+                  typography.h3,
+                  { color: colors.text, marginTop: spacing.lg, textAlign: 'center' },
+                ]}
+              >
+                Camera access needed
+              </Text>
+              <Text
+                style={[
+                  typography.body,
+                  {
+                    color: colors.textSecondary,
+                    marginTop: spacing.sm,
+                    textAlign: 'center',
+                    lineHeight: 22,
+                    paddingHorizontal: spacing.lg,
+                  },
+                ]}
+              >
+                {noCameraModule
+                  ? 'Camera requires a development build. Use a dev build to enable camera.'
+                  : 'Allow camera access in your device settings to take a photo of your plant.'}
+              </Text>
+              <View style={{ marginTop: spacing.xl }}>
+                <Button
+                  variant="secondary"
+                  label="Try again"
+                  onPress={handleTryAgain}
+                />
+              </View>
+            </View>
+          </View>
+
+          {/* Empty bottom — maintain safe area spacing */}
+          <View style={{ paddingBottom: Math.max(insets.bottom, spacing.md) }} />
+        </View>
+      );
+    }
+
+    // Waiting for permission (loading inside the card slot)
+    if (!cameraPermission?.granted) {
+      return (
+        <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+          <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+
+          <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+            <View
+              style={[
+                styles.cameraCardInner,
+                {
+                  borderRadius: radii.xl,
+                  backgroundColor: colors.surfaceVariant,
+                },
+              ]}
+            >
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text
+                style={[
+                  typography.body,
+                  { color: colors.textSecondary, marginTop: spacing.md, textAlign: 'center' },
+                ]}
+              >
+                Requesting camera access…
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ paddingBottom: Math.max(insets.bottom, spacing.md) }} />
+        </View>
+      );
+    }
+
+    // Live camera preview — card-based layout matching Capture tab
+    return (
+      <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+        <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+
+        {/* Camera card — live preview */}
+        <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+          <View style={{ flex: 1, borderRadius: radii.xl, overflow: 'hidden', backgroundColor: '#000' }}>
+            <CameraViewComponent
+              ref={cameraRef}
+              style={styles.cameraFill}
+              facing="back"
+              flash={flashEnabled ? 'on' : 'off'}
+            />
+
+            {/* Overlay helper text inside the card */}
+            <View style={styles.overlayTextContainer} pointerEvents="none">
+              <Text
+                style={[
+                  typography.bodySmall,
+                  {
+                    color: 'rgba(255,255,255,0.7)',
+                    textAlign: 'center',
+                    textShadowColor: 'rgba(0,0,0,0.4)',
+                    textShadowOffset: { width: 0, height: 1 },
+                    textShadowRadius: 3,
+                  },
+                ]}
+              >
+                Center your plant in the frame
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Bottom controls — matches Capture tab bottom bar */}
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingVertical: spacing.md,
+              paddingHorizontal: spacing.screenPadding,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+              backgroundColor: colors.surface,
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          {/* Left: Gallery button */}
+          <View style={styles.bottomSlot}>
+            <View
+              style={[
+                styles.thumbnailContainer,
+                {
+                  borderRadius: radii.md,
+                  backgroundColor: colors.surfaceVariant,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Icon name="image" size={20} color={colors.textMuted} />
+            </View>
+          </View>
+
+          {/* Center: Shutter button + helper text */}
+          <View style={styles.shutterColumn}>
+            <TouchableOpacity
+              style={[
+                styles.shutterButton,
+                {
+                  borderColor: colors.primary,
+                  backgroundColor: colors.surface,
+                  ...shadows.md,
+                },
+              ]}
+              onPress={handleShutter}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Take photo"
+            >
+              <View
+                style={[styles.shutterInner, { backgroundColor: colors.primary }]}
+              />
+            </TouchableOpacity>
+            <Text
+              style={[
+                typography.caption,
+                {
+                  color: colors.textSecondary,
+                  marginTop: spacing.xs,
+                  textAlign: 'center',
+                },
+              ]}
+              numberOfLines={1}
+            >
+              Take a photo of the plant
+            </Text>
+          </View>
+
+          {/* Right: empty slot for symmetry */}
+          <View style={styles.bottomSlot} />
+        </View>
+      </View>
+    );
+  }
+
+  // ── Preview state — frozen frame with Use photo / Retake ──
+
+  if (flowState === 'preview') {
+    return (
+      <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+        <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
+
+        {/* Camera card — frozen frame */}
+        <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
+          <View style={{ flex: 1, borderRadius: radii.xl, overflow: 'hidden', backgroundColor: '#000' }}>
+            {photoUri && (
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.cameraFill}
+                resizeMode="cover"
+              />
+            )}
+          </View>
+        </View>
+
+        {/* Bottom actions — Use photo / Retake */}
+        <View
+          style={[
+            styles.previewActions,
+            {
+              paddingHorizontal: spacing.screenPadding,
+              paddingVertical: spacing.lg,
+              paddingBottom: Math.max(insets.bottom, spacing.lg),
+              backgroundColor: colors.bg,
+            },
+          ]}
+        >
+          <Button
+            variant="primary"
+            label="Use photo"
+            onPress={handleUsePhoto}
+          />
+          <TouchableOpacity
+            onPress={handleRetake}
+            style={[styles.retakeButton, { marginTop: spacing.sm }]}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Retake photo"
+          >
+            <Text
+              style={[
+                typography.button,
+                { color: colors.primary, textAlign: 'center' },
+              ]}
+            >
+              Retake
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // ── Processing state ──
+
+  if (flowState === 'processing') {
+    return (
+      <Screen>
+        <AppBar title="Analyze plant" onBack={handleBack} />
+        <View style={styles.centered}>
+          {photoUri && (
+            <Image
+              source={{ uri: photoUri }}
+              style={[
+                styles.processingImage,
+                { borderRadius: radii.xl },
+              ]}
+              resizeMode="cover"
+            />
+          )}
+          <ActivityIndicator
+            size="large"
+            color={colors.primary}
+            style={{ marginTop: spacing.lg }}
+          />
+          <Text
+            style={[
+              typography.h3,
+              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
+            ]}
+          >
+            Analyzing your plant…
+          </Text>
+          <Text
+            style={[
+              typography.bodySmall,
+              { color: colors.textSecondary, marginTop: spacing.sm, textAlign: 'center' },
+            ]}
+          >
+            This won't take long.
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  // ── Results state ──
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <View
-        style={[
-          styles.placeholder,
+    <Screen>
+      <AppBar title="Analysis Results" onBack={handleBack} />
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.scrollContent,
           {
-            backgroundColor: colors.primarySoft,
-            borderRadius: radii.xl,
-            padding: spacing.xl,
+            padding: spacing.screenPadding,
+            paddingBottom: spacing.xxl,
           },
         ]}
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-          Analysis
-        </Text>
-        <Text
+        {/* Photo preview */}
+        {photoUri && (
+          <View
+            style={[
+              styles.photoContainer,
+              {
+                borderRadius: radii.xl,
+                overflow: 'hidden',
+                backgroundColor: colors.surfaceVariant,
+              },
+            ]}
+          >
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.photoImage}
+              resizeMode="cover"
+            />
+          </View>
+        )}
+
+        {/* Plant name chip */}
+        <View style={[styles.chipRow, { marginTop: spacing.md, gap: spacing.sm }]}>
+          <Chip label={plant.name} icon="plant" variant="primary" />
+          <Chip label="Local analysis" icon="info" variant="default" />
+        </View>
+
+        {/* What we see */}
+        <Card style={{ marginTop: spacing.lg }}>
+          <View style={[styles.sectionHeader, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+            <Icon name="leaf" size={20} color={colors.primary} />
+            <Text style={[typography.h3, { color: colors.text }]}>
+              What we see
+            </Text>
+          </View>
+          {analysis?.observations.map((obs, i) => (
+            <View
+              key={i}
+              style={[styles.bulletRow, { marginBottom: spacing.sm, gap: spacing.sm }]}
+            >
+              <Text style={[typography.body, { color: colors.primary, lineHeight: 22 }]}>
+                •
+              </Text>
+              <Text
+                style={[
+                  typography.body,
+                  { color: colors.text, flex: 1, lineHeight: 22 },
+                ]}
+              >
+                {obs}
+              </Text>
+            </View>
+          ))}
+        </Card>
+
+        {/* Suggested updates */}
+        <Card style={{ marginTop: spacing.md }}>
+          <View style={[styles.sectionHeader, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+            <Icon name="check" size={20} color={colors.statusOk} />
+            <Text style={[typography.h3, { color: colors.text }]}>
+              Suggested updates
+            </Text>
+          </View>
+          {analysis?.suggestions.map((sug, i) => (
+            <View
+              key={i}
+              style={[styles.bulletRow, { marginBottom: spacing.sm, gap: spacing.sm }]}
+            >
+              <Text style={[typography.body, { color: colors.statusOk, lineHeight: 22 }]}>
+                •
+              </Text>
+              <Text
+                style={[
+                  typography.body,
+                  { color: colors.text, flex: 1, lineHeight: 22 },
+                ]}
+              >
+                {sug}
+              </Text>
+            </View>
+          ))}
+        </Card>
+
+        {/* Info note */}
+        <View
           style={[
-            typography.body,
-            { color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm },
+            styles.infoNote,
+            {
+              backgroundColor: colors.primarySoft,
+              borderRadius: radii.lg,
+              padding: spacing.md,
+              marginTop: spacing.md,
+            },
           ]}
         >
-          Plant ID: {plantId}
-        </Text>
-        <Text
-          style={[
-            typography.caption,
-            { color: colors.textSecondary, textAlign: 'center', marginTop: spacing.lg },
-          ]}
-        >
-          Local-only plant health analysis will appear here.{'\n'}
-          No backend or AI calls — Alpha1 local mode.
-        </Text>
-      </View>
-    </View>
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.textSecondary, textAlign: 'center' },
+            ]}
+          >
+            Local-only analysis • No AI or backend calls • Alpha1
+          </Text>
+        </View>
+
+        {/* Action buttons */}
+        <View style={[styles.actions, { gap: spacing.sm, marginTop: spacing.lg }]}>
+          <Button
+            variant="primary"
+            label={saving ? 'Saving…' : 'Save'}
+            icon="check"
+            onPress={handleSave}
+            disabled={saving}
+          />
+          <Button
+            variant="text"
+            label="Cancel"
+            onPress={handleCancel}
+            disabled={saving}
+          />
+        </View>
+      </ScrollView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  screenContainer: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  centered: {
     flex: 1,
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 24,
   },
-  placeholder: {
+
+  // Flash toggle — circular icon button (32×32)
+  flashToggle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
     alignItems: 'center',
   },
+
+  // Camera card — card-based preview matching Capture tab
+  cameraCard: {
+    flex: 1,
+    marginVertical: 8,
+    minHeight: 120,
+  },
+  cameraCardInner: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  cameraFill: {
+    flex: 1,
+    width: '100%',
+  },
+  overlayTextContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 24,
+    alignItems: 'center',
+  },
+
+  // Bottom bar (camera state) — matches Capture tab
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomSlot: {
+    width: 72,
+    alignItems: 'center',
+  },
+  thumbnailContainer: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  shutterColumn: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  shutterButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shutterInner: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+  },
+
+  // Preview state (frozen frame)
+  previewActions: {
+    alignItems: 'stretch',
+  },
+  retakeButton: {
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+
+  // Processing
+  processingImage: {
+    width: 160,
+    height: 160,
+  },
+
+  // Results
+  photoContainer: {
+    width: '100%',
+    height: 200,
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  bulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  infoNote: {
+    alignItems: 'center',
+  },
+  actions: {
+    // gap applied inline
+  },
 });
+

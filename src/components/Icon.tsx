@@ -43,6 +43,9 @@ const ICON_MAP: Record<string, IconEntry> = {
   record:       { lib: 'ion', glyph: 'radio-button-on' },
   arrowRight:   { lib: 'ion', glyph: 'arrow-forward' },
   edit:         { lib: 'ion', glyph: 'create-outline' },
+  flash:        { lib: 'ion', glyph: 'flash' },
+  flashOff:     { lib: 'ion', glyph: 'flash-off' },
+  switchCamera: { lib: 'ion', glyph: 'camera-reverse' },
 };
 
 export type IconName = keyof typeof ICON_MAP;
