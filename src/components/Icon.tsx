@@ -35,6 +35,7 @@ const ICON_MAP: Record<string, IconEntry> = {
   info:         { lib: 'ion', glyph: 'information-circle' },
   help:         { lib: 'ion', glyph: 'help-circle' },
   mic:          { lib: 'ion', glyph: 'mic' },
+  micOutline:   { lib: 'ion', glyph: 'mic-outline' },
   play:         { lib: 'ion', glyph: 'play' },
   pause:        { lib: 'ion', glyph: 'pause' },
   stop:         { lib: 'ion', glyph: 'stop' },
