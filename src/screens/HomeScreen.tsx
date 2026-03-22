@@ -69,6 +69,24 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           View plant health analysis (coming soon)
         </Text>
       </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.surface,
+            borderRadius: radii.lg,
+            padding: spacing.lg,
+            marginTop: spacing.md,
+          },
+        ]}
+        onPress={() => navigation.navigate('Suggestions')}
+      >
+        <Text style={[typography.h3, { color: colors.primary }]}>💡 Suggestions</Text>
+        <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.xs }]}>
+          Describe what you want and get plant suggestions
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 };

@@ -7,6 +7,8 @@ import {
   AreaDetailScreen,
   AddPlantScreen,
   AnalysisScreen,
+  SuggestionsScreen,
+  SuggestionsResultScreen,
 } from '../screens';
 import type { RootStackParamList } from './types';
 
@@ -49,6 +51,16 @@ export const RootNavigator: React.FC = () => {
         name="Analysis"
         component={AnalysisScreen}
         options={{ title: 'Analysis' }}
+      />
+      <Stack.Screen
+        name="Suggestions"
+        component={SuggestionsScreen}
+        options={{ title: 'Suggestions' }}
+      />
+      <Stack.Screen
+        name="SuggestionsResult"
+        component={SuggestionsResultScreen}
+        options={{ title: 'Results' }}
       />
     </Stack.Navigator>
   );
