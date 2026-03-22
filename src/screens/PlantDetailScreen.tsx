@@ -38,6 +38,7 @@ const STATUS_LABEL: Record<PlantStatus, string> = {
 export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
   const plantId = route.params?.plantId;
+  const justAdded = route.params?.justAdded ?? false;
   const { plant, loading } = usePlant(plantId);
   const { area } = useArea(plant?.areaId ?? undefined);
   const { areas } = useAreas();
@@ -110,6 +111,14 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       });
     }
   }, [navigation, plant]);
+
+  const handleAddAnotherPlant = useCallback(() => {
+    navigation.navigate('MainTabs', { screen: 'Home', params: { mode: 'have' } });
+  }, [navigation]);
+
+  const handleShowAllPlants = useCallback(() => {
+    navigation.navigate('MainTabs', { screen: 'MyPlants' });
+  }, [navigation]);
 
   const handleMarkAsPlanted = useCallback(() => {
     setShowConfirmModal(true);
@@ -370,19 +379,38 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           onPress={handleMarkAsPlanted}
         />
       )}
-      {!isPlanned && (
-        <Button
-          variant="primary"
-          label="Analyze with Camera"
-          icon="camera"
-          onPress={handleAnalyze}
-        />
-      )}
       <Button
         variant="secondary"
         label="Edit Plant"
         onPress={handleEdit}
       />
+    </View>
+  );
+
+  // ── Sticky footer CTAs (context-aware) ──
+
+  const renderBottomAction = () => (
+    <View style={styles.footerRow}>
+      <Button
+        variant="text"
+        label="Show all plants"
+        onPress={handleShowAllPlants}
+      />
+      {justAdded ? (
+        <Button
+          variant="primary"
+          label="Add another plant"
+          icon="plus"
+          onPress={handleAddAnotherPlant}
+        />
+      ) : (
+        <Button
+          variant="primary"
+          label="Analyze with camera"
+          icon="camera"
+          onPress={handleAnalyze}
+        />
+      )}
     </View>
   );
 
@@ -670,7 +698,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   // ── Render ──
 
   return (
-    <Screen>
+    <Screen bottomAction={renderBottomAction()}>
       <AppBar title={plant.name} onBack={handleBack} />
       <ScrollView
         style={styles.flex}
@@ -768,6 +796,14 @@ const styles = StyleSheet.create({
   // Actions
   actionsContainer: {
     // gap applied inline
+  },
+
+  // Sticky footer
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
   },
 
   // Confirmation modal

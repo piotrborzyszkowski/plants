@@ -8,13 +8,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   TextInput,
-  Alert,
+  ActivityIndicator,
+  Modal,
+  ScrollView,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
+import { useAreas } from '../data';
 import type { CaptureMode, CaptureData } from '../navigation/types';
 
 // Lazy-load expo-camera — native module may not be present in Expo Go
@@ -60,6 +64,19 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const [mode, setMode] = useState<CaptureMode>(initialMode);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [textNote, setTextNote] = useState('');
+  const [isPicking, setIsPicking] = useState(false);
+
+  // ── Area selector (Want plant only) ──
+  const { areas } = useAreas();
+  const [targetAreaId, setTargetAreaId] = useState<string | null>(null);
+  const [showAreaSheet, setShowAreaSheet] = useState(false);
+
+  // Reset to "Any" if the selected area is deleted while on this screen
+  useEffect(() => {
+    if (targetAreaId && !areas.find((a) => a.id === targetAreaId)) {
+      setTargetAreaId(null);
+    }
+  }, [areas, targetAreaId]);
 
   // Sync mode when route params change (tab screens stay mounted, so
   // useState's initial value is only evaluated on first mount).
@@ -99,6 +116,29 @@ export const CameraCaptureScreen: React.FC<any> = () => {
     }
   }, []);
 
+  const handlePickFromGallery = useCallback(async () => {
+    setIsPicking(true);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        allowsEditing: false,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        setPhotoUri(result.assets[0].uri);
+      }
+    } catch (error) {
+      console.warn('Failed to pick from gallery:', error);
+    } finally {
+      setIsPicking(false);
+    }
+  }, []);
+
+  const handleRetake = useCallback(() => {
+    setPhotoUri(null);
+  }, []);
+
   const handleNext = useCallback(() => {
     if (!canProceed) return;
 
@@ -109,8 +149,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       textNote: textNote.trim(),
     };
 
-    navigation.navigate('AddPlant', { captureData, areaId: areaIdParam });
-  }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation, areaIdParam]);
+    navigation.navigate('PlantSuggestions', { captureData });
+  }, [canProceed, mode, photoUri, audio.audioUri, textNote, navigation]);
 
   const handleMicPress = useCallback(() => {
     if (audio.state === 'idle') {
@@ -128,11 +168,36 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const renderCameraPreview = () => {
     if (photoUri) {
       return (
-        <Image
-          source={{ uri: photoUri }}
-          style={[styles.cameraFill, { borderRadius: radii.xl }]}
-          resizeMode="cover"
-        />
+        <View style={[styles.cameraFill, { borderRadius: radii.xl, overflow: 'hidden' }]}>
+          <Image
+            source={{ uri: photoUri }}
+            style={styles.cameraFill}
+            resizeMode="cover"
+          />
+          {/* Retake overlay button on the preview */}
+          <View style={styles.previewOverlay}>
+            <TouchableOpacity
+              style={[
+                styles.retakeOverlayButton,
+                {
+                  backgroundColor: 'rgba(0,0,0,0.55)',
+                  borderRadius: radii.pill,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.sm,
+                },
+              ]}
+              onPress={handleRetake}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Retake photo"
+            >
+              <Icon name="camera" size={16} color="#fff" />
+              <Text style={[typography.buttonSmall, { color: '#fff', marginLeft: spacing.xs }]}>
+                Retake
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       );
     }
 
@@ -146,9 +211,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       );
     }
 
-    // Placeholder
+    // Placeholder — camera not available (simulator) or permission not yet granted
     return (
-      <TouchableOpacity
+      <View
         style={[
           styles.cameraFill,
           styles.cameraPlaceholder,
@@ -159,12 +224,6 @@ export const CameraCaptureScreen: React.FC<any> = () => {
             borderColor: colors.border,
           },
         ]}
-        onPress={async () => {
-          if (!cameraPermission?.granted) {
-            await requestCameraPermission();
-          }
-        }}
-        activeOpacity={0.7}
       >
         <Icon name="camera" size={48} color={colors.textMuted} />
         <Text
@@ -174,12 +233,70 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           ]}
         >
           {!CameraViewComponent
-            ? 'Camera requires a development build.\nUse a dev build to enable camera.'
+            ? 'Camera not available in simulator.'
             : cameraPermission?.canAskAgain !== false
-              ? 'Tap to enable camera'
+              ? 'Tap below to enable camera'
               : 'Camera access denied.\nGrant permission in settings.'}
         </Text>
-      </TouchableOpacity>
+
+        {/* Gallery fallback — especially useful in simulator */}
+        <TouchableOpacity
+          style={[
+            styles.galleryFallbackButton,
+            {
+              backgroundColor: colors.primary,
+              borderRadius: radii.pill,
+              paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.ms,
+              marginTop: spacing.lg,
+            },
+          ]}
+          onPress={handlePickFromGallery}
+          disabled={isPicking}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Choose photo from gallery"
+        >
+          {isPicking ? (
+            <ActivityIndicator size="small" color={colors.textOnPrimary} />
+          ) : (
+            <>
+              <Icon name="image" size={18} color={colors.textOnPrimary} />
+              <Text
+                style={[
+                  typography.buttonSmall,
+                  { color: colors.textOnPrimary, marginLeft: spacing.sm },
+                ]}
+              >
+                Choose from Gallery
+              </Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        {!CameraViewComponent ? null : (
+          <TouchableOpacity
+            style={{ marginTop: spacing.md }}
+            onPress={async () => {
+              if (!cameraPermission?.granted) {
+                await requestCameraPermission();
+              }
+            }}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.primary, textDecorationLine: 'underline' },
+              ]}
+            >
+              {cameraPermission?.canAskAgain !== false
+                ? 'Enable camera instead'
+                : 'Open settings to grant camera access'}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
     );
   };
 
@@ -329,127 +446,412 @@ export const CameraCaptureScreen: React.FC<any> = () => {
     );
   };
 
-  // ── Render: Bottom Bar ──
+  // ── Render: Area Row (Want plant only) ──
 
-  const renderBottomBar = () => (
-    <View
-      style={[
-        styles.bottomBar,
-        {
-          paddingHorizontal: spacing.screenPadding,
-          paddingTop: spacing.ms,
-          paddingBottom: Math.max(insets.bottom, spacing.ms),
-          backgroundColor: colors.surface,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-        },
-      ]}
-    >
-      {/* Left: Photo thumbnail */}
-      <View style={styles.bottomSlot}>
+  const selectedAreaName = targetAreaId
+    ? areas.find((a) => a.id === targetAreaId)?.name ?? 'Any'
+    : 'Any';
+
+  const renderAreaRow = () => {
+    if (mode !== 'want') return null;
+
+    const hasAreas = areas.length > 0;
+
+    return (
+      <View style={{ paddingHorizontal: spacing.screenPadding, marginTop: spacing.sm, marginBottom: spacing.ms }}>
+        <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.xs }]}>
+          Area
+        </Text>
         <TouchableOpacity
           style={[
-            styles.thumbnailContainer,
+            styles.areaRowContainer,
             {
-              borderRadius: radii.md,
-              backgroundColor: colors.surfaceVariant,
+              backgroundColor: colors.surface,
               borderWidth: 1,
               borderColor: colors.border,
+              borderRadius: radii.lg,
+              paddingHorizontal: spacing.md,
             },
           ]}
-          onPress={() => {
-            if (photoUri) {
-              Alert.alert('Photo Preview', 'Full-screen preview coming soon.');
-            }
-          }}
           activeOpacity={0.7}
+          onPress={() => setShowAreaSheet(true)}
           accessibilityRole="button"
-          accessibilityLabel="View captured photo"
+          accessibilityLabel={`Area: ${selectedAreaName}. Tap to change.`}
         >
-          {photoUri ? (
-            <Image
-              source={{ uri: photoUri }}
-              style={[styles.thumbnail, { borderRadius: radii.md }]}
-              resizeMode="cover"
-            />
-          ) : (
-            <Icon name="image" size={20} color={colors.textMuted} />
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Center: Shutter button + label */}
-      <View style={styles.shutterColumn}>
-        <TouchableOpacity
-          style={[
-            styles.shutterButton,
-            {
-              borderColor: colors.primary,
-              backgroundColor: colors.surface,
-              ...shadows.md,
-            },
-          ]}
-          onPress={handleTakePhoto}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Capture photo"
-        >
-          <View
-            style={[styles.shutterInner, { backgroundColor: colors.primary }]}
-          />
+          <Text
+            style={[typography.body, { color: colors.text, flex: 1 }]}
+            numberOfLines={1}
+          >
+            {selectedAreaName}
+          </Text>
+          <Icon name="chevronRight" size={18} color={colors.textMuted} />
         </TouchableOpacity>
         <Text
           style={[
             typography.caption,
-            {
-              color: colors.textSecondary,
-              marginTop: spacing.xs,
-              textAlign: 'center',
-            },
+            { color: colors.textMuted, marginTop: spacing.xs },
           ]}
-          numberOfLines={1}
         >
-          {shutterLabel}
+          {hasAreas
+            ? "Choose where you'd like this plant. 'Any' is fine if you're not sure yet."
+            : "You can create Areas later in My plants. 'Any' is fine for now."}
         </Text>
       </View>
+    );
+  };
 
-      {/* Right: Next button */}
-      <View style={styles.bottomSlot}>
+  // ── Render: Area Picker Bottom Sheet ──
+
+  const renderAreaPickerSheet = () => (
+    <Modal
+      visible={showAreaSheet}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setShowAreaSheet(false)}
+    >
+      <TouchableOpacity
+        style={{
+          flex: 1,
+          backgroundColor: colors.overlay,
+          justifyContent: 'flex-end',
+        }}
+        activeOpacity={1}
+        onPress={() => setShowAreaSheet(false)}
+      >
         <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => {}}
+          style={{
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: radii.xl,
+            borderTopRightRadius: radii.xl,
+            paddingTop: spacing.lg,
+            paddingBottom: Math.max(insets.bottom, spacing.lg),
+            maxHeight: '60%',
+          }}
+        >
+          {/* Handle indicator */}
+          <View
+            style={{
+              alignSelf: 'center',
+              width: 40,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: colors.border,
+              marginBottom: spacing.md,
+            }}
+          />
+
+          {/* Header */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: spacing.lg,
+              marginBottom: spacing.md,
+            }}
+          >
+            <Text style={[typography.h3, { color: colors.text }]}>
+              Choose area
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowAreaSheet(false)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Icon name="close" size={22} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Area list */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            style={{ paddingHorizontal: spacing.lg }}
+          >
+            {/* "Any" option */}
+            {renderAreaPickerItem(null, 'Any', targetAreaId === null)}
+
+            {areas.map((area) =>
+              renderAreaPickerItem(area.id, area.name, targetAreaId === area.id),
+            )}
+
+            <View style={{ height: spacing.sm }} />
+          </ScrollView>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+  );
+
+  const renderAreaPickerItem = (
+    areaId: string | null,
+    label: string,
+    isSelected: boolean,
+  ) => (
+    <TouchableOpacity
+      key={areaId ?? '_any'}
+      style={[
+        styles.areaPickerRow,
+        {
+          backgroundColor: isSelected ? colors.primarySoft : 'transparent',
+          borderRadius: radii.md,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.ms,
+          marginBottom: spacing.xs,
+        },
+      ]}
+      activeOpacity={0.7}
+      onPress={() => {
+        setTargetAreaId(areaId);
+        setShowAreaSheet(false);
+      }}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: isSelected }}
+      accessibilityLabel={label}
+    >
+      <View
+        style={[
+          styles.areaRadioOuter,
+          {
+            borderColor: isSelected ? colors.primary : colors.border,
+          },
+        ]}
+      >
+        {isSelected && (
+          <View
+            style={[
+              styles.areaRadioFill,
+              { backgroundColor: colors.primary },
+            ]}
+          />
+        )}
+      </View>
+      <Text
+        style={[
+          typography.body,
+          { color: colors.text, marginLeft: spacing.sm, flex: 1 },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  // ── Render: Bottom Bar ──
+
+  const renderBottomBar = () => {
+    // Preview mode — photo captured: show Retake (left), info (center), Use Photo (right)
+    if (hasPhoto) {
+      return (
+        <View
           style={[
-            styles.nextButton,
+            styles.bottomBar,
             {
-              backgroundColor: canProceed ? colors.primary : colors.disabledBg,
-              borderRadius: radii.pill,
+              paddingHorizontal: spacing.screenPadding,
+              paddingTop: spacing.ms,
+              paddingBottom: Math.max(insets.bottom, spacing.ms),
+              backgroundColor: colors.surface,
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
             },
           ]}
-          onPress={handleNext}
-          disabled={!canProceed}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Next"
-          accessibilityState={{ disabled: !canProceed }}
         >
-          <Text
+          {/* Left: Retake */}
+          <View style={styles.bottomSlot}>
+            <TouchableOpacity
+              style={[
+                styles.retakeButton,
+                {
+                  backgroundColor: colors.surfaceVariant,
+                  borderRadius: radii.pill,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={handleRetake}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Retake photo"
+            >
+              <Icon name="camera" size={16} color={colors.text} />
+              <Text
+                style={[
+                  typography.caption,
+                  { color: colors.text, marginLeft: spacing.xs, fontWeight: '600' },
+                ]}
+                numberOfLines={1}
+              >
+                Retake
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Center: Photo captured indicator */}
+          <View style={styles.shutterColumn}>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, textAlign: 'center' },
+              ]}
+              numberOfLines={1}
+            >
+              Photo captured ✓
+            </Text>
+          </View>
+
+          {/* Right: Use Photo / Next */}
+          <View style={styles.bottomSlot}>
+            <TouchableOpacity
+              style={[
+                styles.nextButton,
+                {
+                  backgroundColor: colors.primary,
+                  borderRadius: radii.pill,
+                },
+              ]}
+              onPress={handleNext}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Use photo and continue"
+            >
+              <Text
+                style={[
+                  typography.buttonSmall,
+                  { color: colors.textOnPrimary, marginRight: spacing.xs },
+                ]}
+              >
+                Next
+              </Text>
+              <Icon name="arrowRight" size={16} color={colors.textOnPrimary} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+
+    // Capture mode — no photo yet: show Gallery (left), Shutter (center), Next (right)
+    return (
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            paddingHorizontal: spacing.screenPadding,
+            paddingTop: spacing.ms,
+            paddingBottom: Math.max(insets.bottom, spacing.ms),
+            backgroundColor: colors.surface,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+          },
+        ]}
+      >
+        {/* Left: Gallery pick */}
+        <View style={styles.bottomSlot}>
+          <TouchableOpacity
             style={[
-              typography.buttonSmall,
+              styles.thumbnailContainer,
               {
-                color: canProceed ? colors.textOnPrimary : colors.disabled,
-                marginRight: spacing.xs,
+                borderRadius: radii.md,
+                backgroundColor: colors.surfaceVariant,
+                borderWidth: 1,
+                borderColor: colors.border,
               },
             ]}
+            onPress={handlePickFromGallery}
+            disabled={isPicking}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Choose photo from gallery"
           >
-            Next
+            {isPicking ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Icon name="image" size={20} color={colors.primary} />
+            )}
+          </TouchableOpacity>
+          <Text
+            style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}
+            numberOfLines={1}
+          >
+            Gallery
           </Text>
-          <Icon
-            name="arrowRight"
-            size={16}
-            color={canProceed ? colors.textOnPrimary : colors.disabled}
-          />
-        </TouchableOpacity>
+        </View>
+
+        {/* Center: Shutter button + label */}
+        <View style={styles.shutterColumn}>
+          <TouchableOpacity
+            style={[
+              styles.shutterButton,
+              {
+                borderColor: colors.primary,
+                backgroundColor: colors.surface,
+                ...shadows.md,
+              },
+            ]}
+            onPress={handleTakePhoto}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Capture photo"
+          >
+            <View
+              style={[styles.shutterInner, { backgroundColor: colors.primary }]}
+            />
+          </TouchableOpacity>
+          <Text
+            style={[
+              typography.caption,
+              {
+                color: colors.textSecondary,
+                marginTop: spacing.xs,
+                textAlign: 'center',
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {shutterLabel}
+          </Text>
+        </View>
+
+        {/* Right: Next button */}
+        <View style={styles.bottomSlot}>
+          <TouchableOpacity
+            style={[
+              styles.nextButton,
+              {
+                backgroundColor: canProceed ? colors.primary : colors.disabledBg,
+                borderRadius: radii.pill,
+              },
+            ]}
+            onPress={handleNext}
+            disabled={!canProceed}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Next"
+            accessibilityState={{ disabled: !canProceed }}
+          >
+            <Text
+              style={[
+                typography.buttonSmall,
+                {
+                  color: canProceed ? colors.textOnPrimary : colors.disabled,
+                  marginRight: spacing.xs,
+                },
+              ]}
+            >
+              Next
+            </Text>
+            <Icon
+              name="arrowRight"
+              size={16}
+              color={canProceed ? colors.textOnPrimary : colors.disabled}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   // ── Main Render ──
 
@@ -461,18 +863,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
         keyboardVerticalOffset={0}
       >
         {/* App Bar — no back button (this is home) */}
-        <AppBar
-          title="Plantera"
-          rightAction={
-            <Button
-              variant="icon"
-              icon="settings"
-              size="sm"
-              onPress={() => {}}
-              accessibilityLabel="Settings"
-            />
-          }
-        />
+        <AppBar title="Plantera" />
 
         {/* Mode selector */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
@@ -483,12 +874,15 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           />
         </View>
 
+        {/* Area row — only visible for "Want plant" mode */}
+        {renderAreaRow()}
+
         {/* Camera preview — fills available space between tabs and note section */}
         <View style={[styles.cameraContainer, { marginHorizontal: spacing.screenPadding }]}>
           {renderCameraPreview()}
         </View>
 
-        {/* Note section — fixed at bottom above the bar */}
+        {/* Describe-your-plant section — fixed at bottom above the bar */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
           <Text
             style={[
@@ -500,7 +894,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
               },
             ]}
           >
-            Note (optional)
+            Show or describe your plant
           </Text>
 
           <View style={[styles.noteRow, { gap: spacing.sm }]}>
@@ -551,6 +945,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
         {/* Bottom bar */}
         {renderBottomBar()}
       </KeyboardAvoidingView>
+
+      {/* Area picker bottom sheet */}
+      {renderAreaPickerSheet()}
     </View>
   );
 };
@@ -667,5 +1064,60 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     minHeight: 44,
+  },
+
+  // Preview overlay
+  previewOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'flex-end',
+    alignItems: 'flex-start',
+    padding: 12,
+  },
+  retakeOverlayButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  // Retake button in bottom bar
+  retakeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minHeight: 36,
+  },
+
+  // Gallery fallback in placeholder
+  galleryFallbackButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Area row
+  areaRowContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 46,
+  },
+
+  // Area picker bottom sheet
+  areaPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  areaRadioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  areaRadioFill: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
 });

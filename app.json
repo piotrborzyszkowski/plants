@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Alpha1 - Plant Companion",
+    "name": "Plantera",
     "slug": "alpha1-plant-companion",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F5F7F2"
+      "backgroundColor": "#3D8B37"
     },
     "ios": {
       "supportsTablet": true,
@@ -17,7 +17,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F5F7F2",
+        "backgroundColor": "#3D8B37",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -30,7 +30,20 @@
     },
     "plugins": [
       "expo-audio",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Plantera to access your camera to photograph plants."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Plantera to access your camera to photograph plants.",
+          "photosPermission": "Allow Plantera to access your photos to import plant images."
+        }
+      ]
     ]
   }
 }
