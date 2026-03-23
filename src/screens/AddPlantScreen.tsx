@@ -16,6 +16,7 @@ import { useData, useAreas, usePlant } from '../data';
 import { usePlantAISuggestions } from '../hooks';
 import { PlantStatus } from '../models';
 import type { CreatePlantInput, UpdatePlantInput } from '../models';
+import type { PlantAISuggestion } from '../services';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AddPlant'>;
@@ -36,6 +37,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
   const plantIdParam = route.params?.plantId;
+  const suggestionParam: PlantAISuggestion | undefined = route.params?.suggestion;
 
   // Area can be supplied explicitly via route param (e.g. from AreaDetail)
   // or derived from the capture flow's targetAreaId (Want-plant prefill).
@@ -57,8 +59,14 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [navigation, isEditMode]);
 
   // ── AI Suggestions ──
+  // When a suggestion is passed from the plant suggestions list, skip the AI
+  // fetch and use it directly. Otherwise fall back to fetching suggestions
+  // from captureData (existing behaviour for other entry points).
 
-  const { suggestions, isLoading: aiLoading } = usePlantAISuggestions(captureData);
+  const { suggestions: fetchedSuggestions, isLoading: fetchLoading } =
+    usePlantAISuggestions(suggestionParam ? undefined : captureData);
+  const suggestions = suggestionParam ?? fetchedSuggestions;
+  const aiLoading = suggestionParam ? false : fetchLoading;
   const suggestionsApplied = useRef(false);
 
   // ── Form state ──
