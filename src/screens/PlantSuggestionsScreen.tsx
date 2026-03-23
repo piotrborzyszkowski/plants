@@ -24,7 +24,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
 
   const handleSelectSuggestion = useCallback(
     (suggestion: PlantAISuggestion) => {
-      navigation.navigate('AddPlant', { captureData });
+      navigation.navigate('AddPlant', { captureData, suggestion });
     },
     [navigation, captureData],
   );
