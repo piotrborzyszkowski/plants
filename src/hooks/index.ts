@@ -6,6 +6,7 @@ export type { AudioRecordingState } from './useAudioRecording';
 
 export { usePlantAISuggestions } from './usePlantAISuggestions';
 export { usePlantAISuggestionsList } from './usePlantAISuggestionsList';
+export { useThinkingIndicator } from '../data/ThinkingIndicatorContext';
 
 // Re-export data hooks for convenience
 export {

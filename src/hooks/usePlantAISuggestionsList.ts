@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getPlantSuggestionsListPaginated } from '../services';
+import { thinkingIndicator } from '../services/thinkingIndicator';
 import type { PlantAISuggestion } from '../services';
 import type { CaptureData } from '../navigation/types';
 
@@ -17,6 +18,9 @@ interface UsePlantAISuggestionsListResult {
 /**
  * Fetches a paginated list of AI plant suggestions.
  * Initially loads the first batch; exposes `loadMore` to fetch subsequent pages.
+ *
+ * All calls are tracked by the global thinking indicator so a "thinking" state
+ * is shown in the UI when responses take longer than the configured delay.
  */
 export function usePlantAISuggestionsList(
   captureData: CaptureData | undefined,
@@ -39,7 +43,8 @@ export function usePlantAISuggestionsList(
     setError(null);
     offsetRef.current = 0;
 
-    getPlantSuggestionsListPaginated(captureData, 0, PAGE_SIZE)
+    thinkingIndicator
+      .track(getPlantSuggestionsListPaginated(captureData, 0, PAGE_SIZE))
       .then((result) => {
         if (!cancelledRef.current) {
           setSuggestions(result.items);
@@ -60,6 +65,7 @@ export function usePlantAISuggestionsList(
 
     return () => {
       cancelledRef.current = true;
+      thinkingIndicator.cancelAll();
     };
   }, [captureData]);
 
@@ -69,7 +75,8 @@ export function usePlantAISuggestionsList(
     setIsLoadingMore(true);
     setError(null);
 
-    getPlantSuggestionsListPaginated(captureData, offsetRef.current, PAGE_SIZE)
+    thinkingIndicator
+      .track(getPlantSuggestionsListPaginated(captureData, offsetRef.current, PAGE_SIZE))
       .then((result) => {
         if (!cancelledRef.current) {
           setSuggestions((prev) => [...prev, ...result.items]);

@@ -26,6 +26,15 @@ export const environment = {
 
   /** Data storage mode */
   storageMode: 'local' as const,
+
+  /**
+   * Delay (ms) before showing the "thinking" / loading indicator after a
+   * backend call starts. Keeps the UI quiet on fast responses; shows
+   * feedback quickly on slow ones. Override per environment via this value.
+   *
+   * Recommended range: 400–600 ms.
+   */
+  thinkingDelayMs: 500,
 } as const;
 
 export type Environment = typeof environment;

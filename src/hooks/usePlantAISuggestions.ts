@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { getPlantSuggestions } from '../services';
+import { thinkingIndicator } from '../services/thinkingIndicator';
 import type { PlantAISuggestion } from '../services';
 import type { CaptureData } from '../navigation/types';
 
@@ -15,6 +16,9 @@ interface UsePlantAISuggestionsResult {
  *
  * The hook triggers a single fetch on mount (or when `captureData` changes).
  * It handles cleanup if the component unmounts before the result arrives.
+ *
+ * The call is tracked by the global thinking indicator — a "thinking" state
+ * will be shown in the UI if the response takes longer than the configured delay.
  */
 export function usePlantAISuggestions(
   captureData: CaptureData | undefined,
@@ -29,7 +33,8 @@ export function usePlantAISuggestions(
     cancelledRef.current = false;
     setIsLoading(true);
 
-    getPlantSuggestions(captureData)
+    thinkingIndicator
+      .track(getPlantSuggestions(captureData))
       .then((result) => {
         if (!cancelledRef.current) {
           setSuggestions(result);
@@ -46,9 +51,9 @@ export function usePlantAISuggestions(
 
     return () => {
       cancelledRef.current = true;
+      thinkingIndicator.cancelAll();
     };
   }, [captureData]);
 
   return { suggestions, isLoading };
 }
-

@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider } from './src/theme';
-import { DataProvider } from './src/data';
+import { DataProvider, ThinkingIndicatorProvider } from './src/data';
 import { RootNavigator } from './src/navigation';
 import { SplashOverlay } from './src/components';
 
@@ -13,11 +13,13 @@ export default function App() {
   return (
     <ThemeProvider>
       <DataProvider>
-        <NavigationContainer>
-          <StatusBar style="dark" />
-          <RootNavigator />
-        </NavigationContainer>
-        {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
+        <ThinkingIndicatorProvider>
+          <NavigationContainer>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </NavigationContainer>
+          {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
+        </ThinkingIndicatorProvider>
       </DataProvider>
     </ThemeProvider>
   );
