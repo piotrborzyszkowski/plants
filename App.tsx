@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider } from './src/theme';
 import { DataProvider, ThinkingIndicatorProvider } from './src/data';
 import { RootNavigator } from './src/navigation';
-import { SplashOverlay } from './src/components';
+import { SplashOverlay, ThinkingBar } from './src/components';
 
 export default function App() {
   const [splashDone, setSplashDone] = useState(false);
@@ -18,6 +18,7 @@ export default function App() {
             <StatusBar style="dark" />
             <RootNavigator />
           </NavigationContainer>
+          <ThinkingBar />
           {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
         </ThinkingIndicatorProvider>
       </DataProvider>
