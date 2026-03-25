@@ -251,6 +251,16 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 {plant.species}
               </Text>
             ) : null}
+            {plant.quantityMode === 'multiple' && (
+              <Text
+                style={[
+                  typography.caption,
+                  { color: colors.primary, marginTop: spacing.xs },
+                ]}
+              >
+                {plant.quantity != null ? `${plant.quantity} plants` : 'Multiple plants'}
+              </Text>
+            )}
           </View>
 
           {/* Status / health chip */}

@@ -255,6 +255,13 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         variant={plant.status === PlantStatus.EXISTING ? 'existing' : 'planned'}
         selected
       />
+      {plant.quantityMode === 'multiple' && (
+        <Chip
+          label={plant.quantity != null ? `${plant.quantity} plants` : 'Multiple plants'}
+          icon="leaf"
+          variant="ok"
+        />
+      )}
       {plant.areaId && (
         <Chip
           label={area?.name ?? 'Unknown area'}
