@@ -9,3 +9,5 @@ export { AnalysisScreen } from './AnalysisScreen';
 export { CameraCaptureScreen } from './CameraCaptureScreen';
 export { SuggestPlantScreen } from './SuggestPlantScreen';
 export { ComponentShowcaseScreen } from './ComponentShowcaseScreen';
+export { RemindersScreen } from './RemindersScreen';
+export { ReminderFormScreen } from './ReminderFormScreen';

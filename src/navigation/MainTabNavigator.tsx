@@ -2,7 +2,7 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
-import { CameraCaptureScreen, SuggestPlantScreen, MyPlantsScreen } from '../screens';
+import { CameraCaptureScreen, SuggestPlantScreen, MyPlantsScreen, RemindersScreen } from '../screens';
 import type { MainTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -55,6 +55,16 @@ export const MainTabNavigator: React.FC = () => {
           tabBarLabel: 'My Plants',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="sprout" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Reminders"
+        component={RemindersScreen}
+        options={{
+          tabBarLabel: 'Reminders',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="alarm-outline" size={size} color={color} />
           ),
         }}
       />

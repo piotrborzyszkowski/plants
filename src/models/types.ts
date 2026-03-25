@@ -109,6 +109,60 @@ export type CreatePlantInput = Omit<Plant, 'id' | 'createdAt' | 'updatedAt'>;
 /** Fields that may be updated on an existing Plant. */
 export type UpdatePlantInput = Partial<Omit<Plant, 'id' | 'createdAt' | 'updatedAt'>>;
 
+// ──────────────────────────── Reminders ──────────────────────────
+
+export type ReminderCategory =
+  | 'pruning'
+  | 'fertilizing'
+  | 'watering'
+  | 'winter_maintenance'
+  | 'other';
+
+export type ReminderPatternType = 'EVERY_N_WEEKS' | 'TIMES_PER_WEEK';
+
+export type OccurrenceStatus = 'pending' | 'done' | 'skipped';
+
+/** A reminder belonging to one plant. */
+export interface Reminder {
+  id: string;
+  plant_id: string;
+  plant_name: string;
+  category: ReminderCategory;
+  short_name: string;
+  description: string;
+  pattern_type: ReminderPatternType;
+  every_n_weeks?: number;
+  times_per_week?: number;
+  /** Format: "MM-DD" e.g. "03-15" */
+  start_month_day: string;
+  /** Format: "MM-DD" e.g. "10-15" */
+  end_month_day: string;
+  /** Optional HH:MM; if absent, defaults to 09:00 */
+  time_of_day?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A single scheduled occurrence of a reminder. */
+export interface ReminderOccurrence {
+  id: string;
+  reminder_id: string;
+  /** Full ISO date string e.g. "2025-03-25" */
+  date: string;
+  /** HH:MM */
+  time_of_day: string;
+  status: OccurrenceStatus;
+}
+
+export type CreateReminderInput = Omit<
+  Reminder,
+  'id' | 'createdAt' | 'updatedAt'
+>;
+export type UpdateReminderInput = Partial<
+  Omit<Reminder, 'id' | 'createdAt' | 'updatedAt'>
+>;
+
 // ──────────────────────────── Schema ─────────────────────────────
 
 /**

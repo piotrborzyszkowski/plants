@@ -6,3 +6,6 @@ export type { UsePlantsFilters } from './hooks';
 
 export { ThinkingIndicatorProvider, useThinkingIndicator } from './ThinkingIndicatorContext';
 
+export { RemindersProvider, useReminders } from './RemindersContext';
+export type { RemindersContextValue } from './RemindersContext';
+

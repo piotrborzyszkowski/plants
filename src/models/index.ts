@@ -6,4 +6,11 @@ export type {
   Plant,
   CreatePlantInput,
   UpdatePlantInput,
+  Reminder,
+  ReminderOccurrence,
+  ReminderCategory,
+  ReminderPatternType,
+  OccurrenceStatus,
+  CreateReminderInput,
+  UpdateReminderInput,
 } from './types';

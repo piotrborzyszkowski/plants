@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { useMemo, useCallback, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,8 +11,11 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
+import { ReminderListItem } from '../components/ReminderListItem';
 import { usePlant, useArea, useAreas, useData } from '../data';
+import { useReminders } from '../data/RemindersContext';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
+import type { Reminder, ReminderOccurrence } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'PlantDetail'>;
@@ -46,6 +49,20 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [marking, setMarking] = useState(false);
+
+  // ── Reminders state ──
+  const { fetchPlantOccurrences, markDone, markSkipped, snoozeToTomorrow, snoozeToNextWeek } =
+    useReminders();
+  const [plantOccurrences, setPlantOccurrences] = useState<ReminderOccurrence[]>([]);
+  const [plantReminders, setPlantReminders] = useState<Reminder[]>([]);
+
+  useEffect(() => {
+    if (!plant) return;
+    fetchPlantOccurrences(plant.id).then(({ occurrences, reminders: rems }) => {
+      setPlantOccurrences(occurrences);
+      setPlantReminders(rems);
+    });
+  }, [plant, fetchPlantOccurrences]);
 
   // ── Area assignment modal state ──
   const [showAreaModal, setShowAreaModal] = useState(false);
@@ -368,6 +385,94 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       </Card>
     );
   };
+
+  const handleAddReminder = useCallback(() => {
+    if (!plant) return;
+    navigation.navigate('ReminderForm', { plantId: plant.id });
+  }, [navigation, plant]);
+
+  const handleEditReminder = useCallback(
+    (reminder: Reminder) => {
+      navigation.navigate('ReminderForm', { plantId: plant?.id, reminder });
+    },
+    [navigation, plant],
+  );
+
+  const plantReminderMap = useMemo(
+    () => new Map(plantReminders.map((r) => [r.id, r])),
+    [plantReminders],
+  );
+
+  const renderRemindersSection = () => (
+    <Card style={{ marginTop: spacing.md }}>
+      <Text style={[typography.h3, { color: colors.text, marginBottom: spacing.ms }]}>
+        Reminders
+      </Text>
+      {plantOccurrences.length === 0 ? (
+        <Text style={[typography.body, { color: colors.textMuted }]}>
+          No upcoming reminders for this plant.
+        </Text>
+      ) : (
+        <View
+          style={[
+            {
+              borderRadius: radii.lg,
+              overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: colors.border,
+              marginBottom: spacing.sm,
+            },
+          ]}
+        >
+          {plantOccurrences.map((occ) => {
+            const reminder = plantReminderMap.get(occ.reminder_id);
+            if (!reminder) return null;
+            return (
+              <ReminderListItem
+                key={occ.id}
+                occurrence={occ}
+                reminder={reminder}
+                onDone={async (id) => {
+                  await markDone(id);
+                  const { occurrences: updated, reminders: rems } =
+                    await fetchPlantOccurrences(plant!.id);
+                  setPlantOccurrences(updated);
+                  setPlantReminders(rems);
+                }}
+                onSkip={async (id) => {
+                  await markSkipped(id);
+                  const { occurrences: updated, reminders: rems } =
+                    await fetchPlantOccurrences(plant!.id);
+                  setPlantOccurrences(updated);
+                  setPlantReminders(rems);
+                }}
+                onSnoozeToTomorrow={async (id) => {
+                  await snoozeToTomorrow(id);
+                  const { occurrences: updated, reminders: rems } =
+                    await fetchPlantOccurrences(plant!.id);
+                  setPlantOccurrences(updated);
+                  setPlantReminders(rems);
+                }}
+                onSnoozeToNextWeek={async (id) => {
+                  await snoozeToNextWeek(id);
+                  const { occurrences: updated, reminders: rems } =
+                    await fetchPlantOccurrences(plant!.id);
+                  setPlantOccurrences(updated);
+                  setPlantReminders(rems);
+                }}
+              />
+            );
+          })}
+        </View>
+      )}
+      <Button
+        variant="primary"
+        label="Add reminder"
+        icon="plus"
+        onPress={handleAddReminder}
+      />
+    </Card>
+  );
 
   const renderActions = () => (
     <View style={[styles.actionsContainer, { gap: spacing.sm, marginTop: spacing.lg }]}>
@@ -731,6 +836,8 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderCareEnvironment()}
 
         {renderNotes()}
+
+        {renderRemindersSection()}
 
         {renderActions()}
       </ScrollView>
