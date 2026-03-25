@@ -2,6 +2,7 @@ export { HomeScreen } from './HomeScreen';
 export { MyPlantsScreen } from './MyPlantsScreen';
 export { PlantDetailScreen } from './PlantDetailScreen';
 export { AreaDetailScreen } from './AreaDetailScreen';
+export { AddPlantToAreaScreen } from './AddPlantToAreaScreen';
 export { AddPlantScreen } from './AddPlantScreen';
 export { VoiceCaptureScreen } from './VoiceCaptureScreen';
 export { PlantSuggestionsScreen } from './PlantSuggestionsScreen';
