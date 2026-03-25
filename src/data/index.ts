@@ -1,7 +1,7 @@
 export { DataProvider, useData } from './DataContext';
 export type { DataContextValue } from './DataContext';
 
-export { useAreas, useArea, usePlants, usePlant, usePlantsByArea } from './hooks';
+export { useAreas, useArea, usePlants, usePlant, usePlantsByArea, usePlantsWithNoArea } from './hooks';
 export type { UsePlantsFilters } from './hooks';
 
 export { ThinkingIndicatorProvider, useThinkingIndicator } from './ThinkingIndicatorContext';

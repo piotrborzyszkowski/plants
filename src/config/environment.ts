@@ -35,6 +35,13 @@ export const environment = {
    * Recommended range: 400–600 ms.
    */
   thinkingDelayMs: 500,
+
+  /**
+   * Upper bound for the explicit plant count when a plant record is set to
+   * "Multiple plants" mode. Change this constant to raise or lower the limit
+   * without touching any UI code.
+   */
+  maxPlantQuantity: 10,
 } as const;
 
 export type Environment = typeof environment;

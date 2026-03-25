@@ -41,6 +41,14 @@ export interface DataContextValue {
   addPlant: (input: CreatePlantInput) => Promise<Plant>;
   editPlant: (id: string, changes: UpdatePlantInput) => Promise<Plant | null>;
   removePlant: (id: string) => Promise<boolean>;
+  /**
+   * Create a copy of an existing plant with the given field overrides.
+   * The original plant is not modified. Returns `null` if the source is not found.
+   */
+  copyPlant: (
+    sourceId: string,
+    overrides: Partial<Omit<Plant, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => Promise<Plant | null>;
 
   /** Re-read everything from storage. Useful after an external change. */
   refresh: () => Promise<void>;
@@ -131,6 +139,20 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return removed;
   }, []);
 
+  const copyPlant = useCallback(
+    async (
+      sourceId: string,
+      overrides: Partial<Omit<Plant, 'id' | 'createdAt' | 'updatedAt'>>,
+    ): Promise<Plant | null> => {
+      const copy = await PlantRepo.copyPlant(sourceId, overrides);
+      if (copy) {
+        setPlants((prev) => [...prev, copy]);
+      }
+      return copy;
+    },
+    [],
+  );
+
   // ── Memoised value ──
 
   const value = useMemo<DataContextValue>(
@@ -144,9 +166,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       addPlant,
       editPlant,
       removePlant,
+      copyPlant,
       refresh: loadData,
     }),
-    [areas, plants, loading, addArea, editArea, removeArea, addPlant, editPlant, removePlant, loadData],
+    [areas, plants, loading, addArea, editArea, removeArea, addPlant, editPlant, removePlant, copyPlant, loadData],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

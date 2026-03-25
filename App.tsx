@@ -6,7 +6,7 @@ import { ThemeProvider } from './src/theme';
 import { DataProvider, ThinkingIndicatorProvider } from './src/data';
 import { RemindersProvider, useReminders } from './src/data/RemindersContext';
 import { RootNavigator } from './src/navigation';
-import { SplashOverlay } from './src/components';
+import { SplashOverlay, ThinkingBar } from './src/components';
 import type { NavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from './src/navigation/types';
 
@@ -62,6 +62,8 @@ export default function App() {
               <RootNavigator />
               <AppInner navigationRef={navigationRef} splashDone={splashDone} />
             </NavigationContainer>
+            {/* Global overlays */}
+            <ThinkingBar />
             {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
           </RemindersProvider>
         </ThinkingIndicatorProvider>

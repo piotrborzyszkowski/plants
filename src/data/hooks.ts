@@ -88,3 +88,11 @@ export function usePlantsByArea(areaId: string): {
   return usePlants({ areaId });
 }
 
+/** Plants that have no area assigned (areaId === null). Sorted by name. */
+export function usePlantsWithNoArea(): {
+  plants: Plant[];
+  loading: boolean;
+} {
+  return usePlants({ areaId: null });
+}
+

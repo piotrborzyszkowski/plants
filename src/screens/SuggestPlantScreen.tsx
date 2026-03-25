@@ -54,14 +54,13 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
     }
     setError('');
 
-    navigation.navigate('AddPlant', {
-      status: 'PLANNED',
-      areaId: selectedAreaId ?? undefined,
+    navigation.navigate('PlantSuggestions', {
       captureData: {
         mode: 'want' as const,
         photo: null,
         audioNote: null,
         textNote: trimmed,
+        targetAreaId: selectedAreaId,
       },
     });
   }, [description, selectedAreaId, navigation]);

@@ -12,8 +12,21 @@ const STORAGE_KEY = 'plants';
 
 // ──────────────────────── Helpers ────────────────────────────────
 
+/**
+ * Apply defaults to records that pre-date the quantity model so existing
+ * data is never broken when the schema evolves.
+ */
+function applyDefaults(raw: any): Plant {
+  return {
+    quantityMode: 'single',
+    quantity: null,
+    ...raw,
+  } as Plant;
+}
+
 async function readAll(): Promise<Plant[]> {
-  return (await getItem<Plant[]>(STORAGE_KEY)) ?? [];
+  const raw = (await getItem<any[]>(STORAGE_KEY)) ?? [];
+  return raw.map(applyDefaults);
 }
 
 async function writeAll(plants: Plant[]): Promise<void> {
@@ -86,6 +99,35 @@ export async function updatePlant(
   plants[idx] = updated;
   await writeAll(plants);
   return updated;
+}
+
+/**
+ * Atomically create a copy of an existing plant with the supplied field
+ * overrides. Useful for the "Move some" split flow.
+ *
+ * Returns the newly created copy, or `null` if the source plant was not found.
+ */
+export async function copyPlant(
+  sourceId: string,
+  overrides: Partial<Omit<Plant, 'id' | 'createdAt' | 'updatedAt'>>,
+): Promise<Plant | null> {
+  const plants = await readAll();
+  const source = plants.find((p) => p.id === sourceId);
+  if (!source) return null;
+
+  const now = new Date().toISOString();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = source;
+  const copy: Plant = {
+    ...rest,
+    ...overrides,
+    id: Crypto.randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  plants.push(copy);
+  await writeAll(plants);
+  return copy;
 }
 
 /** Delete a plant by id. Returns `true` if it existed and was removed. */

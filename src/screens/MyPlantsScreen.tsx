@@ -214,6 +214,16 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
             >
               {areaLabel(item)}
             </Text>
+            {item.quantityMode === 'multiple' && (
+              <Text
+                style={[
+                  typography.caption,
+                  { color: colors.primary, marginTop: spacing.xs },
+                ]}
+              >
+                {item.quantity != null ? `${item.quantity} plants` : 'Multiple plants'}
+              </Text>
+            )}
           </View>
 
           <Chip
@@ -250,6 +260,16 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         >
           {item.areaId ? areaLabel(item) : 'Planned'}
         </Text>
+        {item.quantityMode === 'multiple' && (
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.primary, marginTop: spacing.xs },
+            ]}
+          >
+            {item.quantity != null ? `${item.quantity} plants` : 'Multiple plants'}
+          </Text>
+        )}
       </View>
     </Card>
   );
