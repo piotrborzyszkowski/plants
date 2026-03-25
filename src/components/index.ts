@@ -13,3 +13,5 @@ export { MatchBadge } from './MatchBadge';
 export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';
 export { ThinkingBar } from './ThinkingBar';
+export { AddPlantHereSheet } from './AddPlantHereSheet';
+export { MovePlantModal } from './MovePlantModal';

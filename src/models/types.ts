@@ -66,6 +66,16 @@ export type CreateAreaInput = Omit<Area, 'id' | 'createdAt' | 'updatedAt'>;
 /** Fields that may be updated on an existing Area. */
 export type UpdateAreaInput = Partial<Omit<Area, 'id' | 'createdAt' | 'updatedAt'>>;
 
+// ──────────────────────────── Quantity ───────────────────────────
+
+/**
+ * Whether a plant record represents a single physical plant or multiple.
+ *
+ * - 'single'   — one plant (quantity is implicitly 1).
+ * - 'multiple' — several plants; an explicit count may or may not be set.
+ */
+export type QuantityMode = 'single' | 'multiple';
+
 // ──────────────────────────── Plant ──────────────────────────────
 
 export interface Plant {
@@ -80,6 +90,19 @@ export interface Plant {
   areaId: string | null;
   /** Free-text notes / conditions. */
   notes: string;
+
+  // ── Quantity ──
+  /**
+   * Whether this record represents a single plant or multiple plants.
+   * Default: 'single'.
+   */
+  quantityMode: QuantityMode;
+  /**
+   * Explicit count when quantityMode is 'multiple'.
+   * null = "many (unspecified count)".
+   * Valid range when set: 2 – MAX_PLANT_QUANTITY (see environment config).
+   */
+  quantity: number | null;
 
   // ── Maintenance fields (free text for Alpha1) ──
   /** Watering info, e.g. "Every 3 days, keep soil moist". */

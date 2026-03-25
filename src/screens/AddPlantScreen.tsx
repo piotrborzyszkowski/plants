@@ -15,7 +15,8 @@ import { Screen, Card, Button, Chip, TextField, Icon } from '../components';
 import { useData, useAreas, usePlant } from '../data';
 import { usePlantAISuggestions } from '../hooks';
 import { PlantStatus } from '../models';
-import type { CreatePlantInput, UpdatePlantInput } from '../models';
+import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
+import { environment } from '../config';
 import type { PlantAISuggestion } from '../services';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
@@ -80,6 +81,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const [light, setLight] = useState('');
   const [otherCare, setOtherCare] = useState('');
   const [showAreaPicker, setShowAreaPicker] = useState(false);
+  const [quantityMode, setQuantityMode] = useState<QuantityMode>('single');
+  const [quantityText, setQuantityText] = useState('');
+  const [quantityError, setQuantityError] = useState('');
 
   // ── Prefill form with existing plant data in edit mode ──
 
@@ -95,6 +99,8 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setWatering(existingPlant.watering);
     setLight(existingPlant.light);
     setOtherCare(existingPlant.otherCare);
+    setQuantityMode(existingPlant.quantityMode ?? 'single');
+    setQuantityText(existingPlant.quantity != null ? String(existingPlant.quantity) : '');
   }, [existingPlant]);
 
   // Keep status and areaId in sync when route params change (navigate()
@@ -145,6 +151,14 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // ── Handlers ──
 
+  /** Parsed explicit quantity, or null if left empty / invalid / single mode. */
+  const resolvedQuantity = (() => {
+    if (quantityMode !== 'multiple') return null;
+    const n = parseInt(quantityText.trim(), 10);
+    if (isNaN(n)) return null;
+    return n;
+  })();
+
   const handleSave = useCallback(async () => {
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -152,6 +166,23 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
     setNameError('');
+
+    // Validate quantity when Multiple is selected and a number was entered.
+    if (quantityMode === 'multiple' && quantityText.trim() !== '') {
+      const n = parseInt(quantityText.trim(), 10);
+      if (
+        isNaN(n) ||
+        !Number.isInteger(n) ||
+        n < 2 ||
+        n > environment.maxPlantQuantity
+      ) {
+        setQuantityError(
+          `Enter a whole number between 2 and ${environment.maxPlantQuantity}, or leave empty.`,
+        );
+        return;
+      }
+    }
+    setQuantityError('');
     setSaving(true);
 
     try {
@@ -166,6 +197,8 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           watering: watering.trim(),
           light: light.trim(),
           otherCare: otherCare.trim(),
+          quantityMode,
+          quantity: resolvedQuantity,
         };
 
         await editPlant(plantIdParam, changes);
@@ -184,6 +217,8 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
           photoUris: photoUri ? [photoUri] : [],
           voiceNoteUris: audioUri ? [audioUri] : [],
+          quantityMode,
+          quantity: resolvedQuantity,
         };
 
         const plant = await addPlant(input);
@@ -193,7 +228,8 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
       console.error(`[AddPlant] ${isEditMode ? 'Update' : 'Save'} failed:`, error);
       setSaving(false);
     }
-  }, [name, species, status, areaId, notes, watering, light, otherCare, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, species, status, areaId, notes, watering, light, otherCare, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation]);
 
   // ── Section: Photo & Name ──
 
@@ -412,6 +448,50 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     </View>
   );
 
+  // ── Section: Quantity ──
+
+  const renderQuantitySection = () => (
+    <View style={[styles.section, { gap: spacing.sm }]}>
+      <Text style={[typography.bodySmall, { color: colors.text, fontWeight: '500' }]}>
+        Quantity
+      </Text>
+      <View style={[styles.chipRow, { gap: spacing.sm }]}>
+        <Chip
+          label="Single plant"
+          icon="plant"
+          variant="default"
+          selected={quantityMode === 'single'}
+          onPress={() => {
+            setQuantityMode('single');
+            setQuantityText('');
+            setQuantityError('');
+          }}
+        />
+        <Chip
+          label="Multiple plants"
+          icon="leaf"
+          variant="default"
+          selected={quantityMode === 'multiple'}
+          onPress={() => setQuantityMode('multiple')}
+        />
+      </View>
+
+      {quantityMode === 'multiple' && (
+        <TextField
+          label="How many plants?"
+          placeholder="Leave empty if you're not sure"
+          value={quantityText}
+          onChangeText={(text) => {
+            setQuantityText(text.replace(/[^0-9]/g, ''));
+            setQuantityError('');
+          }}
+          error={quantityError}
+          keyboardType="number-pad"
+        />
+      )}
+    </View>
+  );
+
   // ── Section: Notes ──
 
   const renderNotesSection = () => (
@@ -508,6 +588,8 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderPhotoSection()}
 
         {renderStatusSection()}
+
+        {renderQuantitySection()}
 
         {renderAreaSection()}
 
