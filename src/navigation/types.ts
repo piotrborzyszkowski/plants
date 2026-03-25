@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { PlantAISuggestion } from '../services';
+import type { Reminder } from '../models';
 
 // ──────────────────────────── Capture Types ─────────────────────
 
@@ -37,6 +38,7 @@ export type MainTabParamList = {
   Home: { mode?: CaptureMode; areaId?: string } | undefined;
   SuggestTab: undefined;
   MyPlants: undefined;
+  Reminders: undefined;
 };
 
 // ──────────────────────────── Root Stack ─────────────────────────
@@ -51,6 +53,7 @@ export type RootStackParamList = {
   SuggestPlant: { areaId?: string; areaName?: string };
   Analysis: { plantId?: string; captureData?: CaptureData };
   ComponentShowcase: undefined;
+  ReminderForm: { plantId?: string; reminder?: Reminder } | undefined;
 };
 
 // ──────────────────────────── Screen Props ──────────────────────

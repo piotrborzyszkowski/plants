@@ -1,25 +1,71 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { ThemeProvider } from './src/theme';
 import { DataProvider, ThinkingIndicatorProvider } from './src/data';
+import { RemindersProvider, useReminders } from './src/data/RemindersContext';
 import { RootNavigator } from './src/navigation';
 import { SplashOverlay, ThinkingBar } from './src/components';
+import type { NavigationContainerRef } from '@react-navigation/native';
+import type { RootStackParamList } from './src/navigation/types';
+
+/**
+ * Inner component that has access to RemindersContext for landing logic
+ * and notification tap handling.
+ */
+function AppInner({
+  navigationRef,
+  splashDone,
+}: {
+  navigationRef: React.RefObject<NavigationContainerRef<RootStackParamList> | null>;
+  splashDone: boolean;
+}) {
+  const { hasActiveReminders } = useReminders();
+  const [initialRouteHandled, setInitialRouteHandled] = useState(false);
+
+  // Navigate to Reminders tab on first load if user has active reminders
+  useEffect(() => {
+    if (!splashDone || initialRouteHandled) return;
+    if (hasActiveReminders && navigationRef.current) {
+      setInitialRouteHandled(true);
+      navigationRef.current.navigate('MainTabs', { screen: 'Reminders' });
+    }
+  }, [splashDone, hasActiveReminders, initialRouteHandled, navigationRef]);
+
+  // Handle notification taps → deep-link to plant reminders
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data as Record<string, unknown> | null;
+      if (data?.type === 'reminder' && data.plantId && navigationRef.current) {
+        navigationRef.current.navigate('PlantDetail', { plantId: data.plantId as string });
+      }
+    });
+    return () => sub.remove();
+  }, [navigationRef]);
+
+  return null;
+}
 
 export default function App() {
   const [splashDone, setSplashDone] = useState(false);
   const handleSplashFinish = useCallback(() => setSplashDone(true), []);
+  const navigationRef = useRef<NavigationContainerRef<RootStackParamList>>(null);
 
   return (
     <ThemeProvider>
       <DataProvider>
         <ThinkingIndicatorProvider>
-          <NavigationContainer>
-            <StatusBar style="dark" />
-            <RootNavigator />
-          </NavigationContainer>
-          <ThinkingBar />
-          {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
+          <RemindersProvider>
+            <NavigationContainer ref={navigationRef}>
+              <StatusBar style="dark" />
+              <RootNavigator />
+              <AppInner navigationRef={navigationRef} splashDone={splashDone} />
+            </NavigationContainer>
+            {/* Global overlays */}
+            <ThinkingBar />
+            {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
+          </RemindersProvider>
         </ThinkingIndicatorProvider>
       </DataProvider>
     </ThemeProvider>
