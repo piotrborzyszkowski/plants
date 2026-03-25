@@ -11,6 +11,7 @@ import {
   SuggestPlantScreen,
   AnalysisScreen,
   ComponentShowcaseScreen,
+  ReminderFormScreen,
 } from '../screens';
 import type { RootStackParamList } from './types';
 
@@ -72,6 +73,11 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="ComponentShowcase"
         component={ComponentShowcaseScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="ReminderForm"
+        component={ReminderFormScreen}
         options={{ headerShown: false }}
       />
     </Stack.Navigator>
