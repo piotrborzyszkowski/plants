@@ -46,6 +46,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     ?? captureData?.targetAreaId
     ?? null;
 
+  // When true, the area field is shown read-only (pre-set by caller, not editable).
+  const areaLocked = route.params?.areaLocked ?? false;
+
   // ── Edit mode ──
 
   const isEditMode = !!plantIdParam;
@@ -314,45 +317,77 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         Area
       </Text>
 
-      <TouchableOpacity
-        style={[
-          styles.areaRow,
-          {
-            backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: radii.lg,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.ms,
-          },
-        ]}
-        onPress={() => setShowAreaPicker(!showAreaPicker)}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel="Select area"
-      >
-        <Icon name="area" size={20} color={colors.textSecondary} />
-        <Text
+      {areaLocked && selectedArea ? (
+        /* Read-only: area was pre-set by the caller (e.g. "Add plant here" flow) */
+        <View
           style={[
-            typography.body,
+            styles.areaRow,
             {
-              color: selectedArea ? colors.text : colors.textMuted,
-              flex: 1,
-              marginLeft: spacing.sm,
+              backgroundColor: colors.surfaceVariant,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: radii.lg,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.ms,
             },
           ]}
-          numberOfLines={1}
         >
-          {selectedArea ? selectedArea.name : 'No area selected'}
-        </Text>
-        <Icon
-          name={showAreaPicker ? 'back' : 'chevronRight'}
-          size={18}
-          color={colors.textMuted}
-        />
-      </TouchableOpacity>
+          <Icon name="area" size={20} color={colors.textSecondary} />
+          <View style={{ flex: 1, marginLeft: spacing.sm }}>
+            <Text
+              style={[typography.body, { color: colors.text }]}
+              numberOfLines={1}
+            >
+              {selectedArea.name}
+            </Text>
+            <Text
+              style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}
+            >
+              This plant will be added to this area.
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={[
+            styles.areaRow,
+            {
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: radii.lg,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.ms,
+            },
+          ]}
+          onPress={() => setShowAreaPicker(!showAreaPicker)}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Select area"
+        >
+          <Icon name="area" size={20} color={colors.textSecondary} />
+          <Text
+            style={[
+              typography.body,
+              {
+                color: selectedArea ? colors.text : colors.textMuted,
+                flex: 1,
+                marginLeft: spacing.sm,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {selectedArea ? selectedArea.name : 'No area selected'}
+          </Text>
+          <Icon
+            name={showAreaPicker ? 'back' : 'chevronRight'}
+            size={18}
+            color={colors.textMuted}
+          />
+        </TouchableOpacity>
+      )}
 
-      {showAreaPicker && (
+      {!areaLocked && showAreaPicker && (
         <View
           style={[
             styles.areaPicker,

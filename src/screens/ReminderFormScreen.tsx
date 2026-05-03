@@ -5,7 +5,7 @@
  * Plant details (plant_id pre-filled). When editing, all fields are
  * pre-filled and the save button label changes to "Save changes".
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -125,6 +125,82 @@ function SegmentedControl<T extends string>({
         );
       })}
     </View>
+  );
+}
+
+// ──────────────────────── CategoryChipPicker ─────────────────────
+
+/**
+ * Horizontally scrollable chip-style category picker.
+ * Each chip is pill-shaped (~40 px tall, 16 px horizontal padding).
+ * Long labels are truncated with an ellipsis.
+ * The selected chip is automatically scrolled into view.
+ */
+function CategoryChipPicker({
+  value,
+  onChange,
+}: {
+  value: ReminderCategory;
+  onChange: (v: ReminderCategory) => void;
+}) {
+  const { colors, typography, spacing, radii } = useTheme();
+  const scrollRef = useRef<ScrollView>(null);
+
+  const handlePress = (cat: ReminderCategory, index: number) => {
+    onChange(cat);
+    // Scroll so the tapped chip is visible. Using a generous x-offset estimate.
+    scrollRef.current?.scrollTo({ x: Math.max(0, index * 120 - 40), animated: true });
+  };
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: 2 }}
+    >
+      {CATEGORIES.map((opt, idx) => {
+        const active = opt.value === value;
+        return (
+          <TouchableOpacity
+            key={opt.value}
+            onPress={() => handlePress(opt.value, idx)}
+            activeOpacity={0.7}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active }}
+            style={[
+              styles.categoryChip,
+              {
+                height: 40,
+                paddingHorizontal: 16,
+                borderRadius: radii.pill,
+                backgroundColor: active ? colors.primary : '#F4F7F2',
+                borderWidth: active ? 0 : 1,
+                borderColor: '#D1D9CC',
+                justifyContent: 'center',
+                alignItems: 'center',
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.bodySmall,
+                {
+                  color: active ? colors.textOnPrimary : '#576159',
+                  fontWeight: active ? '600' : '400',
+                  maxWidth: 140,
+                },
+              ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {opt.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -319,11 +395,10 @@ export const ReminderFormScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         </View>
 
-        {/* Category */}
+        {/* Category — horizontal chip picker */}
         <View style={[styles.field, { marginBottom: spacing.md }]}>
           <FieldLabel label="Category" />
-          <SegmentedControl
-            options={CATEGORIES}
+          <CategoryChipPicker
             value={category}
             onChange={setCategory}
           />
@@ -505,4 +580,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   actions: {},
+  categoryChip: {
+    flexShrink: 0,
+  },
 });

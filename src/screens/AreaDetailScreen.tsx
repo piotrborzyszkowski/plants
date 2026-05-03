@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,12 +8,10 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon, AddPlantMethodSheet, AddPlantHereSheet, MovePlantModal } from '../components';
-import type { AddPlantMethod } from '../components';
+import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
 import { useArea, usePlantsByArea } from '../data';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { Plant } from '../models';
-import { useData } from '../data';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AreaDetail'>;
@@ -41,14 +39,8 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const areaId = route.params?.areaId;
   const { area, loading: areaLoading } = useArea(areaId);
   const { plants, loading: plantsLoading } = usePlantsByArea(areaId ?? '');
-  const { editPlant } = useData();
 
   const loading = areaLoading || plantsLoading;
-
-  // ── Sheet / modal state ──
-  const [showAddHereSheet, setShowAddHereSheet] = useState(false);
-  const [showMethodSheet, setShowMethodSheet] = useState(false);
-  const [movePlant, setMovePlant] = useState<Plant | null>(null);
 
   // ── Handlers ──
 
@@ -64,45 +56,10 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const handleAddPlant = useCallback(() => {
-    setShowAddHereSheet(true);
-  }, []);
-
-  /** "New plant" chosen in AddPlantHereSheet → open the method chooser. */
-  const handleAddHereNew = useCallback(() => {
-    setShowMethodSheet(true);
-  }, []);
-
-  /** An existing (area-less) plant was selected to move here. */
-  const handleAddHereExisting = useCallback(
-    async (plant: Plant) => {
-      if (plant.quantityMode === 'multiple') {
-        // Multi-plant: show move dialog.
-        setMovePlant(plant);
-      } else {
-        // Single plant: move directly.
-        await editPlant(plant.id, { areaId: areaId ?? null });
-      }
-    },
-    [editPlant, areaId],
-  );
-
-  const handleMethodSelect = useCallback(
-    (method: AddPlantMethod) => {
-      const passAreaId = areaId ?? undefined;
-      switch (method) {
-        case 'camera':
-          navigation.navigate('MainTabs', { screen: 'Home', params: { areaId: passAreaId } });
-          break;
-        case 'voice':
-          navigation.navigate('VoiceCapture', { areaId: passAreaId });
-          break;
-        case 'manual':
-          navigation.navigate('AddPlant', { areaId: passAreaId });
-          break;
-      }
-    },
-    [navigation, areaId],
-  );
+    if (areaId) {
+      navigation.navigate('AddPlantToArea', { areaId });
+    }
+  }, [navigation, areaId]);
 
   const handleSuggestPlant = useCallback(() => {
     navigation.navigate('SuggestPlant', {
@@ -386,31 +343,6 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderPlantList()}
       </ScrollView>
 
-      {/* Step 1: New vs Existing chooser */}
-      <AddPlantHereSheet
-        visible={showAddHereSheet}
-        onClose={() => setShowAddHereSheet(false)}
-        onNew={handleAddHereNew}
-        onExistingSelect={handleAddHereExisting}
-      />
-
-      {/* Step 2 (New path): method chooser */}
-      <AddPlantMethodSheet
-        visible={showMethodSheet}
-        onClose={() => setShowMethodSheet(false)}
-        onSelect={handleMethodSelect}
-      />
-
-      {/* Step 2 (Existing path): multi-plant move dialog */}
-      {movePlant && areaId && (
-        <MovePlantModal
-          visible={!!movePlant}
-          plant={movePlant}
-          targetAreaId={areaId}
-          onClose={() => setMovePlant(null)}
-          onComplete={() => setMovePlant(null)}
-        />
-      )}
     </Screen>
   );
 };

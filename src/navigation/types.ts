@@ -48,7 +48,8 @@ export type RootStackParamList = {
   PlantDetail: { plantId?: string; justAdded?: boolean };
   AreaDetail: { areaId?: string };
   PlantSuggestions: { captureData: CaptureData };
-  AddPlant: { status?: string; captureData?: CaptureData; areaId?: string; plantId?: string; suggestion?: PlantAISuggestion } | undefined;
+  AddPlant: { status?: string; captureData?: CaptureData; areaId?: string; areaLocked?: boolean; plantId?: string; suggestion?: PlantAISuggestion } | undefined;
+  AddPlantToArea: { areaId: string };
   VoiceCapture: { areaId?: string } | undefined;
   SuggestPlant: { areaId?: string; areaName?: string };
   Analysis: { plantId?: string; captureData?: CaptureData };

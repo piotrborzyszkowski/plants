@@ -65,6 +65,25 @@ function canSnoozeNextWeek(reminder: Reminder): boolean {
   return false;
 }
 
+/**
+ * Returns true when the occurrence is due today or earlier (i.e. snooze is relevant).
+ * Uses local device date so "today" matches what the user sees everywhere in the app.
+ */
+function isOccurrenceDue(dateStr: string): boolean {
+  try {
+    const now = new Date();
+    const todayStr =
+      now.getFullYear() +
+      '-' +
+      String(now.getMonth() + 1).padStart(2, '0') +
+      '-' +
+      String(now.getDate()).padStart(2, '0');
+    return dateStr <= todayStr;
+  } catch {
+    return false;
+  }
+}
+
 // ──────────────────────── Component ──────────────────────────────
 
 interface Props {
@@ -104,6 +123,8 @@ export const ReminderListItem: React.FC<Props> = ({
     occurrence.time_of_day === '09:00' && !reminder.time_of_day
       ? '9:00 AM (default)'
       : occurrence.time_of_day;
+
+  const isDue = isOccurrenceDue(occurrence.date);
 
   return (
     <View
@@ -213,13 +234,15 @@ export const ReminderListItem: React.FC<Props> = ({
               size="sm"
               onPress={handleSkip}
             />
-            <Button
-              variant="text"
-              label="Tomorrow"
-              size="sm"
-              onPress={handleSnoozeToTomorrow}
-            />
-            {canSnoozeNextWeek(reminder) && (
+            {isDue && (
+              <Button
+                variant="text"
+                label="Tomorrow"
+                size="sm"
+                onPress={handleSnoozeToTomorrow}
+              />
+            )}
+            {isDue && canSnoozeNextWeek(reminder) && (
               <Button
                 variant="text"
                 label="Next week"
