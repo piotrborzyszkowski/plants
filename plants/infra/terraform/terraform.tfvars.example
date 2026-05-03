@@ -1,0 +1,40 @@
+aws_region   = "us-east-1"
+environment  = "prod"
+app_name     = "plants-api"
+ecr_image_uri = "123456789012.dkr.ecr.us-east-1.amazonaws.com/plants-api:latest"
+
+cognito_user_pool_id = "us-east-1_XXXXXXXXX"
+
+vpc_id     = "vpc-0123456789abcdef0"
+subnet_ids = ["subnet-0123456789abcdef0", "subnet-abcdef01234567890"]
+
+dynamodb_table_entitlements = "plants-entitlements"
+dynamodb_table_areas        = "plants-areas"
+dynamodb_table_plants       = "plants-plants"
+dynamodb_table_species      = "plants-species"
+
+desired_count  = 1
+container_port = 3000
+
+# Optional: define additional GSIs on DynamoDB tables.
+# Each entry adds a GSI with the given key schema and projection.
+# Example — add a GSI to look up plants by areaId:
+#
+# dynamodb_gsi_definitions = [
+#   {
+#     name            = "ByArea"
+#     hash_key        = "areaId"
+#     range_key       = "createdAt"      # optional
+#     projection_type = "INCLUDE"
+#     non_key_attributes = ["name", "speciesId"]  # required when projection_type = "INCLUDE"
+#   }
+# ]
+#
+# Omit the variable entirely (or set it to []) if no extra GSIs are needed.
+dynamodb_gsi_definitions = []
+
+# NOTE: Do NOT put secrets here.
+# REVENUECAT_WEBHOOK_SECRET and METRICS_API_KEY are read from SSM Parameter Store
+# at deploy time. Store them under:
+#   /<app_name>-<environment>/revenuecat-webhook-secret
+#   /<app_name>-<environment>/metrics-api-key
