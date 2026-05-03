@@ -44,6 +44,8 @@ export type MainTabParamList = {
 // ──────────────────────────── Root Stack ─────────────────────────
 
 export type RootStackParamList = {
+  Login: undefined;
+  Register: undefined;
   MainTabs: NavigatorScreenParams<MainTabParamList>;
   PlantDetail: { plantId?: string; justAdded?: boolean };
   AreaDetail: { areaId?: string };

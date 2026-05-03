@@ -23,6 +23,7 @@ import type {
 } from '../models';
 import * as AreaRepo from '../storage/areaRepository';
 import * as PlantRepo from '../storage/plantRepository';
+import * as PlantsApi from '../services/plantsApiService';
 
 // ──────────────────────── Context shape ──────────────────────────
 
@@ -63,21 +64,42 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [plants, setPlants] = useState<Plant[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // ── Initial load ──
+  // ── Initial load — local first, then sync with API in background ──
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [loadedAreas, loadedPlants] = await Promise.all([
+      // Load from local storage immediately for a fast startup
+      const [localAreas, localPlants] = await Promise.all([
         AreaRepo.getAllAreas(),
         PlantRepo.getAllPlants(),
       ]);
-      setAreas(loadedAreas);
-      setPlants(loadedPlants);
+      setAreas(localAreas);
+      setPlants(localPlants);
     } catch (error) {
       console.error('[DataProvider] Failed to load data:', error);
     } finally {
       setLoading(false);
+    }
+
+    // Attempt a background API sync — failures are silently swallowed
+    // so the app keeps working offline.
+    try {
+      const [remoteAreas] = await Promise.all([
+        PlantsApi.fetchAreas(),
+      ]);
+      // Merge: update local store with remote data (remote wins on name/description)
+      for (const ra of remoteAreas) {
+        const existing = (await AreaRepo.getAllAreas()).find((a) => a.name === ra.name);
+        if (!existing) {
+          await AreaRepo.createArea({ name: ra.name, description: ra.description ?? '', photoUri: null });
+        }
+      }
+      // Refresh state after merge
+      const mergedAreas = await AreaRepo.getAllAreas();
+      setAreas(mergedAreas);
+    } catch {
+      // API unavailable — keep using local data
     }
   }, []);
 
@@ -90,6 +112,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addArea = useCallback(async (input: CreateAreaInput): Promise<Area> => {
     const created = await AreaRepo.createArea(input);
     setAreas((prev) => [...prev, created]);
+    // Fire-and-forget API sync
+    PlantsApi.createAreaOnApi(created.name, created.description).catch(() => {});
     return created;
   }, []);
 
@@ -117,6 +141,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addPlant = useCallback(async (input: CreatePlantInput): Promise<Plant> => {
     const created = await PlantRepo.createPlant(input);
     setPlants((prev) => [...prev, created]);
+    // Fire-and-forget API sync
+    PlantsApi.createPlantOnApi({
+      nickname: created.name,
+      areaId: created.areaId,
+      notes: [created.notes, created.watering, created.light, created.otherCare]
+        .filter(Boolean).join('\n'),
+      status: created.status === 'EXISTING' ? 'planted' : 'planned',
+    }).catch(() => {});
     return created;
   }, []);
 

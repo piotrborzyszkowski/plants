@@ -216,7 +216,9 @@ export const ReminderFormScreen: React.FC<Props> = ({ navigation, route }) => {
   const isEdit = !!existingReminder;
 
   // ── Form state ──
-  const [shortName, setShortName] = useState(existingReminder?.short_name ?? '');
+  const defaultCategoryLabel = CATEGORIES.find((c) => c.value === (existingReminder?.category ?? 'watering'))?.label ?? '';
+  const [shortName, setShortName] = useState(existingReminder?.short_name ?? (isEdit ? '' : defaultCategoryLabel));
+  const [nameEdited, setNameEdited] = useState(isEdit || !!existingReminder?.short_name);
   const [category, setCategory] = useState<ReminderCategory>(
     existingReminder?.category ?? 'watering',
   );
@@ -244,6 +246,19 @@ export const ReminderFormScreen: React.FC<Props> = ({ navigation, route }) => {
   const [selectedPlantId, setSelectedPlantId] = useState<string>(
     existingReminder?.plant_id ?? prefilledPlantId ?? (plants[0]?.id ?? ''),
   );
+
+  const handleCategoryChange = useCallback((newCategory: ReminderCategory) => {
+    setCategory(newCategory);
+    if (!nameEdited) {
+      const label = CATEGORIES.find((c) => c.value === newCategory)?.label ?? '';
+      setShortName(label);
+    }
+  }, [nameEdited]);
+
+  const handleNameChange = useCallback((text: string) => {
+    setShortName(text);
+    setNameEdited(true);
+  }, []);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -385,22 +400,22 @@ export const ReminderFormScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         )}
 
-        {/* Name */}
-        <View style={[styles.field, { marginBottom: spacing.md }]}>
-          <FieldLabel label="Name" />
-          <TextField
-            value={shortName}
-            onChangeText={setShortName}
-            placeholder="e.g. Water monstera"
-          />
-        </View>
-
         {/* Category — horizontal chip picker */}
         <View style={[styles.field, { marginBottom: spacing.md }]}>
           <FieldLabel label="Category" />
           <CategoryChipPicker
             value={category}
-            onChange={setCategory}
+            onChange={handleCategoryChange}
+          />
+        </View>
+
+        {/* Name */}
+        <View style={[styles.field, { marginBottom: spacing.md }]}>
+          <FieldLabel label="Name" />
+          <TextField
+            value={shortName}
+            onChangeText={handleNameChange}
+            placeholder="e.g. Water monstera"
           />
         </View>
 

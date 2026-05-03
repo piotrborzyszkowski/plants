@@ -1,6 +1,8 @@
 import React from 'react';
+import { View, ActivityIndicator } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
+import { useAuth } from '../data/AuthContext';
 import { MainTabNavigator } from './MainTabNavigator';
 import {
   PlantDetailScreen,
@@ -13,6 +15,8 @@ import {
   AnalysisScreen,
   ComponentShowcaseScreen,
   ReminderFormScreen,
+  LoginScreen,
+  RegisterScreen,
 } from '../screens';
 import type { RootStackParamList } from './types';
 
@@ -20,6 +24,16 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
   const { colors, typography } = useTheme();
+  const { ready, userId } = useAuth();
+
+  // Show a blank loading screen while we restore the session
+  if (!ready) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <Stack.Navigator
@@ -31,11 +45,20 @@ export const RootNavigator: React.FC = () => {
         contentStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Stack.Screen
-        name="MainTabs"
-        component={MainTabNavigator}
-        options={{ headerShown: false }}
-      />
+      {userId == null ? (
+        // ── Unauthenticated stack ──
+        <>
+          <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
+        </>
+      ) : (
+        // ── Authenticated stack ──
+        <>
+          <Stack.Screen
+            name="MainTabs"
+            component={MainTabNavigator}
+            options={{ headerShown: false }}
+          />
       <Stack.Screen
         name="PlantDetail"
         component={PlantDetailScreen}
@@ -81,11 +104,13 @@ export const RootNavigator: React.FC = () => {
         component={ComponentShowcaseScreen}
         options={{ headerShown: false }}
       />
-      <Stack.Screen
-        name="ReminderForm"
-        component={ReminderFormScreen}
-        options={{ headerShown: false }}
-      />
+          <Stack.Screen
+            name="ReminderForm"
+            component={ReminderFormScreen}
+            options={{ headerShown: false }}
+          />
+        </>
+      )}
     </Stack.Navigator>
   );
 };

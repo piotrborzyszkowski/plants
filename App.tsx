@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { ThemeProvider } from './src/theme';
 import { DataProvider, ThinkingIndicatorProvider } from './src/data';
 import { RemindersProvider, useReminders } from './src/data/RemindersContext';
+import { AuthProvider } from './src/data/AuthContext';
 import { RootNavigator } from './src/navigation';
 import { SplashOverlay, ThinkingBar } from './src/components';
 import type { NavigationContainerRef } from '@react-navigation/native';
@@ -54,6 +55,7 @@ export default function App() {
 
   return (
     <ThemeProvider>
+      <AuthProvider>
       <DataProvider>
         <ThinkingIndicatorProvider>
           <RemindersProvider>
@@ -68,6 +70,7 @@ export default function App() {
           </RemindersProvider>
         </ThinkingIndicatorProvider>
       </DataProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

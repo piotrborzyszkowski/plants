@@ -34,12 +34,20 @@ export async function fetchUpcomingOccurrences(
     .filter((o) => o.status === 'pending' && o.date >= (after ?? today))
     .sort((a, b) => `${a.date}${a.time_of_day}`.localeCompare(`${b.date}${b.time_of_day}`));
 
-  // If no stored occurrences yet, generate local ones from reminders
-  if (pending.length === 0 && reminders.length > 0) {
+  // Generate (or extend) occurrences when none exist or the horizon is running low
+  const horizon30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const nearFuturePending = allOccs.filter(
+    (o) => o.status === 'pending' && o.date >= today && o.date <= horizon30,
+  );
+  const needsGeneration = (pending.length === 0 || nearFuturePending.length < 5) && reminders.length > 0;
+
+  if (needsGeneration) {
     const generated = generateOccurrencesForReminders(reminders, 60);
     await ReminderRepo.upsertOccurrences(generated);
-    pending = generated
-      .filter((o) => o.date >= (after ?? today))
+    const refreshed = await ReminderRepo.getOccurrences();
+    pending = refreshed
+      .filter((o) => o.status === 'pending' && o.date >= (after ?? today))
+      .sort((a, b) => `${a.date}${a.time_of_day}`.localeCompare(`${b.date}${b.time_of_day}`))
       .slice(0, limit);
   } else {
     pending = pending.slice(0, limit);
@@ -116,9 +124,7 @@ export async function snoozeToTomorrow(
   currentDate: string,
 ): Promise<ReminderOccurrence | null> {
   // TODO: POST /reminders/{occurrenceId}/snooze { type: "tomorrow" }
-  const tomorrow = new Date(currentDate);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const newDate = tomorrow.toISOString().slice(0, 10);
+  const newDate = addDaysToDateString(currentDate, 1);
   return ReminderRepo.updateOccurrenceStatus(occurrenceId, 'pending', newDate);
 }
 
@@ -127,10 +133,18 @@ export async function snoozeToNextWeek(
   currentDate: string,
 ): Promise<ReminderOccurrence | null> {
   // TODO: POST /reminders/{occurrenceId}/snooze { type: "next_week" }
-  const next = new Date(currentDate);
-  next.setDate(next.getDate() + 7);
-  const newDate = next.toISOString().slice(0, 10);
+  const newDate = addDaysToDateString(currentDate, 7);
   return ReminderRepo.updateOccurrenceStatus(occurrenceId, 'pending', newDate);
+}
+
+/** Add N days to a "YYYY-MM-DD" string without timezone drift. */
+function addDaysToDateString(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d + days);
+  const yy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
 }
 
 // ──────────────────────── Reminder CRUD ──────────────────────────
@@ -201,8 +215,8 @@ export function generateOccurrencesForReminders(
       }
     } else if (reminder.pattern_type === 'TIMES_PER_WEEK') {
       const timesPerWeek = reminder.times_per_week ?? 1;
-      // spread evenly across the week (backend handles this, we approximate)
-      const intervalDays = Math.floor(7 / timesPerWeek);
+      // spread evenly; clamp to 1 to prevent an infinite loop when timesPerWeek >= 8
+      const intervalDays = Math.max(1, Math.floor(7 / timesPerWeek));
       let cursor = new Date(today);
       while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
         if (inSeason(cursor)) {

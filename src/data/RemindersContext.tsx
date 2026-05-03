@@ -57,6 +57,13 @@ export interface RemindersContextValue {
   refresh: () => Promise<void>;
 }
 
+/** Add N days to a "YYYY-MM-DD" string using local calendar arithmetic. */
+function addDaysToDateString(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 const RemindersContext = createContext<RemindersContextValue | null>(null);
 
 // ──────────────────────── Provider ───────────────────────────────
@@ -182,9 +189,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     async (occurrenceId: string) => {
       const occ = upcomingOccurrences.find((o) => o.id === occurrenceId);
       if (!occ) return;
-      const tomorrow = new Date(occ.date);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const newDate = tomorrow.toISOString().slice(0, 10);
+      const newDate = addDaysToDateString(occ.date, 1);
       applyOptimisticUpdate(occurrenceId, { date: newDate });
       try {
         await ReminderService.snoozeToTomorrow(occurrenceId, occ.date);
@@ -201,9 +206,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     async (occurrenceId: string) => {
       const occ = upcomingOccurrences.find((o) => o.id === occurrenceId);
       if (!occ) return;
-      const next = new Date(occ.date);
-      next.setDate(next.getDate() + 7);
-      const newDate = next.toISOString().slice(0, 10);
+      const newDate = addDaysToDateString(occ.date, 7);
       applyOptimisticUpdate(occurrenceId, { date: newDate });
       try {
         await ReminderService.snoozeToNextWeek(occurrenceId, occ.date);

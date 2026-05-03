@@ -4,10 +4,12 @@ import {
   Text,
   ActivityIndicator,
   Modal,
+  Image,
   KeyboardAvoidingView,
   Platform,
   TouchableOpacity,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../theme';
 import { Screen, Card, Chip, Tabs, Button, Icon, TextField, AddPlantMethodSheet } from '../components';
 import type { AddPlantMethod } from '../components';
@@ -69,7 +71,20 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const [showAddAreaModal, setShowAddAreaModal] = useState(false);
   const [newAreaName, setNewAreaName] = useState('');
   const [newAreaDescription, setNewAreaDescription] = useState('');
+  const [newAreaPhotoUri, setNewAreaPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const handlePickAreaPhoto = useCallback(async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [16, 9],
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      setNewAreaPhotoUri(result.assets[0].uri);
+    }
+  }, []);
 
   // Build a quick lookup for area names (O(1) per plant).
   const areaNameMap = useMemo(
@@ -158,6 +173,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setShowAddAreaModal(false);
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaPhotoUri(null);
   }, []);
 
   const handleSaveArea = useCallback(async () => {
@@ -169,7 +185,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
       await addArea({
         name: trimmedName,
         description: newAreaDescription.trim(),
-        photoUri: null,
+        photoUri: newAreaPhotoUri,
       });
       handleCloseAddArea();
     } catch (error) {
@@ -177,7 +193,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setSaving(false);
     }
-  }, [newAreaName, newAreaDescription, addArea, handleCloseAddArea]);
+  }, [newAreaName, newAreaDescription, newAreaPhotoUri, addArea, handleCloseAddArea]);
 
   // ── Render: Existing plant card (with health chip) ──
 
@@ -517,6 +533,45 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
               multiline
               numberOfLines={3}
             />
+
+            <View style={{ height: spacing.md }} />
+
+            {/* Location photo */}
+            <TouchableOpacity
+              onPress={handlePickAreaPhoto}
+              activeOpacity={0.7}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.sm,
+              }}
+            >
+              {newAreaPhotoUri ? (
+                <Image
+                  source={{ uri: newAreaPhotoUri }}
+                  style={{ width: 72, height: 48, borderRadius: radii.md }}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View
+                  style={{
+                    width: 72,
+                    height: 48,
+                    borderRadius: radii.md,
+                    backgroundColor: colors.surfaceVariant,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Icon name="image" size={20} color={colors.textMuted} />
+                </View>
+              )}
+              <Text style={[typography.bodySmall, { color: colors.primary }]}>
+                {newAreaPhotoUri ? 'Change location photo' : 'Add location photo'}
+              </Text>
+            </TouchableOpacity>
 
             <View style={{ height: spacing.lg }} />
 

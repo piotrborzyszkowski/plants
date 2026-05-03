@@ -1,4 +1,6 @@
 export { HomeScreen } from './HomeScreen';
+export { LoginScreen } from './LoginScreen';
+export { RegisterScreen } from './RegisterScreen';
 export { MyPlantsScreen } from './MyPlantsScreen';
 export { PlantDetailScreen } from './PlantDetailScreen';
 export { AreaDetailScreen } from './AreaDetailScreen';

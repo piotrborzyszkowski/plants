@@ -18,7 +18,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
-import { useAreas } from '../data';
+import { useAreas, useData } from '../data';
 import type { CaptureMode, CaptureData } from '../navigation/types';
 
 // Lazy-load expo-camera — native module may not be present in Expo Go
@@ -41,8 +41,8 @@ const noOpPermissionHook = (): [any, () => Promise<any>] => [
 const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
 
 const MODE_TABS = [
-  { key: 'have', label: 'Have plant' },
-  { key: 'want', label: 'Want plant' },
+  { key: 'have', label: 'Suggest location' },
+  { key: 'want', label: 'Suggest plant' },
 ];
 
 /** Format seconds → "0:05", "1:23", etc. */
@@ -59,6 +59,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const route = useRoute<any>();
 
   const { areas } = useAreas();
+  const { addArea } = useData();
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
@@ -68,9 +69,55 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const [textNote, setTextNote] = useState('');
   const [isPicking, setIsPicking] = useState(false);
 
-  // ── Area selector (Want plant only) ──
+  // ── Area selector (Suggest plant only) ──
   const [targetAreaId, setTargetAreaId] = useState<string | null>(null);
   const [showAreaSheet, setShowAreaSheet] = useState(false);
+
+  // ── Add new area inline (inside area picker) ──
+  const [showAddAreaForm, setShowAddAreaForm] = useState(false);
+  const [newAreaName, setNewAreaName] = useState('');
+  const [newAreaDescription, setNewAreaDescription] = useState('');
+  const [newAreaPhotoUri, setNewAreaPhotoUri] = useState<string | null>(null);
+  const [savingArea, setSavingArea] = useState(false);
+
+  const resetAddAreaForm = useCallback(() => {
+    setShowAddAreaForm(false);
+    setNewAreaName('');
+    setNewAreaDescription('');
+    setNewAreaPhotoUri(null);
+  }, []);
+
+  const handlePickAreaPhoto = useCallback(async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [16, 9],
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      setNewAreaPhotoUri(result.assets[0].uri);
+    }
+  }, []);
+
+  const handleSaveNewArea = useCallback(async () => {
+    const trimmed = newAreaName.trim();
+    if (!trimmed) return;
+    setSavingArea(true);
+    try {
+      const created = await addArea({
+        name: trimmed,
+        description: newAreaDescription.trim(),
+        photoUri: newAreaPhotoUri,
+      });
+      setTargetAreaId(created.id);
+      resetAddAreaForm();
+      setShowAreaSheet(false);
+    } catch (err) {
+      console.error('[CameraCapture] Failed to create area:', err);
+    } finally {
+      setSavingArea(false);
+    }
+  }, [newAreaName, newAreaDescription, newAreaPhotoUri, addArea, resetAddAreaForm]);
 
   // Reset to "Any" if the selected area is deleted while on this screen
   useEffect(() => {
@@ -163,7 +210,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   }, [audio]);
 
   const shutterLabel =
-    mode === 'have' ? 'Take a photo of the plant' : 'Take a photo of the place';
+    mode === 'have' ? 'Take a photo of the location' : 'Take a photo of the plant';
 
   // ── Render: Camera Preview ──
 
@@ -504,86 +551,239 @@ export const CameraCaptureScreen: React.FC<any> = () => {
 
   // ── Render: Area Picker Bottom Sheet ──
 
+  const renderAddAreaInlineForm = () => (
+    <View
+      style={{
+        marginTop: spacing.ms,
+        padding: spacing.md,
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: radii.lg,
+        borderWidth: 1,
+        borderColor: colors.border,
+      }}
+    >
+      <Text style={[typography.bodySmall, { color: colors.text, fontWeight: '600', marginBottom: spacing.sm }]}>
+        New area
+      </Text>
+
+      <TextInput
+        style={[
+          typography.body,
+          {
+            color: colors.text,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radii.md,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm,
+            minHeight: 40,
+            marginBottom: spacing.sm,
+          },
+        ]}
+        placeholder="Name (e.g. Living Room)"
+        placeholderTextColor={colors.textMuted}
+        value={newAreaName}
+        onChangeText={setNewAreaName}
+        autoFocus
+      />
+
+      <TextInput
+        style={[
+          typography.body,
+          {
+            color: colors.text,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radii.md,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm,
+            minHeight: 40,
+            marginBottom: spacing.sm,
+          },
+        ]}
+        placeholder="Conditions (optional)"
+        placeholderTextColor={colors.textMuted}
+        value={newAreaDescription}
+        onChangeText={setNewAreaDescription}
+      />
+
+      {/* Photo picker */}
+      <TouchableOpacity
+        onPress={handlePickAreaPhoto}
+        activeOpacity={0.7}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          marginBottom: spacing.sm,
+          gap: spacing.sm,
+        }}
+      >
+        {newAreaPhotoUri ? (
+          <Image
+            source={{ uri: newAreaPhotoUri }}
+            style={{ width: 56, height: 40, borderRadius: radii.md }}
+            resizeMode="cover"
+          />
+        ) : (
+          <View
+            style={{
+              width: 56,
+              height: 40,
+              borderRadius: radii.md,
+              backgroundColor: colors.border,
+              justifyContent: 'center',
+              alignItems: 'center',
+            }}
+          >
+            <Icon name="image" size={18} color={colors.textMuted} />
+          </View>
+        )}
+        <Text style={[typography.bodySmall, { color: colors.primary }]}>
+          {newAreaPhotoUri ? 'Change photo' : 'Add location photo'}
+        </Text>
+      </TouchableOpacity>
+
+      <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'flex-end' }}>
+        <TouchableOpacity
+          onPress={() => { resetAddAreaForm(); }}
+          style={{ paddingVertical: spacing.xs, paddingHorizontal: spacing.sm }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleSaveNewArea}
+          disabled={!newAreaName.trim() || savingArea}
+          style={{
+            backgroundColor: newAreaName.trim() ? colors.primary : colors.disabledBg,
+            borderRadius: radii.pill,
+            paddingVertical: spacing.xs,
+            paddingHorizontal: spacing.md,
+          }}
+        >
+          <Text style={[typography.bodySmall, { color: newAreaName.trim() ? colors.textOnPrimary : colors.disabled, fontWeight: '600' }]}>
+            {savingArea ? 'Saving…' : 'Save'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   const renderAreaPickerSheet = () => (
     <Modal
       visible={showAreaSheet}
       animationType="slide"
       transparent
-      onRequestClose={() => setShowAreaSheet(false)}
+      onRequestClose={() => { setShowAreaSheet(false); resetAddAreaForm(); }}
     >
-      <TouchableOpacity
-        style={{
-          flex: 1,
-          backgroundColor: colors.overlay,
-          justifyContent: 'flex-end',
-        }}
-        activeOpacity={1}
-        onPress={() => setShowAreaSheet(false)}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => {}}
           style={{
-            backgroundColor: colors.surface,
-            borderTopLeftRadius: radii.xl,
-            borderTopRightRadius: radii.xl,
-            paddingTop: spacing.lg,
-            paddingBottom: Math.max(insets.bottom, spacing.lg),
-            maxHeight: '60%',
+            flex: 1,
+            backgroundColor: colors.overlay,
+            justifyContent: 'flex-end',
           }}
+          activeOpacity={1}
+          onPress={() => { setShowAreaSheet(false); resetAddAreaForm(); }}
         >
-          {/* Handle indicator */}
-          <View
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
             style={{
-              alignSelf: 'center',
-              width: 40,
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: colors.border,
-              marginBottom: spacing.md,
-            }}
-          />
-
-          {/* Header */}
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: spacing.lg,
-              marginBottom: spacing.md,
+              backgroundColor: colors.surface,
+              borderTopLeftRadius: radii.xl,
+              borderTopRightRadius: radii.xl,
+              paddingTop: spacing.lg,
+              paddingBottom: Math.max(insets.bottom, spacing.lg),
+              maxHeight: '75%',
             }}
           >
-            <Text style={[typography.h3, { color: colors.text }]}>
-              Choose area
-            </Text>
-            <TouchableOpacity
-              onPress={() => setShowAreaSheet(false)}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
+            {/* Handle indicator */}
+            <View
+              style={{
+                alignSelf: 'center',
+                width: 40,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: colors.border,
+                marginBottom: spacing.md,
+              }}
+            />
+
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: spacing.lg,
+                marginBottom: spacing.md,
+              }}
             >
-              <Icon name="close" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
+              <Text style={[typography.h3, { color: colors.text }]}>
+                Choose area
+              </Text>
+              <TouchableOpacity
+                onPress={() => { setShowAreaSheet(false); resetAddAreaForm(); }}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Icon name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
-          {/* Area list */}
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            style={{ paddingHorizontal: spacing.lg }}
-          >
-            {/* "Any" option */}
-            {renderAreaPickerItem(null, 'Any', targetAreaId === null)}
+            {/* Area list */}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              keyboardShouldPersistTaps="handled"
+              style={{ paddingHorizontal: spacing.lg }}
+            >
+              {/* "Any" option */}
+              {renderAreaPickerItem(null, 'Any', targetAreaId === null)}
 
-            {areas.map((area) =>
-              renderAreaPickerItem(area.id, area.name, targetAreaId === area.id),
-            )}
+              {areas.map((area) =>
+                renderAreaPickerItem(area.id, area.name, targetAreaId === area.id),
+              )}
 
-            <View style={{ height: spacing.sm }} />
-          </ScrollView>
+              {/* Add new area */}
+              {!showAddAreaForm ? (
+                <TouchableOpacity
+                  onPress={() => setShowAddAreaForm(true)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: spacing.ms,
+                    paddingHorizontal: spacing.md,
+                    marginTop: spacing.xs,
+                    borderRadius: radii.md,
+                    borderWidth: 1,
+                    borderColor: colors.primary,
+                    borderStyle: 'dashed',
+                    gap: spacing.sm,
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Icon name="plus" size={16} color={colors.primary} />
+                  <Text style={[typography.bodySmall, { color: colors.primary, fontWeight: '600' }]}>
+                    Add new area
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                renderAddAreaInlineForm()
+              )}
+
+              <View style={{ height: spacing.sm }} />
+            </ScrollView>
+          </TouchableOpacity>
         </TouchableOpacity>
-      </TouchableOpacity>
+      </KeyboardAvoidingView>
     </Modal>
   );
 
