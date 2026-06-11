@@ -7,6 +7,8 @@ export { Tabs } from './Tabs';
 export { TextField } from './TextField';
 export { Icon } from './Icon';
 export type { IconName } from './Icon';
+export { Illustration } from './Illustration';
+export type { IllustrationName } from './Illustration';
 export { AddPlantMethodSheet } from './AddPlantMethodSheet';
 export type { AddPlantMethod } from './AddPlantMethodSheet';
 export { MatchBadge } from './MatchBadge';

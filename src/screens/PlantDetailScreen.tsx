@@ -10,7 +10,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
+import { Screen, AppBar, Card, Chip, Button, Icon, Illustration } from '../components';
 import { ReminderListItem } from '../components/ReminderListItem';
 import { usePlant, useArea, useAreas, useData } from '../data';
 import { useReminders } from '../data/RemindersContext';
@@ -215,7 +215,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       <Screen>
         <AppBar title="Plant Detail" onBack={handleBack} />
         <View style={styles.centered}>
-          <Icon name="alert" size={48} color={colors.textMuted} />
+          <Illustration name="notFound" size={140} />
           <Text
             style={[
               typography.h3,
@@ -258,7 +258,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         />
       ) : (
         <View style={styles.heroPlaceholder}>
-          <Icon name="plant" size={64} color={colors.textMuted} />
+          <Illustration name="placeholderPlant" size={140} />
         </View>
       )}
     </View>

@@ -1,14 +1,14 @@
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
+import { Screen, AppBar, Card, Button, Chip, Illustration } from '../components';
 import { useCameraPermission } from '../hooks';
 import type { MainTabScreenProps } from '../navigation/types';
 
 type Props = MainTabScreenProps<'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { colors, typography, spacing, radii, shadows } = useTheme();
+  const { colors, typography, spacing, shadows } = useTheme();
   const { status: cameraStatus, requestPermission, grantForDemo } = useCameraPermission();
 
   // ── Navigation handlers ──
@@ -48,7 +48,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const renderPermissionDenied = () => (
     <View style={styles.heroContent}>
-      <Icon name="camera" size={56} color={colors.disabled} />
+      <Illustration name="cameraPermission" size={140} />
       <Text
         style={[
           typography.h3,
@@ -83,19 +83,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const renderHeroContent = () => (
     <View style={styles.heroContent}>
-      <View
-        style={[
-          styles.cameraIconContainer,
-          {
-            backgroundColor: colors.primarySoft,
-            borderRadius: radii.lg,
-            padding: spacing.lg,
-            marginBottom: spacing.md,
-          },
-        ]}
-      >
-        <Icon name="camera" size={56} color={colors.primary} />
-      </View>
+      <Illustration
+        name="heroHome"
+        size={180}
+        style={{ marginBottom: spacing.md }}
+      />
 
       <Text
         style={[
@@ -197,10 +189,6 @@ const styles = StyleSheet.create({
   heroContent: {
     width: '100%',
     alignItems: 'center',
-  },
-  cameraIconContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   ctaRow: {
     width: '100%',

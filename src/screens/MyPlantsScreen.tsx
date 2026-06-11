@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Chip, Tabs, Button, Icon, TextField, AddPlantMethodSheet } from '../components';
+import { Screen, Card, Chip, Tabs, Button, Icon, Illustration, TextField, AddPlantMethodSheet } from '../components';
 import type { AddPlantMethod } from '../components';
 import { usePlants, useAreas, useData } from '../data';
 import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
@@ -285,7 +285,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         paddingTop: spacing.xxl,
       }}
     >
-      <Icon name="plant" size={64} color={colors.textMuted} />
+      <Illustration name="emptyPlants" size={180} />
       <Text
         style={[
           typography.h2,
@@ -387,7 +387,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         paddingTop: spacing.xxl,
       }}
     >
-      <Icon name="area" size={64} color={colors.textMuted} />
+      <Illustration name="emptyAreas" size={180} />
       <Text
         style={[
           typography.h2,

@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Card, Chip, Button, MatchBadge, Icon } from '../components';
+import { Card, Chip, Button, MatchBadge, Icon, Illustration } from '../components';
 import { usePlantAISuggestionsList } from '../hooks';
 import { scoreToMatchQuality } from '../services';
 import type { PlantAISuggestion } from '../services';
@@ -207,6 +207,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
   if (isLoading) {
     return (
       <View style={[styles.centered, { backgroundColor: colors.bg }]}>
+        <Illustration name="aiThinking" size={160} style={{ marginBottom: spacing.md }} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text
           style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}
@@ -230,7 +231,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
         }}
         ListEmptyComponent={
           <View style={styles.centered}>
-            <Icon name="plant" size={48} color={colors.textMuted} />
+            <Illustration name="noSuggestions" size={150} />
             <Text
               style={[
                 typography.body,

@@ -6,7 +6,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Button, Icon } from '../components';
+import { Screen, AppBar, Button, Icon, Illustration } from '../components';
 import { useAudioRecording } from '../hooks';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
@@ -62,7 +62,7 @@ export const VoiceCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const renderIdleState = () => (
     <View style={styles.centeredContent}>
-      <Icon name="mic" size={48} color={colors.textMuted} />
+      <Illustration name="voiceCapture" size={160} />
       <Text
         style={[
           typography.h2,

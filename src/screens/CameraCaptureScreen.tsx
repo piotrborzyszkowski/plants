@@ -16,7 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
-import { AppBar, Button, Tabs, Icon } from '../components';
+import { AppBar, Button, Tabs, Icon, Illustration } from '../components';
 import { useAudioRecording } from '../hooks';
 import { useAreas } from '../data';
 import type { CaptureMode, CaptureData } from '../navigation/types';
@@ -227,7 +227,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           },
         ]}
       >
-        <Icon name="camera" size={48} color={colors.textMuted} />
+        <Illustration name="cameraPermission" size={140} />
         <Text
           style={[
             typography.bodySmall,

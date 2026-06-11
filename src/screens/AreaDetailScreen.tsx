@@ -8,7 +8,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
+import { Screen, AppBar, Card, Chip, Button, Icon, Illustration } from '../components';
 import { useArea, usePlantsByArea } from '../data';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { Plant } from '../models';
@@ -88,7 +88,7 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       <Screen>
         <AppBar title="Area" onBack={handleBack} />
         <View style={styles.centered}>
-          <Icon name="alert" size={48} color={colors.textMuted} />
+          <Illustration name="notFound" size={140} />
           <Text
             style={[
               typography.h3,
@@ -131,7 +131,7 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         />
       ) : (
         <View style={styles.heroPlaceholder}>
-          <Icon name="area" size={64} color={colors.textMuted} />
+          <Illustration name="placeholderArea" size={120} />
         </View>
       )}
     </View>
@@ -239,7 +239,7 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const renderEmptyState = () => (
     <View style={[styles.emptyState, { paddingVertical: spacing.xxl }]}>
-      <Icon name="plant" size={48} color={colors.textMuted} />
+      <Illustration name="emptyAreaPlants" size={150} />
       <Text
         style={[
           typography.h3,

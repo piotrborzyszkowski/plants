@@ -30,6 +30,7 @@ import {
   AppBar,
   Button,
   Icon,
+  Illustration,
   AddPlantMethodSheet,
   MovePlantModal,
 } from '../components';
@@ -207,7 +208,7 @@ export const AddPlantToAreaScreen: React.FC<Props> = ({ navigation, route }) => 
       <Screen>
         <AppBar title="Add plant to area" onBack={handleBack} />
         <View style={styles.centered}>
-          <Icon name="alert" size={40} color={colors.textMuted} />
+          <Illustration name="notFound" size={140} />
           <Text style={[typography.h3, { color: colors.text, marginTop: spacing.md }]}>
             Area not found
           </Text>
@@ -446,7 +447,7 @@ export const AddPlantToAreaScreen: React.FC<Props> = ({ navigation, route }) => 
           {sourcePlants.length === 0 ? (
             /* Empty state */
             <View style={[styles.emptySource, { paddingVertical: spacing.xl }]}>
-              <Icon name="plant" size={36} color={colors.textMuted} />
+              <Illustration name="emptyAreaPlants" size={120} />
               <Text
                 style={[
                   typography.h3,

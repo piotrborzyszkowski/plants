@@ -13,7 +13,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Button, Icon } from '../components';
+import { Screen, AppBar, Button, Illustration } from '../components';
 import { ReminderListItem } from '../components/ReminderListItem';
 import { useReminders } from '../data/RemindersContext';
 import type { Reminder, ReminderOccurrence } from '../models';
@@ -76,7 +76,7 @@ export const RemindersScreen: React.FC<Props> = ({ navigation }) => {
     if (loading) return null;
     return (
       <View style={[styles.empty, { paddingHorizontal: spacing.screenPadding }]}>
-        <Icon name="check" size={48} color={colors.textMuted} />
+        <Illustration name="emptyReminders" size={160} />
         <Text
           style={[
             typography.h3,

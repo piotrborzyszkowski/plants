@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Button, Icon, Chip } from '../components';
+import { Screen, AppBar, Card, Button, Icon, Chip, Illustration } from '../components';
 import { usePlant, useData } from '../data';
 import type { Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
@@ -314,7 +314,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
                 },
               ]}
             >
-              <Icon name="camera" size={48} color={colors.textMuted} />
+              <Illustration name="cameraPermission" size={140} />
               <Text
                 style={[
                   typography.h3,
@@ -561,7 +561,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
       <Screen>
         <AppBar title="Analyze plant" onBack={handleBack} />
         <View style={styles.centered}>
-          {photoUri && (
+          {photoUri ? (
             <Image
               source={{ uri: photoUri }}
               style={[
@@ -570,6 +570,8 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               ]}
               resizeMode="cover"
             />
+          ) : (
+            <Illustration name="aiThinking" size={160} />
           )}
           <ActivityIndicator
             size="large"
