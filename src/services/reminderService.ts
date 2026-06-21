@@ -185,7 +185,8 @@ export function generateOccurrencesForReminders(
 
     if (reminder.pattern_type === 'EVERY_N_WEEKS') {
       const nWeeks = reminder.every_n_weeks ?? 1;
-      const intervalDays = nWeeks * 7;
+      // Guard against 0/negative values that would stall the cursor loop below.
+      const intervalDays = Math.max(1, nWeeks * 7);
       let cursor = new Date(today);
       while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
         if (inSeason(cursor)) {
@@ -201,8 +202,9 @@ export function generateOccurrencesForReminders(
       }
     } else if (reminder.pattern_type === 'TIMES_PER_WEEK') {
       const timesPerWeek = reminder.times_per_week ?? 1;
-      // spread evenly across the week (backend handles this, we approximate)
-      const intervalDays = Math.floor(7 / timesPerWeek);
+      // spread evenly across the week (backend handles this, we approximate).
+      // Clamp to >=1 so timesPerWeek > 7 can't produce a 0-day step (infinite loop).
+      const intervalDays = Math.max(1, Math.floor(7 / timesPerWeek));
       let cursor = new Date(today);
       while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
         if (inSeason(cursor)) {

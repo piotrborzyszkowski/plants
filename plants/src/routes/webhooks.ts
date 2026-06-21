@@ -28,7 +28,11 @@ function verifySignature(req: Request): boolean {
     .createHmac('sha256', config.revenuecat.webhookSecret)
     .update(JSON.stringify(req.body))
     .digest('hex');
-  return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  const signatureBuf = Buffer.from(signature);
+  const expectedBuf = Buffer.from(expected);
+  // timingSafeEqual throws on length mismatch, so guard before comparing.
+  if (signatureBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(signatureBuf, expectedBuf);
 }
 
 router.post('/', async (req: Request, res: Response): Promise<void> => {
