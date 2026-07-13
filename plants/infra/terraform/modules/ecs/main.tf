@@ -138,6 +138,10 @@ resource "aws_ecs_task_definition" "app" {
         name      = "METRICS_API_KEY"
         valueFrom = "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter/${local.name_prefix}/metrics-api-key"
       },
+      {
+        name      = "ANTHROPIC_API_KEY"
+        valueFrom = "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter/${local.name_prefix}/anthropic-api-key"
+      },
     ]
 
     logConfiguration = {
