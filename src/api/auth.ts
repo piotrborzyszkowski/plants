@@ -164,6 +164,7 @@ export async function signOut(): Promise<void> {
 /** True when a (possibly expired but refreshable) session exists. */
 export async function isSignedIn(): Promise<boolean> {
   if (customTokenProvider) return (await customTokenProvider()) != null;
+  if (apiConfig.devBearerToken) return true;
   return (await loadTokens()) != null;
 }
 
@@ -192,6 +193,7 @@ async function refreshTokens(tokens: StoredTokens): Promise<StoredTokens | null>
  */
 export async function getAccessToken(): Promise<string | null> {
   if (customTokenProvider) return customTokenProvider();
+  if (apiConfig.devBearerToken) return apiConfig.devBearerToken;
 
   const tokens = await loadTokens();
   if (!tokens) return null;

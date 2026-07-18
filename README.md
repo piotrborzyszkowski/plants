@@ -31,6 +31,23 @@ backend's `docs/AI_API.md`:
   (401 re-auth, 422 model refusal, 429 daily quota with `used`/`limit`,
   502 retried automatically with backoff).
 
-To enable it, copy `.env.example` to `.env`, fill in the base URL and
-Cognito pool/client ids, and set `EXPO_PUBLIC_AI_ANALYSIS=true`. With the
-flag off the app keeps using on-device dummy suggestion data.
+### Local development
+
+With the API running on your machine at `http://localhost:3002`, just
+start the app — the committed `.env.development` already enables AI
+analysis and points at the local API. When the app runs on a phone or
+emulator, `localhost` is rewritten at runtime to the machine serving the
+Expo bundle, so no address fiddling is needed.
+
+There is no login UI yet; if your local API enforces Cognito auth, put a
+token in `.env.development.local` (gitignored):
+
+```bash
+EXPO_PUBLIC_DEV_BEARER_TOKEN=<cognito-access-jwt>
+```
+
+### Other environments
+
+Copy `.env.example` to `.env`, fill in the base URL and Cognito
+pool/client ids, and set `EXPO_PUBLIC_AI_ANALYSIS=true`. With the flag
+off the app keeps using on-device dummy suggestion data.

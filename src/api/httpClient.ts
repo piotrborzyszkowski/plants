@@ -40,11 +40,14 @@ async function requestOnce<T>(
   };
 
   if (!options.skipAuth) {
+    // Attach the token when a session exists; otherwise let the request
+    // through unauthenticated — the server is the source of truth and
+    // answers with the contract's 401 envelope (a local dev API may not
+    // enforce auth at all).
     const token = await getAccessToken();
-    if (!token) {
-      throw new ApiError(401, 'Not signed in — a Cognito access token is required');
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
-    headers.Authorization = `Bearer ${token}`;
   }
 
   const timeoutMs = options.timeoutMs ?? apiConfig.timeoutMs;

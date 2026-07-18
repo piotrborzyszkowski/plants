@@ -15,6 +15,8 @@
  * Endpoint paths (e.g. `/v2/ai/identify`) are appended to this base URL.
  */
 
+import Constants from 'expo-constants';
+
 const env: Record<string, string | undefined> =
   typeof process !== 'undefined' && process.env ? process.env : {};
 
@@ -38,15 +40,37 @@ export interface ApiConfig {
   timeoutMs: number;
   /** BCP-47-ish locale sent with every request; server default is "en". */
   locale: string;
+  /**
+   * Development-only bearer token sent instead of the Cognito session
+   * (useful for testing against a local API before the app has a login
+   * flow — e.g. a token fetched with the AWS CLI). Never set in prod.
+   */
+  devBearerToken: string | null;
 }
 
 function stripTrailingSlash(url: string): string {
   return url.endsWith('/') ? url.slice(0, -1) : url;
 }
 
+/**
+ * In development, "localhost" in the configured base URL refers to the
+ * machine running the API — but on a phone or emulator it would resolve
+ * to the device itself. The Expo dev client knows which host serves the
+ * JS bundle (`hostUri`, e.g. "192.168.1.10:8081"), which is that same
+ * machine, so swap the hostname while keeping the configured port.
+ */
+function rewriteLocalhostForDevice(url: string): string {
+  if (!__DEV__) return url;
+  const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (!devHost || devHost === 'localhost' || devHost === '127.0.0.1') {
+    return url;
+  }
+  return url.replace(/^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/, `$1${devHost}`);
+}
+
 export const apiConfig: ApiConfig = {
-  baseUrl: stripTrailingSlash(
-    env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3002',
+  baseUrl: rewriteLocalhostForDevice(
+    stripTrailingSlash(env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3002'),
   ),
   cognito: {
     region: env.EXPO_PUBLIC_COGNITO_REGION ?? 'us-east-1',
@@ -55,4 +79,5 @@ export const apiConfig: ApiConfig = {
   },
   timeoutMs: Number(env.EXPO_PUBLIC_API_TIMEOUT_MS) || 90_000,
   locale: env.EXPO_PUBLIC_API_LOCALE ?? 'en',
+  devBearerToken: (__DEV__ && env.EXPO_PUBLIC_DEV_BEARER_TOKEN) || null,
 };
