@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Card, Chip, Button, MatchBadge, Icon } from '../components';
+import { Card, Chip, Button, MatchBadge, Icon, AuthGate } from '../components';
+import { useAuth } from '../data';
 import { usePlantAISuggestionsList } from '../hooks';
 import { scoreToMatchQuality } from '../services';
 import type { PlantAISuggestion } from '../services';
@@ -18,9 +19,11 @@ type Props = RootStackScreenProps<'PlantSuggestions'>;
 
 export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii } = useTheme();
+  const { isAuthenticated } = useAuth();
   const { captureData } = route.params;
+  // Suggestions are an API-backed operation — only fetch once signed in.
   const { suggestions, isLoading, isLoadingMore, hasMore, error, loadMore } =
-    usePlantAISuggestionsList(captureData);
+    usePlantAISuggestionsList(isAuthenticated ? captureData : undefined);
 
   const handleSelectSuggestion = useCallback(
     (suggestion: PlantAISuggestion) => {
@@ -204,20 +207,16 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
     );
   };
 
-  if (isLoading) {
-    return (
-      <View style={[styles.centered, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text
-          style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}
-        >
-          Finding the best matches…
-        </Text>
-      </View>
-    );
-  }
-
-  return (
+  const content = isLoading ? (
+    <View style={[styles.centered, { backgroundColor: colors.bg }]}>
+      <ActivityIndicator size="large" color={colors.primary} />
+      <Text
+        style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}
+      >
+        Finding the best matches…
+      </Text>
+    </View>
+  ) : (
     <View style={[styles.flex, { backgroundColor: colors.bg }]}>
       <FlatList
         data={suggestions}
@@ -244,6 +243,15 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
         ListFooterComponent={renderFooter}
       />
     </View>
+  );
+
+  return (
+    <AuthGate
+      reason="Plant identification and suggestions use the Plantera backend, which needs an account."
+      onCancel={() => navigation.goBack()}
+    >
+      {content}
+    </AuthGate>
   );
 };
 

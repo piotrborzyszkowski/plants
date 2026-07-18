@@ -11,8 +11,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Button, Chip, TextField, Icon } from '../components';
-import { useData, useAreas, usePlant } from '../data';
+import { Screen, Card, Button, Chip, TextField, Icon, AuthGate } from '../components';
+import { useData, useAreas, usePlant, useAuth } from '../data';
 import { usePlantAISuggestions } from '../hooks';
 import { PlantStatus } from '../models';
 import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
@@ -66,9 +66,16 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   // When a suggestion is passed from the plant suggestions list, skip the AI
   // fetch and use it directly. Otherwise fall back to fetching suggestions
   // from captureData (existing behaviour for other entry points).
+  //
+  // The AI fetch is an API-backed operation, so it requires a signed-in
+  // account — the screen is wrapped in <AuthGate> in that case, and the
+  // fetch is held back until authentication completes.
+
+  const { isAuthenticated } = useAuth();
+  const needsAiFetch = !suggestionParam && !!captureData && !plantIdParam;
 
   const { suggestions: fetchedSuggestions, isLoading: fetchLoading } =
-    usePlantAISuggestions(suggestionParam ? undefined : captureData);
+    usePlantAISuggestions(needsAiFetch && isAuthenticated ? captureData : undefined);
   const suggestions = suggestionParam ?? fetchedSuggestions;
   const aiLoading = suggestionParam ? false : fetchLoading;
   const suggestionsApplied = useRef(false);
@@ -580,7 +587,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // ── Render ──
 
-  return (
+  const screenContent = (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: colors.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -681,6 +688,21 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
     </KeyboardAvoidingView>
   );
+
+  // Entering via a capture flow triggers an AI fetch → require an account
+  // (cancel backs out of the flow). Manual adds stay account-free.
+  if (needsAiFetch) {
+    return (
+      <AuthGate
+        reason="Plant identification and suggestions use the Plantera backend, which needs an account."
+        onCancel={() => navigation.goBack()}
+      >
+        {screenContent}
+      </AuthGate>
+    );
+  }
+
+  return screenContent;
 };
 
 const styles = StyleSheet.create({

@@ -28,6 +28,29 @@ export const environment = {
   storageMode: 'local' as const,
 
   /**
+   * Backend API configuration.
+   *
+   * ─── PLACEHOLDERS ───────────────────────────────────────────────
+   * The backend endpoints are TBD. `baseUrl` and the paths below are
+   * placeholders — swap them for the real values once the backend
+   * contract is finalised. No other code changes should be needed:
+   * everything goes through `services/apiClient.ts`.
+   * ─────────────────────────────────────────────────────────────────
+   */
+  api: {
+    /** TODO(backend): replace with the real API base URL. */
+    baseUrl: 'https://api.plantera.example',
+
+    /** TODO(backend): replace with the real auth endpoint paths. */
+    auth: {
+      register: '/v1/auth/register',
+      login: '/v1/auth/login',
+      logout: '/v1/auth/logout',
+      me: '/v1/auth/me',
+    },
+  },
+
+  /**
    * Delay (ms) before showing the "thinking" / loading indicator after a
    * backend call starts. Keeps the UI quiet on fast responses; shows
    * feedback quickly on slow ones. Override per environment via this value.

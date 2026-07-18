@@ -46,6 +46,7 @@ export const VoiceCaptureScreen: React.FC<Props> = ({ navigation, route }) => {
       photo: null,
       audioNote: audio.audioUri,
       textNote: 'Voice note: [voice description attached]',
+      targetAreaId: areaIdParam ?? null,
     };
 
     navigation.navigate('AddPlant', {

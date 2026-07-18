@@ -7,3 +7,7 @@ export type { ThinkingListener, TrackOptions } from './thinkingIndicator';
 export * from './reminderService';
 export * from './notificationService';
 
+export { apiFetch, setAuthToken, getAuthToken, setOnUnauthorized, ApiError } from './apiClient';
+export * as authApi from './authApi';
+export type { AuthUser, AuthSession, RegisterInput, LoginInput } from './authApi';
+

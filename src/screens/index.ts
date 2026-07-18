@@ -12,3 +12,5 @@ export { SuggestPlantScreen } from './SuggestPlantScreen';
 export { ComponentShowcaseScreen } from './ComponentShowcaseScreen';
 export { RemindersScreen } from './RemindersScreen';
 export { ReminderFormScreen } from './ReminderFormScreen';
+export { AuthScreen } from './AuthScreen';
+export { AccountScreen } from './AccountScreen';

@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
+import { useAuth } from '../data';
 import { useCameraPermission } from '../hooks';
 import type { MainTabScreenProps } from '../navigation/types';
 
@@ -9,6 +10,7 @@ type Props = MainTabScreenProps<'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
+  const { isAuthenticated } = useAuth();
   const { status: cameraStatus, requestPermission, grantForDemo } = useCameraPermission();
 
   // ── Navigation handlers ──
@@ -42,6 +44,15 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleAreas = () => {
     navigation.navigate('AreaDetail', {});
+  };
+
+  // Signed in → account overview; signed out → sign-in / sign-up modal.
+  const handleAccount = () => {
+    if (isAuthenticated) {
+      navigation.navigate('Account');
+    } else {
+      navigation.navigate('Auth');
+    }
   };
 
   // ── Permission-denied card content ──
@@ -129,7 +140,23 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <Screen scroll>
       {/* ── Header ── */}
-      <AppBar title="Plantera" />
+      <AppBar
+        title="Plantera"
+        rightAction={
+          <TouchableOpacity
+            onPress={handleAccount}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={isAuthenticated ? 'Your account' : 'Sign in'}
+          >
+            <Icon
+              name="account"
+              size={28}
+              color={isAuthenticated ? colors.primary : colors.textSecondary}
+            />
+          </TouchableOpacity>
+        }
+      />
 
       {/* ── Hero capture card ── */}
       <Card
