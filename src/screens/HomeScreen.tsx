@@ -10,7 +10,7 @@ type Props = MainTabScreenProps<'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
-  const { isAuthenticated } = useAuth();
+  const { status: authStatus, isAuthenticated } = useAuth();
   const { status: cameraStatus, requestPermission, grantForDemo } = useCameraPermission();
 
   // ── Navigation handlers ──
@@ -47,8 +47,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   // Signed in → account overview; signed out → sign-in / sign-up modal.
+  // While the session is still being restored, do nothing rather than
+  // risk sending a user with a valid stored session to the Auth modal.
   const handleAccount = () => {
-    if (isAuthenticated) {
+    if (authStatus === 'restoring') return;
+    if (authStatus === 'signedIn') {
       navigation.navigate('Account');
     } else {
       navigation.navigate('Auth');

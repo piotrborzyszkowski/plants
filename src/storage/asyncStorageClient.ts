@@ -32,6 +32,16 @@ export async function setItem<T>(key: string, value: T): Promise<void> {
   }
 }
 
+/**
+ * Like {@link setItem}, but rethrows on failure instead of swallowing the
+ * error. Use for writes whose success the caller must be able to react to
+ * (e.g. persisting an auth session — a silent failure would leave the app
+ * "signed in" with nothing on disk).
+ */
+export async function setItemOrThrow<T>(key: string, value: T): Promise<void> {
+  await AsyncStorage.setItem(prefixedKey(key), JSON.stringify(value));
+}
+
 /** Remove a key from storage. */
 export async function removeItem(key: string): Promise<void> {
   try {

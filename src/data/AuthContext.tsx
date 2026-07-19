@@ -79,11 +79,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ── Shared session teardown ──
 
-  const clearLocalSession = useCallback(() => {
+  const clearLocalSession = useCallback(async () => {
     setAuthToken(null);
     setUser(null);
     setStatus('signedOut');
-    AuthRepo.clearSession();
+    await AuthRepo.clearSession();
   }, []);
 
   // Expired / revoked token → drop the session so gated UI re-prompts.
@@ -95,8 +95,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // ── Actions ──
 
   const applySession = useCallback(async (session: AuthApi.AuthSession) => {
+    // Persist first: only flip to signed-in once the session is on disk, so
+    // we never report "signed in" with nothing to restore on next launch.
+    try {
+      await AuthRepo.saveSession(session);
+    } catch (error) {
+      throw new Error(
+        "Couldn't save your session on this device. Please try again.",
+      );
+    }
     setAuthToken(session.token);
-    await AuthRepo.saveSession(session);
     setUser(session.user);
     setStatus('signedIn');
   }, []);
@@ -120,7 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = useCallback(async () => {
     // Best-effort server-side invalidation; local state clears regardless.
     await AuthApi.logout();
-    clearLocalSession();
+    await clearLocalSession();
   }, [clearLocalSession]);
 
   // ── Memoised value ──
