@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, Card, Button, Chip, TextField, Icon, AuthGate } from '../components';
-import { useData, useAreas, usePlant, useAuth } from '../data';
+import { useData, useAreas, usePlant, useAuth, useSubscription } from '../data';
 import { usePlantAISuggestions } from '../hooks';
 import { PlantStatus } from '../models';
 import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
@@ -72,10 +72,13 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   // fetch is held back until authentication completes.
 
   const { isAuthenticated } = useAuth();
+  const { isSubscribed } = useSubscription();
   const needsAiFetch = !suggestionParam && !!captureData && !plantIdParam;
 
   const { suggestions: fetchedSuggestions, isLoading: fetchLoading } =
-    usePlantAISuggestions(needsAiFetch && isAuthenticated ? captureData : undefined);
+    usePlantAISuggestions(
+      needsAiFetch && isAuthenticated && isSubscribed ? captureData : undefined,
+    );
   const suggestions = suggestionParam ?? fetchedSuggestions;
   const aiLoading = suggestionParam ? false : fetchLoading;
   const suggestionsApplied = useRef(false);
@@ -694,7 +697,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   if (needsAiFetch) {
     return (
       <AuthGate
-        reason="Plant identification and suggestions use the Plantera backend, which needs an account."
+        reason="AI plant identification and suggestions are part of Plantera Premium."
         onCancel={() => navigation.goBack()}
       >
         {screenContent}

@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { ThemeProvider } from './src/theme';
-import { AuthProvider, DataProvider, ThinkingIndicatorProvider } from './src/data';
+import { AuthProvider, SubscriptionProvider, DataProvider, ThinkingIndicatorProvider } from './src/data';
 import { RemindersProvider, useReminders } from './src/data/RemindersContext';
 import { RootNavigator } from './src/navigation';
 import { SplashOverlay, ThinkingBar } from './src/components';
@@ -55,20 +55,22 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <DataProvider>
-          <ThinkingIndicatorProvider>
-            <RemindersProvider>
-              <NavigationContainer ref={navigationRef}>
-                <StatusBar style="dark" />
-                <RootNavigator />
-                <AppInner navigationRef={navigationRef} splashDone={splashDone} />
-              </NavigationContainer>
-              {/* Global overlays */}
-              <ThinkingBar />
-              {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
-            </RemindersProvider>
-          </ThinkingIndicatorProvider>
-        </DataProvider>
+        <SubscriptionProvider>
+          <DataProvider>
+            <ThinkingIndicatorProvider>
+              <RemindersProvider>
+                <NavigationContainer ref={navigationRef}>
+                  <StatusBar style="dark" />
+                  <RootNavigator />
+                  <AppInner navigationRef={navigationRef} splashDone={splashDone} />
+                </NavigationContainer>
+                {/* Global overlays */}
+                <ThinkingBar />
+                {!splashDone && <SplashOverlay onFinish={handleSplashFinish} />}
+              </RemindersProvider>
+            </ThinkingIndicatorProvider>
+          </DataProvider>
+        </SubscriptionProvider>
       </AuthProvider>
     </ThemeProvider>
   );

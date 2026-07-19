@@ -12,3 +12,6 @@ export type { RemindersContextValue } from './RemindersContext';
 export { AuthProvider, useAuth } from './AuthContext';
 export type { AuthContextValue, AuthStatus } from './AuthContext';
 
+export { SubscriptionProvider, useSubscription } from './SubscriptionContext';
+export type { SubscriptionContextValue } from './SubscriptionContext';
+

@@ -19,6 +19,7 @@ import { environment } from '../config';
 
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
+let onEntitlementRequired: (() => void) | null = null;
 
 /** Set (or clear) the token attached to every subsequent request. */
 export function setAuthToken(token: string | null): void {
@@ -38,6 +39,22 @@ export function getAuthToken(): string | null {
 export function setOnUnauthorized(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
+
+/**
+ * Register a handler invoked when the backend rejects a request because
+ * the user has no active subscription (403 from the entitlement
+ * middleware). SubscriptionContext uses this to drop the locally cached
+ * subscription so premium gates re-prompt.
+ */
+export function setOnEntitlementRequired(handler: (() => void) | null): void {
+  onEntitlementRequired = handler;
+}
+
+/**
+ * Error body the backend's entitlement middleware sends with 403
+ * (see plants/src/middleware/entitlementCheck.ts).
+ */
+const ENTITLEMENT_ERROR = 'Active subscription required';
 
 // ── Error type ─────────────────────────────────────────────────────
 
@@ -117,8 +134,22 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
+    const errorBody = responseBody as { message?: string; error?: string } | null;
+
+    // Entitlement middleware rejection → notify so cached subscription
+    // state is dropped and premium gates re-prompt.
+    if (response.status === 403 && errorBody?.error === ENTITLEMENT_ERROR) {
+      onEntitlementRequired?.();
+      throw new ApiError(
+        'An active subscription is required for this feature.',
+        403,
+        responseBody,
+      );
+    }
+
     const message =
-      (responseBody as { message?: string } | null)?.message ??
+      errorBody?.message ??
+      errorBody?.error ??
       `Request failed (${response.status}).`;
     throw new ApiError(message, response.status, responseBody);
   }

@@ -14,3 +14,4 @@ export { RemindersScreen } from './RemindersScreen';
 export { ReminderFormScreen } from './ReminderFormScreen';
 export { AuthScreen } from './AuthScreen';
 export { AccountScreen } from './AccountScreen';
+export { SubscriptionScreen } from './SubscriptionScreen';

@@ -48,6 +48,13 @@ export const environment = {
       logout: '/v1/auth/logout',
       me: '/v1/auth/me',
     },
+
+    /** TODO(backend): replace with the real billing endpoint paths. */
+    billing: {
+      subscription: '/v1/billing/subscription',
+      subscribe: '/v1/billing/subscribe',
+      cancel: '/v1/billing/cancel',
+    },
   },
 
   /**

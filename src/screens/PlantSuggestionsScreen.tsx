@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Card, Chip, Button, MatchBadge, Icon, AuthGate } from '../components';
-import { useAuth } from '../data';
+import { useAuth, useSubscription } from '../data';
 import { usePlantAISuggestionsList } from '../hooks';
 import { scoreToMatchQuality } from '../services';
 import type { PlantAISuggestion } from '../services';
@@ -20,10 +20,12 @@ type Props = RootStackScreenProps<'PlantSuggestions'>;
 export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { isAuthenticated } = useAuth();
+  const { isSubscribed } = useSubscription();
   const { captureData } = route.params;
-  // Suggestions are an API-backed operation — only fetch once signed in.
+  // Suggestions are an API-backed (premium) operation — only fetch once
+  // signed in with an active subscription.
   const { suggestions, isLoading, isLoadingMore, hasMore, error, loadMore } =
-    usePlantAISuggestionsList(isAuthenticated ? captureData : undefined);
+    usePlantAISuggestionsList(isAuthenticated && isSubscribed ? captureData : undefined);
 
   const handleSelectSuggestion = useCallback(
     (suggestion: PlantAISuggestion) => {
@@ -247,7 +249,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
 
   return (
     <AuthGate
-      reason="Plant identification and suggestions use the Plantera backend, which needs an account."
+      reason="AI plant identification and suggestions are part of Plantera Premium."
       onCancel={() => navigation.goBack()}
     >
       {content}

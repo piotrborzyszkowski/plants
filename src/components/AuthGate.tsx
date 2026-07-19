@@ -3,19 +3,20 @@ import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { useAuth } from '../data/AuthContext';
+import { useSubscription } from '../data/SubscriptionContext';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import type { IconName } from './Icon';
 
 interface AuthGateProps {
   /**
-   * Explains why an account is needed here, shown in the prompt and
-   * forwarded to the Auth screen (e.g. "Plant identification uses your
-   * Plantera account.").
+   * Explains why an account + subscription is needed here, shown in the
+   * prompts and forwarded to the Auth / Subscription screens.
    */
   reason: string;
   /**
-   * Called when the user declines to sign in. Typically backs out of
-   * the flow (`navigation.goBack`).
+   * Called when the user declines. Typically backs out of the flow
+   * (`navigation.goBack`).
    */
   onCancel: () => void;
   children: React.ReactNode;
@@ -24,27 +25,53 @@ interface AuthGateProps {
 /**
  * Gate for screens that perform API-backed operations.
  *
- * Accounts are optional for general use of the app, but required for
- * anything that talks to the backend. Wrap the API-backed content in
- * <AuthGate>: signed-in users see it as normal, signed-out users get a
- * full-screen prompt to sign in (or cancel out of the flow).
+ * Accounts and Plantera Premium are optional for general use of the
+ * app, but API-backed features need both. The gate runs two stages:
+ *
+ *   1. signed out          → prompt to sign in / create an account
+ *   2. signed in, no active
+ *      subscription        → prompt to subscribe (paywall)
+ *
+ * Each stage is cancellable — declining backs out of the flow via
+ * `onCancel`. Once both pass, children render as normal.
  */
 export const AuthGate: React.FC<AuthGateProps> = ({ reason, onCancel, children }) => {
   const { colors, typography, spacing, radii } = useTheme();
-  const { status } = useAuth();
+  const { status: authStatus } = useAuth();
+  const { isSubscribed, status: subscriptionStatus } = useSubscription();
   const navigation = useNavigation();
 
-  if (status === 'signedIn') {
-    return <>{children}</>;
-  }
+  // ── Stage checks ──
 
-  if (status === 'restoring') {
+  if (authStatus === 'restoring' || (authStatus === 'signedIn' && subscriptionStatus === 'restoring')) {
     return (
       <View style={[styles.centered, { backgroundColor: colors.bg }]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
+
+  if (authStatus === 'signedIn' && isSubscribed) {
+    return <>{children}</>;
+  }
+
+  // ── Prompt (stage 1: account, stage 2: subscription) ──
+
+  const needsAccount = authStatus !== 'signedIn';
+
+  const icon: IconName = needsAccount ? 'account' : 'premium';
+  const title = needsAccount ? 'Account needed' : 'Premium needed';
+  const message = needsAccount
+    ? reason
+    : `${reason} Premium is $10/month or $90/year (25% off).`;
+  const ctaLabel = needsAccount ? 'Sign in or create account' : 'See Premium plans';
+  const handleCta = () => {
+    if (needsAccount) {
+      navigation.navigate('Auth', { reason });
+    } else {
+      navigation.navigate('Subscription', { reason });
+    }
+  };
 
   return (
     <View
@@ -64,11 +91,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({ reason, onCancel, children }
           },
         ]}
       >
-        <Icon name="account" size={48} color={colors.primary} />
+        <Icon name={icon} size={48} color={colors.primary} />
       </View>
 
       <Text style={[typography.h2, { color: colors.text, textAlign: 'center' }]}>
-        Account needed
+        {title}
       </Text>
       <Text
         style={[
@@ -81,16 +108,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({ reason, onCancel, children }
           },
         ]}
       >
-        {reason}
+        {message}
       </Text>
 
       <View style={styles.actions}>
-        <Button
-          variant="primary"
-          label="Sign in or create account"
-          icon="account"
-          onPress={() => navigation.navigate('Auth', { reason })}
-        />
+        <Button variant="primary" label={ctaLabel} icon={icon} onPress={handleCta} />
         <View style={{ marginTop: spacing.sm }}>
           <Button variant="text" label="Cancel" onPress={onCancel} />
         </View>

@@ -2,8 +2,18 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
-import { useAuth } from '../data';
+import { useAuth, useSubscription } from '../data';
+import { PLAN_INFO } from '../services';
 import type { RootStackScreenProps } from '../navigation/types';
+
+/** "March 4, 2027" from an ISO date string. */
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
 
 type Props = RootStackScreenProps<'Account'>;
 
@@ -15,11 +25,42 @@ type Props = RootStackScreenProps<'Account'>;
 export const AccountScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { user, isAuthenticated, signOut } = useAuth();
+  const { subscription, isSubscribed, cancelSubscription } = useSubscription();
   const [signingOut, setSigningOut] = useState(false);
+  const [canceling, setCanceling] = useState(false);
 
   const handleBack = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
+
+  const handleCancelSubscription = useCallback(() => {
+    if (!subscription) return;
+    Alert.alert(
+      'Cancel Premium?',
+      `You'll keep access to AI features until ${formatDate(subscription.currentPeriodEnd)}. After that, your plan won't renew.`,
+      [
+        { text: 'Keep Premium', style: 'cancel' },
+        {
+          text: 'Cancel subscription',
+          style: 'destructive',
+          onPress: async () => {
+            setCanceling(true);
+            try {
+              await cancelSubscription();
+            } catch (error) {
+              console.warn('[Account] Cancel failed:', error);
+              Alert.alert(
+                'Something went wrong',
+                "We couldn't cancel your subscription. Please try again.",
+              );
+            } finally {
+              setCanceling(false);
+            }
+          },
+        },
+      ],
+    );
+  }, [subscription, cancelSubscription]);
 
   const handleSignOut = useCallback(() => {
     Alert.alert(
@@ -129,11 +170,107 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </Card>
 
+        {/* ── Subscription ── */}
+        {isSubscribed && subscription ? (
+          <Card style={{ marginTop: spacing.md }}>
+            <View style={styles.subHeader}>
+              <Icon name="premium" size={20} color={colors.primary} />
+              <Text
+                style={[
+                  typography.h3,
+                  { color: colors.text, marginLeft: spacing.sm, flex: 1 },
+                ]}
+              >
+                Plantera Premium
+              </Text>
+              <Chip
+                label={subscription.status === 'active' ? 'Active' : 'Ending'}
+                variant={subscription.status === 'active' ? 'ok' : 'warn'}
+              />
+            </View>
+
+            <Text style={[typography.body, { color: colors.text, marginTop: spacing.ms }]}>
+              {subscription.plan === 'yearly' ? 'Yearly' : 'Monthly'} — $
+              {PLAN_INFO[subscription.plan].price} / {PLAN_INFO[subscription.plan].period}
+            </Text>
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.textSecondary, marginTop: 2 },
+              ]}
+            >
+              {subscription.status === 'active'
+                ? `Renews on ${formatDate(subscription.currentPeriodEnd)}`
+                : `Access ends on ${formatDate(subscription.currentPeriodEnd)} — it won't renew`}
+            </Text>
+
+            <View style={[styles.subActions, { marginTop: spacing.ms }]}>
+              {subscription.status === 'active' ? (
+                <>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label="Change plan"
+                    onPress={() => navigation.navigate('Subscription')}
+                    disabled={canceling}
+                  />
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label={canceling ? 'Canceling…' : 'Cancel subscription'}
+                    onPress={handleCancelSubscription}
+                    disabled={canceling}
+                  />
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Resubscribe"
+                  icon="premium"
+                  onPress={() => navigation.navigate('Subscription')}
+                />
+              )}
+            </View>
+          </Card>
+        ) : (
+          <Card style={{ marginTop: spacing.md }}>
+            <View style={styles.subHeader}>
+              <Icon name="premium" size={20} color={colors.primary} />
+              <Text
+                style={[
+                  typography.h3,
+                  { color: colors.text, marginLeft: spacing.sm, flex: 1 },
+                ]}
+              >
+                Get Plantera Premium
+              </Text>
+            </View>
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.textSecondary, marginTop: spacing.sm },
+              ]}
+            >
+              Unlock AI plant identification, ranked suggestions and care
+              details — $10/month or $90/year (25% off).
+            </Text>
+            <View style={{ marginTop: spacing.ms, alignItems: 'flex-start' }}>
+              <Button
+                variant="primary"
+                size="sm"
+                label="See plans"
+                icon="premium"
+                onPress={() => navigation.navigate('Subscription')}
+              />
+            </View>
+          </Card>
+        )}
+
         <Card style={{ marginTop: spacing.md }}>
           <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>
-            Your account unlocks backend features such as AI plant
-            identification and suggestions. All plant data is still stored
-            locally on this device.
+            All plant data is stored locally on this device — with or without
+            an account or subscription.
           </Text>
         </Card>
 
@@ -172,5 +309,14 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     flexDirection: 'row',
+  },
+  subHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  subActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
   },
 });

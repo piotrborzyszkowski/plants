@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Tabs, TextField, Icon } from '../components';
-import { useAuth } from '../data';
+import { useAuth, useSubscription } from '../data';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Auth'>;
@@ -24,6 +24,7 @@ const MIN_PASSWORD_LENGTH = 8;
 export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { signIn, signUp, isAuthenticated } = useAuth();
+  const { isSubscribed, status: subscriptionStatus } = useSubscription();
 
   const reason = route.params?.reason;
 
@@ -43,12 +44,18 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Close automatically once signed in (also covers signing in elsewhere).
+  // Once signed in, hand off to the paywall when there's no active
+  // subscription (the market-standard "paywall right after sign-up"),
+  // otherwise just close. Waits for subscription state to be known so
+  // subscribers aren't flashed a paywall.
   useEffect(() => {
-    if (isAuthenticated && navigation.canGoBack()) {
+    if (!isAuthenticated || subscriptionStatus !== 'ready') return;
+    if (!isSubscribed) {
+      navigation.replace('Subscription', reason ? { reason } : undefined);
+    } else if (navigation.canGoBack()) {
       navigation.goBack();
     }
-  }, [isAuthenticated, navigation]);
+  }, [isAuthenticated, subscriptionStatus, isSubscribed, navigation, reason]);
 
   // ── Handlers ──
 
@@ -301,9 +308,9 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
               },
             ]}
           >
-            An account is only needed for features that use the Plantera
-            backend, like AI plant identification. Your plants stay on your
-            device either way.
+            An account (with Plantera Premium) is only needed for features
+            that use the Plantera backend, like AI plant identification.
+            Your plants stay on your device either way.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

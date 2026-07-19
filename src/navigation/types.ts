@@ -57,6 +57,7 @@ export type RootStackParamList = {
   ReminderForm: { plantId?: string; reminder?: Reminder } | undefined;
   Auth: { mode?: 'signIn' | 'signUp'; reason?: string } | undefined;
   Account: undefined;
+  Subscription: { reason?: string } | undefined;
 };
 
 // ──────────────────────────── Screen Props ──────────────────────
