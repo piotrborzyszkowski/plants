@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Card, Chip, Button, MatchBadge, Icon } from '../components';
+import { Card, Chip, Button, MatchBadge, Icon, AuthGate } from '../components';
+import { useAuth, useSubscription } from '../data';
 import { usePlantAISuggestionsList } from '../hooks';
 import { scoreToMatchQuality } from '../services';
 import type { PlantAISuggestion } from '../services';
@@ -18,9 +19,13 @@ type Props = RootStackScreenProps<'PlantSuggestions'>;
 
 export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii } = useTheme();
+  const { isAuthenticated } = useAuth();
+  const { isSubscribed } = useSubscription();
   const { captureData } = route.params;
+  // Suggestions are an API-backed (premium) operation — only fetch once
+  // signed in with an active subscription.
   const { suggestions, isLoading, isLoadingMore, hasMore, error, loadMore } =
-    usePlantAISuggestionsList(captureData);
+    usePlantAISuggestionsList(isAuthenticated && isSubscribed ? captureData : undefined);
 
   const handleSelectSuggestion = useCallback(
     (suggestion: PlantAISuggestion) => {
@@ -204,20 +209,16 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
     );
   };
 
-  if (isLoading) {
-    return (
-      <View style={[styles.centered, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text
-          style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}
-        >
-          Finding the best matches…
-        </Text>
-      </View>
-    );
-  }
-
-  return (
+  const content = isLoading ? (
+    <View style={[styles.centered, { backgroundColor: colors.bg }]}>
+      <ActivityIndicator size="large" color={colors.primary} />
+      <Text
+        style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}
+      >
+        Finding the best matches…
+      </Text>
+    </View>
+  ) : (
     <View style={[styles.flex, { backgroundColor: colors.bg }]}>
       <FlatList
         data={suggestions}
@@ -244,6 +245,15 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
         ListFooterComponent={renderFooter}
       />
     </View>
+  );
+
+  return (
+    <AuthGate
+      reason="AI plant identification and suggestions are part of Plantera Premium."
+      onCancel={() => navigation.goBack()}
+    >
+      {content}
+    </AuthGate>
   );
 };
 

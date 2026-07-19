@@ -13,6 +13,9 @@ import {
   AnalysisScreen,
   ComponentShowcaseScreen,
   ReminderFormScreen,
+  AuthScreen,
+  AccountScreen,
+  SubscriptionScreen,
 } from '../screens';
 import type { RootStackParamList } from './types';
 
@@ -85,6 +88,21 @@ export const RootNavigator: React.FC = () => {
         name="ReminderForm"
         component={ReminderFormScreen}
         options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Auth"
+        component={AuthScreen}
+        options={{ headerShown: false, presentation: 'modal' }}
+      />
+      <Stack.Screen
+        name="Account"
+        component={AccountScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Subscription"
+        component={SubscriptionScreen}
+        options={{ headerShown: false, presentation: 'modal' }}
       />
     </Stack.Navigator>
   );

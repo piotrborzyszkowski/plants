@@ -16,3 +16,4 @@ export { ReminderListItem } from './ReminderListItem';
 export { ThinkingBar } from './ThinkingBar';
 export { AddPlantHereSheet } from './AddPlantHereSheet';
 export { MovePlantModal } from './MovePlantModal';
+export { AuthGate } from './AuthGate';

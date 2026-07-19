@@ -48,6 +48,9 @@ const ICON_MAP: Record<string, IconEntry> = {
   flashOff:     { lib: 'ion', glyph: 'flash-off' },
   switchCamera: { lib: 'ion', glyph: 'camera-reverse' },
   flask:        { lib: 'mci', glyph: 'flask-outline' },
+  account:      { lib: 'ion', glyph: 'person-circle-outline' },
+  logout:       { lib: 'ion', glyph: 'log-out-outline' },
+  premium:      { lib: 'ion', glyph: 'sparkles' },
 };
 
 export type IconName = keyof typeof ICON_MAP;

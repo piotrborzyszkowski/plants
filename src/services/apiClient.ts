@@ -1,0 +1,158 @@
+/**
+ * Central HTTP client for all backend API calls.
+ *
+ * Every request in the app must go through `apiFetch` so that:
+ *  - the base URL comes from a single place (`environment.api.baseUrl`),
+ *  - the auth token (when present) is attached to ALL requests as a
+ *    standard `Authorization: Bearer <token>` header,
+ *  - errors are normalised into `ApiError`,
+ *  - a 401 response triggers the global unauthorized handler (the
+ *    AuthProvider uses it to sign the user out when a session expires).
+ *
+ * The token itself is owned by AuthContext, which pushes it here via
+ * `setAuthToken` on sign-in / sign-out / session restore.
+ */
+
+import { environment } from '../config';
+
+// ── Auth token holder ──────────────────────────────────────────────
+
+let authToken: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+let onEntitlementRequired: (() => void) | null = null;
+
+/** Set (or clear) the token attached to every subsequent request. */
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+/** Current token, or `null` when signed out. */
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+/**
+ * Register a handler invoked when the backend answers 401 — i.e. the
+ * stored token is no longer valid. AuthContext uses this to clear the
+ * session so the UI falls back to the signed-out state.
+ */
+export function setOnUnauthorized(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
+/**
+ * Register a handler invoked when the backend rejects a request because
+ * the user has no active subscription (403 from the entitlement
+ * middleware). SubscriptionContext uses this to drop the locally cached
+ * subscription so premium gates re-prompt.
+ */
+export function setOnEntitlementRequired(handler: (() => void) | null): void {
+  onEntitlementRequired = handler;
+}
+
+/**
+ * Error body the backend's entitlement middleware sends with 403
+ * (see plants/src/middleware/entitlementCheck.ts).
+ */
+const ENTITLEMENT_ERROR = 'Active subscription required';
+
+// ── Error type ─────────────────────────────────────────────────────
+
+export class ApiError extends Error {
+  /** HTTP status code, or 0 for network-level failures. */
+  readonly status: number;
+  /** Parsed response body, if any. */
+  readonly body: unknown;
+
+  constructor(message: string, status: number, body?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+// ── Request helper ─────────────────────────────────────────────────
+
+interface ApiFetchOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** JSON-serialisable request body. */
+  body?: unknown;
+  /** Extra headers merged over the defaults. */
+  headers?: Record<string, string>;
+}
+
+/**
+ * Perform an API request against `environment.api.baseUrl`.
+ *
+ * @param path Endpoint path starting with `/` (e.g. `/v1/auth/login`).
+ * @returns Parsed JSON response body.
+ * @throws ApiError on non-2xx responses or network failures.
+ */
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const { method = 'GET', body, headers } = options;
+
+  const requestHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...headers,
+  };
+  if (authToken) {
+    requestHeaders.Authorization = `Bearer ${authToken}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${environment.api.baseUrl}${path}`, {
+      method,
+      headers: requestHeaders,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (error) {
+    throw new ApiError(
+      'Network error — please check your connection and try again.',
+      0,
+    );
+  }
+
+  if (response.status === 401) {
+    onUnauthorized?.();
+    throw new ApiError('Your session has expired. Please sign in again.', 401);
+  }
+
+  let responseBody: unknown = null;
+  const text = await response.text();
+  if (text) {
+    try {
+      responseBody = JSON.parse(text);
+    } catch {
+      responseBody = text;
+    }
+  }
+
+  if (!response.ok) {
+    const errorBody = responseBody as { message?: string; error?: string } | null;
+
+    // Entitlement middleware rejection → notify so cached subscription
+    // state is dropped and premium gates re-prompt.
+    if (response.status === 403 && errorBody?.error === ENTITLEMENT_ERROR) {
+      onEntitlementRequired?.();
+      throw new ApiError(
+        'An active subscription is required for this feature.',
+        403,
+        responseBody,
+      );
+    }
+
+    const message =
+      errorBody?.message ??
+      errorBody?.error ??
+      `Request failed (${response.status}).`;
+    throw new ApiError(message, response.status, responseBody);
+  }
+
+  return responseBody as T;
+}
