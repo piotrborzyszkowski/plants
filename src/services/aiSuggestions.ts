@@ -1,21 +1,28 @@
 /**
- * AI Plant Suggestions — Dummy Implementation
+ * AI Plant Suggestions
  *
- * This module simulates an AI backend that provides plant identification
- * and care suggestions based on captured data (photo, audio, text).
+ * Provides plant identification ("have" mode) and recommendations
+ * ("want" mode) based on captured data (photo, audio, text).
  *
- * ─── SWAP GUIDE ───────────────────────────────────────────────────────
- * To connect a real AI backend, replace the bodies of `getPlantSuggestions`
- * and `getPlantSuggestionsList` with HTTP calls to your AI service.
- * The interfaces and function signatures should remain the same so that
- * consuming code (hooks, screens) requires no changes.
+ * Two backends, selected by `environment.features.aiAnalysis`:
+ * - **off** (Alpha1 default): on-device dummy data, no network calls;
+ * - **on**: the Plants AI API (`src/api`) — "have" mode calls
+ *   POST /v2/ai/identify, "want" mode calls POST /v2/ai/suggest.
  *
- * `CaptureData.targetAreaId` is available in the input and can be used
- * to include Area context in the LLM prompt (e.g. resolve the Area
- * object and append its name/description to the prompt).
- * ──────────────────────────────────────────────────────────────────────
+ * The three AI endpoints share a small per-user daily quota, so the full
+ * candidate list for a capture is fetched once and reused for pagination
+ * and the single-suggestion variant.
  */
 
+import { environment } from '../config';
+import {
+  identifyPlant,
+  photoUriToPayload,
+  suggestPlantsForArea,
+} from '../api';
+import type { PhotoPayload } from '../api';
+import { getAreaById } from '../storage/areaRepository';
+import { getPlantsByAreaId } from '../storage/plantRepository';
 import type { CaptureData } from '../navigation/types';
 
 // ── Match quality ──────────────────────────────────────────────────
@@ -284,31 +291,128 @@ const DUMMY_PLANNED_PLANTS: PlantAISuggestion[] = [
   },
 ];
 
-// ── Simulated network delay (ms) ──────────────────────────────────
+// ── Simulated network delay (ms, dummy backend only) ──────────────
 
 const SIMULATED_DELAY_MS = 600;
+
+// ── Real backend (Plants AI API) ──────────────────────────────────
+
+/**
+ * Build the shared request context (photo, area, notes) from capture data.
+ */
+async function buildRequestContext(captureData: CaptureData): Promise<{
+  photo: PhotoPayload | null;
+  areaName?: string;
+  areaDescription?: string;
+  textNote?: string;
+}> {
+  let photo: PhotoPayload | null = null;
+  if (captureData.photo) {
+    try {
+      photo = await photoUriToPayload(captureData.photo);
+    } catch (err) {
+      // A broken photo shouldn't sink the request when there is other
+      // evidence; with no other evidence the API would 400 anyway.
+      if (!captureData.textNote) throw err;
+      console.warn('[aiSuggestions] Skipping photo, could not encode it:', err);
+    }
+  }
+
+  let areaName: string | undefined;
+  let areaDescription: string | undefined;
+  if (captureData.targetAreaId) {
+    const area = await getAreaById(captureData.targetAreaId);
+    if (area) {
+      areaName = area.name;
+      areaDescription = area.description || undefined;
+    }
+  }
+
+  return {
+    photo,
+    areaName,
+    areaDescription,
+    textNote: captureData.textNote || undefined,
+  };
+}
+
+/**
+ * Fetch the full ranked candidate list from the API.
+ * "have" mode → /v2/ai/identify; "want" mode → /v2/ai/suggest.
+ */
+async function fetchCandidatesFromApi(
+  captureData: CaptureData,
+): Promise<PlantAISuggestion[]> {
+  const context = await buildRequestContext(captureData);
+  const photoFields = context.photo
+    ? { photoBase64: context.photo.photoBase64, mediaType: context.photo.mediaType }
+    : {};
+
+  if (captureData.mode === 'want') {
+    const existingPlants = captureData.targetAreaId
+      ? (await getPlantsByAreaId(captureData.targetAreaId)).map((p) => p.name)
+      : undefined;
+
+    const response = await suggestPlantsForArea({
+      ...photoFields,
+      areaName: context.areaName,
+      areaDescription: context.areaDescription,
+      existingPlants: existingPlants?.length ? existingPlants : undefined,
+      textNote: context.textNote,
+    });
+    return response.candidates;
+  }
+
+  const response = await identifyPlant({
+    ...photoFields,
+    textNote: context.textNote,
+    areaName: context.areaName,
+    areaDescription: context.areaDescription,
+  });
+  return response.candidates;
+}
+
+/**
+ * Per-capture cache of the fetched candidate list.
+ *
+ * The hooks pass the same `CaptureData` object for the initial load,
+ * `loadMore` pages, and the single-suggestion variant, so keying by
+ * object identity lets one API call (and one quota unit) serve them all.
+ * Failed fetches are evicted so a retry hits the network again.
+ */
+const candidateCache = new WeakMap<CaptureData, Promise<PlantAISuggestion[]>>();
+
+function getCandidates(captureData: CaptureData): Promise<PlantAISuggestion[]> {
+  if (!environment.features.aiAnalysis) {
+    const pool =
+      captureData.mode === 'want' ? DUMMY_PLANNED_PLANTS : DUMMY_EXISTING_PLANTS;
+    return new Promise((resolve) =>
+      setTimeout(() => resolve(pool.map((s) => ({ ...s }))), SIMULATED_DELAY_MS),
+    );
+  }
+
+  let promise = candidateCache.get(captureData);
+  if (!promise) {
+    promise = fetchCandidatesFromApi(captureData);
+    promise.catch(() => candidateCache.delete(captureData));
+    candidateCache.set(captureData, promise);
+  }
+  return promise;
+}
 
 // ── Public API ─────────────────────────────────────────────────────
 
 /**
  * Fetch a single AI-generated suggestion for a plant based on captured data.
  *
- * Currently returns dummy values. When a real AI backend is available,
- * replace the implementation with a network call — the signature and
- * return type stay the same.
- *
  * @param captureData Data collected on the capture screen (photo, audio, text, mode, targetAreaId).
- * @returns Suggested field values for the Add Plant form.
+ * @returns Suggested field values for the Add Plant form (best match first).
  */
 export async function getPlantSuggestions(
   captureData: CaptureData,
 ): Promise<PlantAISuggestion> {
-  await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
-
-  const pool =
-    captureData.mode === 'want' ? DUMMY_PLANNED_PLANTS : DUMMY_EXISTING_PLANTS;
-
-  return { ...pool[0] };
+  const candidates = await getCandidates(captureData);
+  return { ...candidates[0] };
 }
 
 /**
@@ -320,12 +424,8 @@ export async function getPlantSuggestions(
 export async function getPlantSuggestionsList(
   captureData: CaptureData,
 ): Promise<PlantAISuggestion[]> {
-  await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
-
-  const pool =
-    captureData.mode === 'want' ? DUMMY_PLANNED_PLANTS : DUMMY_EXISTING_PLANTS;
-
-  return pool.map((s) => ({ ...s }));
+  const candidates = await getCandidates(captureData);
+  return candidates.map((s) => ({ ...s }));
 }
 
 // ── Paginated response type ─────────────────────────────────────
@@ -348,13 +448,13 @@ export async function getPlantSuggestionsListPaginated(
   offset: number,
   limit: number,
 ): Promise<PaginatedSuggestionsResult> {
-  await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
+  // The API returns the full (3–10 item) list in one response; pagination
+  // is sliced client-side from the per-capture cache so `loadMore` never
+  // costs an extra quota unit.
+  const candidates = await getCandidates(captureData);
 
-  const pool =
-    captureData.mode === 'want' ? DUMMY_PLANNED_PLANTS : DUMMY_EXISTING_PLANTS;
-
-  const items = pool.slice(offset, offset + limit).map((s) => ({ ...s }));
-  const hasMore = offset + limit < pool.length;
+  const items = candidates.slice(offset, offset + limit).map((s) => ({ ...s }));
+  const hasMore = offset + limit < candidates.length;
 
   return { items, hasMore };
 }

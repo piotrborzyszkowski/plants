@@ -1,10 +1,25 @@
 /**
- * Alpha1 Environment Configuration
+ * Environment Configuration
  *
- * This is the local-only Alpha1 build.
- * No backend, no AI, no network calls for plant analysis or storage.
- * All data lives on-device.
+ * The default build is the local-only Alpha1 configuration: no backend,
+ * no network calls for plant analysis or storage — all data lives
+ * on-device.
+ *
+ * Individual backend features can be switched on per build via Expo
+ * public environment variables (see `.env.example`). Setting
+ * `EXPO_PUBLIC_AI_ANALYSIS=true` routes plant identification /
+ * suggestions through the real Plants AI API (configured in
+ * `src/api/config.ts`) instead of the on-device dummy data.
  */
+
+const env: Record<string, string | undefined> =
+  typeof process !== 'undefined' && process.env ? process.env : {};
+
+function envFlag(name: string, fallback: boolean): boolean {
+  const value = env[name];
+  if (value === undefined) return fallback;
+  return value === 'true' || value === '1';
+}
 
 export const environment = {
   /** Current app phase */
@@ -16,10 +31,11 @@ export const environment = {
   /** App version */
   version: '0.1.0',
 
-  /** Backend / AI flags — all disabled for Alpha1 */
+  /** Backend / AI flags — all disabled by default for Alpha1 */
   features: {
     backendSync: false,
-    aiAnalysis: false,
+    /** When true, AI suggestions come from the Plants API (`src/api`). */
+    aiAnalysis: envFlag('EXPO_PUBLIC_AI_ANALYSIS', false),
     cloudStorage: false,
     remoteNotifications: false,
   },
