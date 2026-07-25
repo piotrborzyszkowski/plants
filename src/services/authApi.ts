@@ -1,19 +1,22 @@
 /**
- * Auth API — account registration, login and logout.
+ * Auth API — the **simulated**, local-only account backend.
  *
- * ─── SWAP GUIDE ───────────────────────────────────────────────────
- * The backend endpoints are TBD. All paths live in
- * `environment.api.auth` as placeholders, and the request/response
- * shapes below are the assumed contract:
+ * ─── WHICH AUTH RUNS? ─────────────────────────────────────────────
+ * Real accounts live in AWS Cognito and are implemented in
+ * `src/api/auth.ts` — that is the pool the plants v2 API verifies
+ * tokens against, so it is the only path that makes API-backed
+ * features work. AuthContext picks it whenever the build sets
+ * EXPO_PUBLIC_COGNITO_CLIENT_ID.
  *
- *   POST {register}  { email, password, name? } → { token, user }
- *   POST {login}     { email, password }        → { token, user }
- *   POST {logout}    (Bearer token)             → 204
+ * This module is the fallback for local-only Alpha1 builds with no
+ * Cognito configured: it fakes a successful backend (including a
+ * clearly-fake token) so the sign-in/sign-up UI stays usable with no
+ * network. Nothing here talks to a real server.
  *
- * While `environment.features.backendSync` is false (Alpha1, local
- * only) the functions simulate a successful backend so the whole
- * auth flow is usable end-to-end. Once a real backend exists, flip
- * the flag — the HTTP code path below already does the right thing.
+ * The HTTP branches below target `environment.api.auth`, which is
+ * still a placeholder host — they only run if `backendSync` is turned
+ * on, which no build does today. Prefer extending the Cognito path
+ * over reviving these.
  * ──────────────────────────────────────────────────────────────────
  */
 

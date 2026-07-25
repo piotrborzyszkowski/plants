@@ -15,11 +15,22 @@ export class ApiError extends Error {
   readonly limit?: number;
   /** True when the request was aborted by the client-side timeout. */
   readonly isTimeout: boolean;
+  /**
+   * Machine-readable cause, when the failure has one. Auth calls carry
+   * the Cognito exception name here (e.g. "UserNotConfirmedException"),
+   * so callers can branch on the case without matching on `message`.
+   */
+  readonly code?: string;
 
   constructor(
     status: number,
     message: string,
-    options?: { used?: number; limit?: number; isTimeout?: boolean },
+    options?: {
+      used?: number;
+      limit?: number;
+      isTimeout?: boolean;
+      code?: string;
+    },
   ) {
     super(message);
     this.name = 'ApiError';
@@ -27,6 +38,7 @@ export class ApiError extends Error {
     this.used = options?.used;
     this.limit = options?.limit;
     this.isTimeout = options?.isTimeout ?? false;
+    this.code = options?.code;
   }
 
   /** 401 — missing/invalid token; the user needs to (re-)authenticate. */

@@ -18,6 +18,7 @@ import { environment } from '../config';
 // ── Auth token holder ──────────────────────────────────────────────
 
 let authToken: string | null = null;
+let authTokenProvider: (() => Promise<string | null>) | null = null;
 let onUnauthorized: (() => void) | null = null;
 let onEntitlementRequired: (() => void) | null = null;
 
@@ -29,6 +30,22 @@ export function setAuthToken(token: string | null): void {
 /** Current token, or `null` when signed out. */
 export function getAuthToken(): string | null {
   return authToken;
+}
+
+/**
+ * Register a source of bearer tokens, used in preference to the static
+ * token above.
+ *
+ * A Cognito access token lives for an hour and is rotated behind the
+ * scenes, so a value captured at sign-in would go stale mid-session.
+ * AuthContext registers `api.getAccessToken` here, which mints/refreshes
+ * on demand and therefore always hands back a currently-valid token.
+ * Pass `null` to fall back to `setAuthToken`.
+ */
+export function setAuthTokenProvider(
+  provider: (() => Promise<string | null>) | null,
+): void {
+  authTokenProvider = provider;
 }
 
 /**
@@ -100,8 +117,15 @@ export async function apiFetch<T>(
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...headers,
   };
-  if (authToken) {
-    requestHeaders.Authorization = `Bearer ${authToken}`;
+  // A registered provider (Cognito) wins over the static token, and is
+  // allowed to fail: a token we can't mint means the request goes out
+  // unauthenticated and the server answers 401, which is the same path
+  // an expired token would take.
+  const token = authTokenProvider
+    ? await authTokenProvider().catch(() => null)
+    : authToken;
+  if (token) {
+    requestHeaders.Authorization = `Bearer ${token}`;
   }
 
   let response: Response;

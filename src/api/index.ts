@@ -8,9 +8,16 @@ export {
   signOut,
   isSignedIn,
   getAccessToken,
+  getIdentity,
   setTokenProvider,
+  isCognitoConfigured,
+  signUp,
+  confirmSignUp,
+  resendConfirmationCode,
+  forgotPassword,
+  confirmForgotPassword,
 } from './auth';
-export type { TokenProvider } from './auth';
+export type { TokenProvider, AuthIdentity, SignUpResult } from './auth';
 
 export { postJson, getJson } from './httpClient';
 export type { RequestOptions } from './httpClient';

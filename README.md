@@ -20,10 +20,12 @@ backend's `docs/AI_API.md`:
   `/plants` prefix (`https://<api-host>/plants/v2/...`); locally, talk to
   the service directly (`http://localhost:3002/v2/...`).
 - **Auth** — every v2 endpoint requires a Cognito **access token**
-  (`Authorization: Bearer <jwt>`). `src/api/auth.ts` implements
-  username/password sign-in + automatic token refresh against the same
-  user pool as the plants v2 API; an external token source can be plugged
-  in with `setTokenProvider`.
+  (`Authorization: Bearer <jwt>`). `src/api/auth.ts` implements the whole
+  account lifecycle against the same user pool as the plants v2 API —
+  sign-up, emailed-code confirmation, sign-in, password reset and
+  automatic token refresh; an external token source can be plugged in
+  with `setTokenProvider`. Full instructions:
+  [`docs/MOBILE_API.md`](docs/MOBILE_API.md).
 - **AI endpoints** — `identifyPlant`, `suggestPlantsForArea`, and
   `generateCarePlan` in `src/api/aiClient.ts` are typed 1:1 against the
   app's domain models. Photos are sent as raw base64 with a `mediaType`
@@ -39,8 +41,13 @@ analysis and points at the local API. When the app runs on a phone or
 emulator, `localhost` is rewritten at runtime to the machine serving the
 Expo bundle, so no address fiddling is needed.
 
-There is no login UI yet; if your local API enforces Cognito auth, put a
-token in `.env.development.local` (gitignored):
+Set `EXPO_PUBLIC_COGNITO_CLIENT_ID` (plus region and pool id) and the
+app's sign-in screen creates and uses real accounts. Leave it unset and
+the app falls back to simulated local-only accounts, so the UI still
+works with no backend.
+
+To skip sign-in entirely against a local API that enforces Cognito auth,
+put a token in `.env.development.local` (gitignored):
 
 ```bash
 EXPO_PUBLIC_DEV_BEARER_TOKEN=<cognito-access-jwt>
