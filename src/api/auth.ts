@@ -21,7 +21,6 @@
  * `getAccessToken()`.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiConfig } from './config';
 import { ApiError } from './errors';
 import {
@@ -30,20 +29,15 @@ import {
   normaliseUsername,
   type CodeDeliveryDetails,
 } from './cognitoClient';
-
-const STORAGE_KEY = '@plantera/auth_tokens';
+import {
+  clearTokens,
+  readTokens,
+  writeTokens,
+  type StoredTokens,
+} from './tokenStore';
 
 /** Refresh the access token when it expires within this window. */
 const EXPIRY_MARGIN_MS = 60_000;
-
-interface StoredTokens {
-  accessToken: string;
-  /** Carries the user's profile claims (email, name); not sent to the API. */
-  idToken: string | null;
-  refreshToken: string | null;
-  /** Epoch ms after which `accessToken` is no longer valid. */
-  expiresAt: number;
-}
 
 /** Optional external source of access tokens (e.g. Amplify). */
 export type TokenProvider = () => Promise<string | null>;
@@ -117,12 +111,7 @@ async function initiateAuth(
 
 async function loadTokens(): Promise<StoredTokens | null> {
   if (cachedTokens) return cachedTokens;
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    cachedTokens = raw ? (JSON.parse(raw) as StoredTokens) : null;
-  } catch {
-    cachedTokens = null;
-  }
+  cachedTokens = await readTokens();
   return cachedTokens;
 }
 
@@ -130,9 +119,9 @@ async function saveTokens(tokens: StoredTokens | null): Promise<void> {
   cachedTokens = tokens;
   try {
     if (tokens) {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
+      await writeTokens(tokens);
     } else {
-      await AsyncStorage.removeItem(STORAGE_KEY);
+      await clearTokens();
     }
   } catch {
     // Persistence is best-effort; the in-memory copy still works.
@@ -402,6 +391,31 @@ export async function getAccessToken(): Promise<string | null> {
   }
 
   // Deduplicate concurrent refreshes.
+  if (!refreshInFlight) {
+    refreshInFlight = refreshTokens(tokens).finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  const refreshed = await refreshInFlight;
+  return refreshed?.accessToken ?? null;
+}
+
+/**
+ * Refresh the access token now, regardless of how much life it has left,
+ * and return the new one (or `null` when the session can't be renewed).
+ *
+ * The HTTP client calls this after an unexpected 401: the token looked
+ * valid locally but the server rejected it, which happens when the clock
+ * is off or the token was revoked mid-session. An external token
+ * provider owns its own refreshing, so this defers to it.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  if (customTokenProvider) return customTokenProvider();
+  if (apiConfig.devBearerToken) return null;
+
+  const tokens = await loadTokens();
+  if (!tokens) return null;
+
   if (!refreshInFlight) {
     refreshInFlight = refreshTokens(tokens).finally(() => {
       refreshInFlight = null;

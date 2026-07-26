@@ -3,97 +3,132 @@
 How the Plantera app talks to the Plants API: where to point it, how a
 user gets an account, and what the endpoints expect.
 
-The client code is in `src/api/`. Nothing outside that folder should
-call `fetch` against the API directly.
+This document tracks the backend's **Plantera Mobile — Backend Handoff**.
+Where the `plants/` directory in this repo disagrees with it, the handoff
+wins: that directory is an out-of-date snapshot of the service (see
+[§7](#7-the-plants-and-chores-snapshots)).
+
+The client code is in `src/api/`. Nothing outside that folder should call
+`fetch` against the API directly.
 
 ---
 
 ## 1. Connecting
 
-| Setting | Env var | Notes |
+| Setting | Env var | Default |
 | --- | --- | --- |
-| Base URL | `EXPO_PUBLIC_API_BASE_URL` | No trailing slash |
-| Timeout | `EXPO_PUBLIC_API_TIMEOUT_MS` | Default 90 000; the AI contract requires ≥ 60 000 |
-| Locale | `EXPO_PUBLIC_API_LOCALE` | BCP-47-ish, default `en` |
+| Base URL | `EXPO_PUBLIC_API_BASE_URL` | `http://localhost:3002` |
+| AI timeout | `EXPO_PUBLIC_API_TIMEOUT_MS` | 90 000 (floored at 60 000) |
+| Default timeout | `EXPO_PUBLIC_API_TIMEOUT_DEFAULT_MS` | 15 000 |
+| Locale | `EXPO_PUBLIC_API_LOCALE` | `en` |
 
-Two ways to reach the service:
+Public traffic goes CloudFront → nginx → the `plants-api` container.
+nginx routes by path prefix and **strips it** before proxying, so the
+`/plants` prefix belongs in the base URL and nowhere else:
 
-- **Through the public gateway** — it lives under a `/plants` prefix
-  that is stripped before the request reaches the service, so
-  `https://<api-host>/plants` + `/v2/plants` hits `/v2/plants` on the
-  container:
-  ```
-  EXPO_PUBLIC_API_BASE_URL=https://<api-host>/plants
-  ```
-- **Directly (local dev)** — no prefix, port 3002 by default:
-  ```
-  EXPO_PUBLIC_API_BASE_URL=http://localhost:3002
-  ```
-  In dev builds `localhost` is rewritten at runtime to the machine
-  serving the Expo bundle (`src/api/config.ts`), so the same value works
-  on a simulator and on a physical phone.
+```
+EXPO_PUBLIC_API_BASE_URL=https://api-dev.<domain>/plants   # gateway
+EXPO_PUBLIC_API_BASE_URL=http://localhost:3002             # direct, no prefix
+```
 
-Everything is JSON over HTTPS. `src/api/httpClient.ts` applies the
-shared conventions in one place: the `Authorization` header, the
-timeout, the `{ "error": "..." }` envelope → typed `ApiError`, and
+Confirm the exact host per environment with the backend team — it is
+Terraform-configured, not fixed. In dev builds `localhost` is rewritten
+at runtime to the machine serving the Expo bundle (`src/api/config.ts`),
+so the same value works on a simulator and on a physical phone.
+
+`src/api/httpClient.ts` applies the shared conventions in one place: the
+`Authorization` header, the timeout, the `{ "error": "..." }` envelope →
+typed `ApiError`, one refresh-and-replay on a 401, and
 retry-with-backoff for 502s and network blips.
 
-### Turning the real API on
+Two timeouts exist deliberately. AI calls need ≥ 60 s; auth and CRUD
+calls do not, and making them wait 90 s to report a stalled connection
+is a worse experience than failing fast.
 
-`EXPO_PUBLIC_AI_ANALYSIS=true` routes plant identification and
-suggestions through the API. With it unset the app runs fully local on
-on-device dummy data — useful, and the default.
+`GET /health` (unauthenticated, outside `/v2`) is exposed as
+`getHealth()` for connectivity checks. It does not check DynamoDB or the
+AI provider, so a healthy response does not promise data calls will work.
+
+### Body limits
+
+The `/v2/ai` routes accept 15 MB (base64 photos); everything else uses
+Express' 100 KB default. Over the limit →
+`413 { "error": "Request body too large" }`, surfaced as
+`ApiError.isPayloadTooLarge`.
 
 ---
 
 ## 2. Authentication
 
-Accounts live in an **AWS Cognito user pool** — the same pool the API
-verifies against. There is no custom login endpoint: the app calls
-Cognito's public IdP API directly (`src/api/cognitoClient.ts`), stores
-the resulting tokens, and sends the **access token** on every request:
+Accounts live in an **AWS Cognito user pool** — specifically
+`plantera-<environment>`, *not* the `common-users-*` pool intended for
+the future shared users service. There is no login endpoint on the API:
+the app calls Cognito's public IdP API directly
+(`src/api/cognitoClient.ts`), stores the resulting tokens, and sends the
+**access token** on every request:
 
 ```
 Authorization: Bearer <cognito-access-jwt>
 ```
 
-The server (`plants/src/middleware/cognitoAuth.ts`) verifies the RS256
-signature against the pool's JWKS and takes the token's `sub` claim as
-the user id that every row is stored against. Send the **access** token,
-not the ID token — the ID token is kept client-side only, to read the
-user's own email/name for display.
+The server verifies it with `aws-jwt-verify`, requiring
+`token_use: "access"` and a matching client id, then treats the token's
+`sub` as the record owner. **No request ever carries a user id.**
 
-Tokens are persisted in AsyncStorage and refreshed automatically about a
-minute before expiry, with concurrent refreshes de-duplicated. Callers
-just await `getAccessToken()`; a signed-in user stays signed in until
-the refresh token expires or they sign out.
+| Response | Cause |
+| --- | --- |
+| `401 { "error": "Missing or invalid Authorization header" }` | No header, or not `Bearer`-prefixed |
+| `401 { "error": "Invalid or expired token" }` | Signature, expiry, `token_use` or client-id mismatch |
 
 ### Pool requirements
 
-The build's Cognito app client **must**:
+The app client **must** be a **public** client (no secret — otherwise
+every call needs a `SECRET_HASH`, and a secret in a mobile bundle isn't
+secret) with `USER_PASSWORD_AUTH` enabled. Pool settings the client
+mirrors:
 
-- be a **public** client (no client secret — otherwise every call needs a
-  `SECRET_HASH`, and a secret in a mobile bundle isn't secret anyway);
-- have **`USER_PASSWORD_AUTH`** enabled (the sign-in flow);
-- belong to a pool with **email as a sign-in alias** and an
-  **auto-verified email attribute**, so Cognito emails the confirmation
-  code.
+| Setting | Value |
+| --- | --- |
+| Sign-in identifier | email, case-insensitive |
+| Password policy | ≥ 8 chars, ≥ 1 lowercase, ≥ 1 uppercase, ≥ 1 number; **symbols optional** |
+| Access / ID token lifetime | 1 hour |
+| Refresh token lifetime | 30 days |
+| User-existence errors | suppressed |
 
-Configure it with `EXPO_PUBLIC_COGNITO_REGION`,
-`EXPO_PUBLIC_COGNITO_USER_POOL_ID` and `EXPO_PUBLIC_COGNITO_CLIENT_ID`.
+`src/api/passwordPolicy.ts` mirrors that policy on-device so a missing
+digit is caught before a round-trip. Keep the two in sync.
 
-> **Setting `EXPO_PUBLIC_COGNITO_CLIENT_ID` is the switch.** With it,
-> the app uses real accounts. Without it, it falls back to the simulated
-> local-only accounts in `src/services/authApi.ts` — a fake token, no
-> network — so the UI stays usable in Alpha1 builds.
+Because the pool suppresses user-existence errors, sign-in and
+forgot-password deliberately do **not** reveal whether an email is
+registered — `UserNotFoundException` and `NotAuthorizedException` map to
+the same message. Do not add UI that claims "no account with that email".
+
+> **Setting `EXPO_PUBLIC_COGNITO_CLIENT_ID` is the switch.** With it, the
+> app uses real accounts. Without it, it falls back to the simulated
+> local-only accounts in `src/services/authApi.ts`, so the UI stays
+> usable in Alpha1 builds.
+
+### Token lifecycle
+
+1. Tokens are stored in the platform secure store (Keychain / Keystore)
+   via `src/api/tokenStore.ts`, one key per token — Expo's SecureStore
+   caps values at 2048 bytes and three JWTs in one blob would sit on that
+   edge. Sessions written by older builds are migrated off AsyncStorage
+   on first read and the plaintext copy is erased.
+2. The **access token** is the bearer on every call.
+3. Refresh happens automatically about a minute before expiry, with
+   concurrent refreshes de-duplicated. On an unexpected 401 the client
+   forces one refresh and replays the request once.
+4. `REFRESH_TOKEN_AUTH` returns a new access + ID token but **no** new
+   refresh token; the original is kept until it expires at 30 days.
+5. The normal sign-out button discards local tokens and revokes the
+   refresh token, best-effort. Global sign-out (revoking every device)
+   is not wired up.
 
 ### Dev escape hatch
 
-Before you have a pool, paste a token into `.env.development.local`
-(gitignored) and skip sign-in entirely:
-
 ```bash
-EXPO_PUBLIC_DEV_BEARER_TOKEN=<cognito-access-jwt>
+EXPO_PUBLIC_DEV_BEARER_TOKEN=<cognito-access-jwt>   # .env.development.local
 ```
 
 ```bash
@@ -102,14 +137,11 @@ aws cognito-idp initiate-auth --auth-flow USER_PASSWORD_AUTH \
   --query 'AuthenticationResult.AccessToken' --output text
 ```
 
-It is ignored in production builds.
+Ignored in production builds.
 
 ---
 
 ## 3. Registration
-
-Cognito emails a six-digit code that must be entered before the account
-can sign in. The full lifecycle:
 
 ```
 signUp(email, password, name?)     → code emailed
@@ -125,12 +157,12 @@ confirmForgotPassword(email, code, newPassword)  → then signIn
 ```
 
 All of it is exposed through `useAuth()` (`src/data/AuthContext.tsx`),
-which drives the UI in `src/screens/AuthScreen.tsx`:
+which drives `src/screens/AuthScreen.tsx`:
 
 ```ts
-const { signUp, confirmSignUp, pendingConfirmation, signIn } = useAuth();
+const { signUp, confirmSignUp, pendingConfirmation } = useAuth();
 
-await signUp('a@example.com', 'hunter2!', 'Ada');
+await signUp('a@example.com', 'Hunter2xy', 'Ada');
 // pendingConfirmation is now set → the screen shows the code step
 await confirmSignUp('123456');
 // signed in automatically, because the password is still in memory
@@ -146,71 +178,12 @@ Behaviours worth knowing:
 - The sign-up password is held **in memory only** so confirming can sign
   the user straight in. Confirm on a later launch and they sign in
   normally.
-- If the pool auto-confirms users, `signUp` signs in directly and no
-  code step appears.
-- `signOut` revokes the refresh token server-side, best-effort — local
-  sign-out succeeds even when offline.
+- If the pool auto-confirms, `signUp` signs in directly with no code step.
 
----
+### Error mapping
 
-## 4. Endpoint contracts
-
-All `/v2` routes require **both** a valid token and an active
-subscription (`plants/src/app.ts` mounts `cognitoAuthMiddleware` and
-`requireEntitlement` on the whole prefix — including `/v2/species`).
-
-### Implemented in this repo (`plants/`)
-
-| Method | Path | Body | Response |
-| --- | --- | --- | --- |
-| `GET` | `/v2/areas` | — | `[{ userId, id, name, createdAt }]` |
-| `POST` | `/v2/areas` | `{ id, name }` | `201 { id, name }` |
-| `DELETE` | `/v2/areas/:id` | — | `204` |
-| `GET` | `/v2/plants` | — | `[{ userId, id, name, areaId, createdAt }]` |
-| `POST` | `/v2/plants` | `{ id, name, areaId }` | `201 { id, name, areaId }` |
-| `DELETE` | `/v2/plants/:id` | — | `204` |
-| `GET` | `/v2/species` | — | full species table |
-
-`POST /webhooks/revenuecat` is unauthenticated — it is verified by HMAC
-signature inside the handler, and drives the entitlement records that
-`requireEntitlement` reads.
-
-Note the client ids are **caller-supplied** on create (`id` in the body),
-which is what lets the app keep its local records and the server's in
-sync.
-
-### AI endpoints
-
-`POST /v2/ai/identify`, `/v2/ai/suggest` and `/v2/ai/care-plan` are
-consumed by `src/api/aiClient.ts` and specified in the backend's
-`docs/AI_API.md`. They are **not** served by the `plants/` service in
-this repo — they live in a separate deployment behind the same gateway
-and the same auth.
-
-They share one per-user daily quota (default 20 calls/day); photos go up
-as raw base64 with a `mediaType` (`src/api/photo.ts`).
-
----
-
-## 5. Errors
-
-The API's envelope is always `{ "error": "..." }`, parsed into `ApiError`
-(`src/api/errors.ts`), which exposes `status` plus intent-revealing
-getters:
-
-| Status | Getter | Meaning |
-| --- | --- | --- |
-| 401 | `isAuthError` | Missing/invalid token — re-authenticate |
-| 403 | — | `Active subscription required` (entitlement gate) |
-| 413 | `isPayloadTooLarge` | Body over 15 MB — shrink the photo |
-| 422 | `isModelRefusal` | Model declined — try another photo/wording |
-| 429 | `isQuotaExceeded` | Daily AI quota; carries `used` / `limit` |
-| 502, 0 | `isRetryable` | Retried automatically with backoff |
-
-Auth failures additionally carry `ApiError.code` — the raw Cognito
-exception name, so callers can branch without matching on message text.
-The mapping (`src/api/cognitoClient.ts`) turns Cognito's uniformly-400
-responses into sensible statuses and user-safe copy:
+`ApiError.code` carries the raw Cognito exception name so callers branch
+without matching on message text.
 
 | Cognito exception | Status | Shown to the user |
 | --- | --- | --- |
@@ -218,26 +191,104 @@ responses into sensible statuses and user-safe copy:
 | `UserNotConfirmedException` | 403 | Resumes the confirmation step |
 | `UsernameExistsException` | 409 | "An account with this email already exists." |
 | `InvalidPasswordException` | 400 | Cognito's own text (it states the policy) |
-| `CodeMismatchException` | 400 | "That code isn't right." |
-| `ExpiredCodeException` | 400 | "That code has expired." |
+| `CodeMismatchException` / `ExpiredCodeException` | 400 | Re-enter, offer resend |
 | `LimitExceededException`, `TooManyRequestsException` | 429 | "Too many attempts." |
 
-"No such user" and "wrong password" deliberately collapse into one
-message so the sign-in form can't be used to discover which addresses
-have accounts.
+### The shared users-api is not live
+
+A `users/` service exists in the backend repo wrapping all of the above
+behind a REST API (`POST /v1/auth/register`, `/login`, …) on the
+`common-users-*` pool. **It is not deployed** — no ECS container, no
+nginx route. Build against Cognito directly, keep it behind the
+`src/api/auth.ts` seam, and note that migrating means moving users
+between two different pools, which is *not* transparent to the client.
 
 ---
 
-## 6. Still missing
+## 4. Endpoint contracts
 
-- **Billing is not wired.** `environment.api.baseUrl` is still the
-  placeholder `https://api.plantera.example` and
-  `environment.features.backendSync` is `false`, so subscriptions are
-  simulated on-device. Since every `/v2` route demands an active
-  entitlement, real API access needs this connected — via the RevenueCat
-  webhook that populates the entitlements table.
-- **No refresh-token rotation or MFA.** Cognito challenges
-  (`NEW_PASSWORD_REQUIRED`, MFA) are surfaced as a clear error rather
-  than handled.
-- **No OpenAPI spec**, so there is no generated client to check the
-  contracts above against.
+All `/v2` routes require a valid token. They also pass an entitlement
+gate for the `plants` product, which reads the `custom:entitlements`
+claim and is **inactive unless the server sets `ENFORCE_ENTITLEMENTS=true`**.
+It is handled already: `403 { "error": "Not entitled to this product",
+"required": "plants" }` surfaces as `ApiError.isNotEntitled` with
+`.required`.
+
+### Areas — `src/api/areasClient.ts`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/v2/areas` | `name` required → 201 |
+| `GET` | `/v2/areas` | the user's areas |
+| `GET` | `/v2/areas/:areaId` | `?includePlants=true`, optional `&plantStatus=` |
+| `PATCH` | `/v2/areas/:areaId` | partial, merged |
+| `POST` | `/v2/areas/:areaId/archive` | soft delete |
+
+There is **no hard delete**; archiving is the only removal path.
+
+### Plants — `src/api/plantsClient.ts`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/v2/plants` | `nickname` required → 201 |
+| `GET` | `/v2/plants` | `?status=planned\|planted\|removed` |
+| `GET` | `/v2/plants/:plantId` | returns **`{ plant, species }`** |
+| `PATCH` | `/v2/plants/:plantId` | partial, merged |
+| `POST` | `/v2/plants/:plantId/mark-planted` | idempotent; 400 if `removed` |
+
+Note the asymmetry: list returns `PlantItem[]`, detail returns an
+envelope. They are separate types (`PlantItem`, `PlantDetail`) on
+purpose. `PlantState` is left opaque — the handoff does not specify it.
+
+### Species — `src/api/speciesClient.ts`
+
+`GET /v2/species` (`?search=`, `?limit=` max 100, `?cursor=`) and
+`GET /v2/species/:speciesId` are **unauthenticated** — browsable before
+the user has an account and safe to cache aggressively.
+
+> **Open item.** The handoff specifies the item shape and query
+> parameters but not the list envelope. The client expects
+> `{ items, nextCursor }` and tolerates a bare array. Confirm and drop
+> the tolerance.
+
+---
+
+## 5. AI endpoints (v3)
+
+`POST /v2/ai/identify`, `/v2/ai/suggest`, `/v2/ai/care-plan`, consumed by
+`src/api/aiClient.ts`. They share one daily quota (default 20/user/day);
+`429` carries `used` / `limit`, and validation errors do not consume it.
+
+> **The client is still on the v2 response shape.** The v3 contract adds
+> a structured `care` block, `conditions` on requests, and
+> `winter` / `container` / `winterFactor` semantics. Implementing it
+> needs the current `AI_API.md`, which is not in this repo — see
+> [§6](#6-whats-not-done).
+
+---
+
+## 6. What's not done
+
+1. **AI v3 alignment.** Blocked on `AI_API.md`. The exact field names and
+   enum values (`care.*`, `conditions.*`, where `winterFactor` sits) are
+   not derivable from the handoff summary, and guessing them would
+   produce a client that silently mis-parses real responses.
+2. **Areas/plants are not yet used by the app.** The typed clients exist
+   and are tested; local storage is still the source of truth. Wiring
+   them up needs the sync-strategy decision (remote-as-backup vs
+   remote-first) — see the plan.
+3. **Billing.** `environment.api.baseUrl` is still the placeholder
+   `https://api.plantera.example` and `backendSync` is `false`, so
+   subscriptions are simulated on-device.
+4. **No OpenAPI spec**, so no codegen and no automated contract check.
+
+---
+
+## 7. The `plants/` and `chores/` snapshots
+
+Those directories are **stale copies** of the backend services. They
+disagree with the deployed contract in ways that have already misled
+analysis: they show caller-supplied ids, no PATCH or archive routes, a
+DynamoDB entitlement lookup returning `"Active subscription required"`,
+and `/v2/species` behind auth. Treat the handoff and the backend repo as
+authoritative, and do not derive client behaviour from these files.

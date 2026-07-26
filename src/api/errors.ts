@@ -21,6 +21,8 @@ export class ApiError extends Error {
    * so callers can branch on the case without matching on `message`.
    */
   readonly code?: string;
+  /** Product the entitlement gate wanted — present on its 403. */
+  readonly required?: string;
 
   constructor(
     status: number,
@@ -30,6 +32,7 @@ export class ApiError extends Error {
       limit?: number;
       isTimeout?: boolean;
       code?: string;
+      required?: string;
     },
   ) {
     super(message);
@@ -39,6 +42,7 @@ export class ApiError extends Error {
     this.limit = options?.limit;
     this.isTimeout = options?.isTimeout ?? false;
     this.code = options?.code;
+    this.required = options?.required;
   }
 
   /** 401 — missing/invalid token; the user needs to (re-)authenticate. */
@@ -49,6 +53,15 @@ export class ApiError extends Error {
   /** 429 — daily AI quota exceeded ("come back tomorrow" / upsell). */
   get isQuotaExceeded(): boolean {
     return this.status === 429;
+  }
+
+  /**
+   * 403 — the account isn't entitled to the product (`required` names
+   * it). Server-side enforcement is off by default today, so this is
+   * handled ahead of being switched on rather than in response to it.
+   */
+  get isNotEntitled(): boolean {
+    return this.status === 403;
   }
 
   /** 422 — the model refused; suggest trying a different photo/wording. */

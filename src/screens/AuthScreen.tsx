@@ -12,6 +12,12 @@ import {
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Tabs, TextField, Icon } from '../components';
 import { useAuth, useSubscription } from '../data';
+import {
+  validatePassword,
+  describePasswordProblems,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_RULE_HINT,
+} from '../api';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Auth'>;
@@ -26,7 +32,6 @@ type AuthMode = 'signIn' | 'signUp';
 type Step = 'credentials' | 'forgotEmail' | 'resetPassword';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 8;
 /** Cognito emails a six-digit code for both confirmation and reset. */
 const CODE_LENGTH = 6;
 
@@ -141,8 +146,15 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
       setEmailError('');
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setPasswordError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    // The policy applies to passwords being *set*. On sign-in the pool
+    // is the judge — an existing password predating a policy change must
+    // still get through to Cognito.
+    if (isSignUp) {
+      const result = validatePassword(password);
+      setPasswordError(result.valid ? '' : describePasswordProblems(result.problems));
+      valid = valid && result.valid;
+    } else if (!password) {
+      setPasswordError('Enter your password.');
       valid = false;
     } else {
       setPasswordError('');
@@ -221,12 +233,9 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleResetPassword = useCallback(() => {
     let valid = validateCode();
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setPasswordError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-      valid = false;
-    } else {
-      setPasswordError('');
-    }
+    const policy = validatePassword(password);
+    setPasswordError(policy.valid ? '' : describePasswordProblems(policy.problems));
+    valid = valid && policy.valid;
     if (confirmPassword !== password) {
       setConfirmError("Passwords don't match.");
       valid = false;
@@ -426,7 +435,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
         {codeField}
         <TextField
           label="New password"
-          placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+          placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
           value={password}
           onChangeText={(text) => {
             setPassword(text);
@@ -438,6 +447,11 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
           autoComplete="new-password"
           editable={!submitting}
         />
+        {!passwordError ? (
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            {PASSWORD_RULE_HINT}
+          </Text>
+        ) : null}
         <TextField
           label="Confirm new password"
           placeholder="Repeat your new password"
@@ -515,7 +529,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
           <TextField
             label="Password"
             placeholder={
-              isSignUp ? `At least ${MIN_PASSWORD_LENGTH} characters` : 'Your password'
+              isSignUp ? `At least ${PASSWORD_MIN_LENGTH} characters` : 'Your password'
             }
             value={password}
             onChangeText={(text) => {
@@ -528,6 +542,12 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
             autoComplete={isSignUp ? 'new-password' : 'current-password'}
             editable={!submitting}
           />
+
+          {isSignUp && !passwordError ? (
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              {PASSWORD_RULE_HINT}
+            </Text>
+          ) : null}
 
           {isSignUp && (
             <TextField

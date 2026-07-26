@@ -4,14 +4,16 @@
  * Applies the contract's global conventions in one place:
  * - JSON request/response bodies;
  * - `Authorization: Bearer <cognito-access-jwt>` on every call;
- * - a client-side timeout of >= 60 s (AI calls can take tens of seconds);
+ * - a client-side timeout (short by default; `/v2/ai/*` passes its own,
+ *   which the contract requires to be >= 60 s);
  * - the `{ "error": "..." }` envelope parsed into a typed `ApiError`
- *   (with `used`/`limit` on 429);
+ *   (with `used`/`limit` on 429 and `required` on the entitlement 403);
+ * - one refresh-and-replay on an unexpected 401;
  * - automatic retry with backoff for retryable failures (502 / network).
  */
 
 import { apiConfig } from './config';
-import { getAccessToken } from './auth';
+import { getAccessToken, refreshAccessToken } from './auth';
 import { ApiError } from './errors';
 
 export interface RequestOptions {
@@ -72,14 +74,18 @@ async function requestOnce<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as
-    | (T & { error?: string; used?: number; limit?: number })
+    | (T & { error?: string; used?: number; limit?: number; required?: string })
     | null;
 
   if (!response.ok) {
     throw new ApiError(
       response.status,
       payload?.error ?? `Request failed with status ${response.status}`,
-      { used: payload?.used, limit: payload?.limit },
+      {
+        used: payload?.used,
+        limit: payload?.limit,
+        required: payload?.required,
+      },
     );
   }
   if (payload === null) {
@@ -95,15 +101,32 @@ async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const retries = options.retries ?? 2;
+  let attempt = 0;
+  // A 401 buys exactly one extra attempt, and only after a refresh
+  // actually produced a new token — otherwise a server that always 401s
+  // would loop.
+  let mayRetryAuth = !options.skipAuth;
 
-  for (let attempt = 0; ; attempt++) {
+  for (;;) {
     try {
       return await requestOnce<T>(method, path, body, options);
     } catch (err) {
-      const retryable =
-        err instanceof ApiError && err.isRetryable && !err.isTimeout;
-      if (!retryable || attempt >= retries) throw err;
+      if (!(err instanceof ApiError)) throw err;
+
+      if (err.isAuthError && mayRetryAuth) {
+        mayRetryAuth = false;
+        // The token passed our local expiry check but the server
+        // rejected it (clock skew, or revoked mid-session). Force a
+        // refresh and replay once — this does not consume a backoff
+        // attempt, since nothing was throttled or overloaded.
+        const token = await refreshAccessToken().catch(() => null);
+        if (token) continue;
+        throw err;
+      }
+
+      if (!err.isRetryable || err.isTimeout || attempt >= retries) throw err;
       await delay(RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]);
+      attempt++;
     }
   }
 }
@@ -120,4 +143,13 @@ export function postJson<T>(
 /** GET a JSON response. */
 export function getJson<T>(path: string, options?: RequestOptions): Promise<T> {
   return request<T>('GET', path, undefined, options);
+}
+
+/** PATCH a partial body; the server merges it. */
+export function patchJson<T>(
+  path: string,
+  body: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  return request<T>('PATCH', path, body, options);
 }

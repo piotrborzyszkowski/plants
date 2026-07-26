@@ -79,10 +79,11 @@ export interface IdentifyPlantRequest extends PhotoFields {
 export function identifyPlant(
   request: IdentifyPlantRequest,
 ): Promise<AiCandidatesResponse> {
-  return postJson<AiCandidatesResponse>('/v2/ai/identify', {
-    locale: apiConfig.locale,
-    ...request,
-  });
+  return postJson<AiCandidatesResponse>(
+    '/v2/ai/identify',
+    { locale: apiConfig.locale, ...request },
+    { timeoutMs: apiConfig.aiTimeoutMs },
+  );
 }
 
 // ── F2: suggest ────────────────────────────────────────────────────
@@ -104,10 +105,11 @@ export interface SuggestPlantsRequest extends PhotoFields {
 export function suggestPlantsForArea(
   request: SuggestPlantsRequest,
 ): Promise<AiCandidatesResponse> {
-  return postJson<AiCandidatesResponse>('/v2/ai/suggest', {
-    locale: apiConfig.locale,
-    ...request,
-  });
+  return postJson<AiCandidatesResponse>(
+    '/v2/ai/suggest',
+    { locale: apiConfig.locale, ...request },
+    { timeoutMs: apiConfig.aiTimeoutMs },
+  );
 }
 
 // ── F3: care plan ──────────────────────────────────────────────────
@@ -155,10 +157,11 @@ export interface CarePlanResponse {
 export function generateCarePlan(
   request: CarePlanRequest,
 ): Promise<CarePlanResponse> {
-  return postJson<CarePlanResponse>('/v2/ai/care-plan', {
-    locale: apiConfig.locale,
-    ...request,
-  });
+  return postJson<CarePlanResponse>(
+    '/v2/ai/care-plan',
+    { locale: apiConfig.locale, ...request },
+    { timeoutMs: apiConfig.aiTimeoutMs },
+  );
 }
 
 /**

@@ -11,10 +11,23 @@ npm install
 npx expo start
 ```
 
+## Tests
+
+```bash
+npm test              # jest
+npm run test:coverage # with a coverage report
+npm run typecheck     # tsc --noEmit
+```
+
+Note: `npm run typecheck` also sees the stale `plants/` and `chores/`
+backend snapshots, whose dependencies are not installed here — errors
+from those paths are expected and unrelated to the app.
+
 ## Connecting to the Plants API
 
-The API client lives in `src/api/` and follows the contract in the
-backend's `docs/AI_API.md`:
+The API client lives in `src/api/`. Full instructions — connection,
+auth, registration and endpoint contracts — are in
+[`docs/MOBILE_API.md`](docs/MOBILE_API.md); the highlights:
 
 - **Base URL** — through the public gateway the service is served under a
   `/plants` prefix (`https://<api-host>/plants/v2/...`); locally, talk to
@@ -24,8 +37,12 @@ backend's `docs/AI_API.md`:
   account lifecycle against the same user pool as the plants v2 API —
   sign-up, emailed-code confirmation, sign-in, password reset and
   automatic token refresh; an external token source can be plugged in
-  with `setTokenProvider`. Full instructions:
-  [`docs/MOBILE_API.md`](docs/MOBILE_API.md).
+  with `setTokenProvider`. Tokens live in the platform secure store
+  (Keychain / Keystore).
+- **Data endpoints** — typed clients for areas, plants and the public
+  species catalog (`areasClient.ts`, `plantsClient.ts`,
+  `speciesClient.ts`). The app still stores its data locally; these are
+  the contract layer, not yet wired into the UI.
 - **AI endpoints** — `identifyPlant`, `suggestPlantsForArea`, and
   `generateCarePlan` in `src/api/aiClient.ts` are typed 1:1 against the
   app's domain models. Photos are sent as raw base64 with a `mediaType`
