@@ -18,7 +18,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
-import { useAreas } from '../data';
+import { useAreas, useAuth } from '../data';
 import type { CaptureMode, CaptureData } from '../navigation/types';
 
 // Lazy-load expo-camera — native module may not be present in Expo Go
@@ -59,6 +59,20 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const route = useRoute<any>();
 
   const { areas } = useAreas();
+  const { status: authStatus, isAuthenticated } = useAuth();
+
+  // Signed in → account overview (sign-out lives there); signed out →
+  // sign-in / sign-up modal. While the session is still being restored,
+  // do nothing rather than risk sending a user with a valid stored
+  // session to the Auth modal.
+  const handleAccount = useCallback(() => {
+    if (authStatus === 'restoring') return;
+    if (authStatus === 'signedIn') {
+      navigation.navigate('Account');
+    } else {
+      navigation.navigate('Auth');
+    }
+  }, [authStatus, navigation]);
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
@@ -865,7 +879,23 @@ export const CameraCaptureScreen: React.FC<any> = () => {
         keyboardVerticalOffset={0}
       >
         {/* App Bar — no back button (this is home) */}
-        <AppBar title="Plantera" />
+        <AppBar
+          title="Plantera"
+          rightAction={
+            <TouchableOpacity
+              onPress={handleAccount}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={isAuthenticated ? 'Your account' : 'Sign in'}
+            >
+              <Icon
+                name="account"
+                size={28}
+                color={isAuthenticated ? colors.primary : colors.textSecondary}
+              />
+            </TouchableOpacity>
+          }
+        />
 
         {/* Mode selector */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
