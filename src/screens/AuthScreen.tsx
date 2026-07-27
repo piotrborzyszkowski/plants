@@ -45,6 +45,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
     confirmSignUp,
     resendConfirmationCode,
     cancelConfirmation,
+    startConfirmation,
     forgotPassword,
     confirmForgotPassword,
   } = useAuth();
@@ -240,6 +241,14 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   }, [run, forgotPassword, email]);
 
+  const handleConfirmInstead = useCallback(() => {
+    if (!EMAIL_REGEX.test(email.trim())) {
+      setEmailError('Enter a valid email address.');
+      return;
+    }
+    startConfirmation(email.trim());
+  }, [email, startConfirmation]);
+
   const handleResetPassword = useCallback(() => {
     let valid = validateCode();
     const policy = validatePassword(password);
@@ -428,14 +437,25 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
       <View style={{ marginTop: spacing.lg }}>
         {submitRow('Send reset code', 'Sending…', handleForgotPassword)}
       </View>
+
+      {/* A password can't be reset until the account's email is
+          confirmed. That case routes here automatically, but the signal
+          it relies on is a Cognito message string — so offer the way in
+          directly, always. */}
       <View style={{ marginTop: spacing.sm }}>
         <Button
           variant="text"
-          label="Back to sign in"
-          onPress={() => goToStep('credentials')}
+          label="Never confirmed your email? Enter your code"
+          onPress={handleConfirmInstead}
           disabled={submitting}
         />
       </View>
+      <Button
+        variant="text"
+        label="Back to sign in"
+        onPress={() => goToStep('credentials')}
+        disabled={submitting}
+      />
     </Card>
   );
 

@@ -130,6 +130,15 @@ export interface AuthContextValue {
   confirmSignUp: (code: string) => Promise<void>;
   /** Email a fresh confirmation code for the pending account. */
   resendConfirmationCode: () => Promise<void>;
+  /**
+   * Jump to the confirmation step for `email` and send a code.
+   *
+   * The automatic routes into this step depend on recognising a Cognito
+   * error, and one of them can only be recognised by its message text.
+   * This is the user-driven way in, so an unconfirmed account is never a
+   * dead end even if that recognition fails.
+   */
+  startConfirmation: (email: string) => void;
   /** Abandon the confirmation step (e.g. the user backs out). */
   cancelConfirmation: () => void;
 
@@ -368,6 +377,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingConfirmation(null);
   }, []);
 
+  const startConfirmation = useCallback(
+    (email: string) => {
+      // No password is captured: the user chose this, so there is no
+      // sign-in attempt to carry credentials over from.
+      pendingPassword.current = null;
+      resumeConfirmation(email);
+    },
+    [resumeConfirmation],
+  );
+
   const forgotPassword = useCallback(
     async (email: string): Promise<ForgotPasswordOutcome> => {
       try {
@@ -419,6 +438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       confirmSignUp,
       resendConfirmationCode,
       cancelConfirmation,
+      startConfirmation,
       forgotPassword,
       confirmForgotPassword,
       signOut,
@@ -432,6 +452,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       confirmSignUp,
       resendConfirmationCode,
       cancelConfirmation,
+      startConfirmation,
       forgotPassword,
       confirmForgotPassword,
       signOut,

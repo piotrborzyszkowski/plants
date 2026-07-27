@@ -508,6 +508,47 @@ describe('password reset', () => {
     expect(result.current.pendingConfirmation).toBeNull();
   });
 
+  it('lets the user reach confirmation directly, without an error to trigger it', async () => {
+    // The escape hatch for when Cognito's wording changes and the
+    // automatic route stops recognising the case.
+    (api.resendConfirmationCode as jest.Mock).mockResolvedValue('a***@example.com');
+    const result = await renderAuth();
+
+    await act(async () => {
+      result.current.startConfirmation('ada@example.com');
+    });
+
+    expect(result.current.pendingConfirmation).toMatchObject({
+      email: 'ada@example.com',
+    });
+    expect(api.resendConfirmationCode).toHaveBeenCalledWith('ada@example.com');
+    expect(api.forgotPassword).not.toHaveBeenCalled();
+  });
+
+  it('does not sign in off a stale password after a manual confirmation', async () => {
+    // A password captured by an earlier sign-in attempt must not leak
+    // into a confirmation the user started by hand.
+    (api.signIn as jest.Mock).mockRejectedValueOnce(
+      new ApiError(403, 'Not confirmed', { code: 'UserNotConfirmedException' }),
+    );
+    const result = await renderAuth();
+    await act(async () => {
+      await result.current.signIn('ada@example.com', 'Hunter2xy');
+    });
+    act(() => result.current.cancelConfirmation());
+
+    await act(async () => {
+      result.current.startConfirmation('ada@example.com');
+    });
+    (api.signIn as jest.Mock).mockClear();
+    await act(async () => {
+      await result.current.confirmSignUp('123456');
+    });
+
+    expect(api.signIn).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('signedOut');
+  });
+
   it('propagates a genuine reset failure', async () => {
     (api.forgotPassword as jest.Mock).mockRejectedValue(
       new ApiError(429, 'Too many attempts. Please wait a moment and try again.', {
