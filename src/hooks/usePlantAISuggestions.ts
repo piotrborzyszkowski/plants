@@ -1,14 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import { getPlantSuggestions } from '../services';
 import { thinkingIndicator } from '../services/thinkingIndicator';
+import { describeSuggestionError } from './aiErrors';
 import type { PlantAISuggestion } from '../services';
 import type { CaptureData } from '../navigation/types';
 
 interface UsePlantAISuggestionsResult {
   /** AI-suggested field values, or `null` while loading / if no captureData. */
   suggestions: PlantAISuggestion | null;
-  /** `true` while the (dummy) AI call is in flight. */
+  /** `true` while the AI call is in flight. */
   isLoading: boolean;
+  /**
+   * User-facing reason the call failed, or `null`. Without this the form
+   * simply never fills in and the user is told nothing.
+   */
+  error: string | null;
 }
 
 /**
@@ -25,6 +31,7 @@ export function usePlantAISuggestions(
 ): UsePlantAISuggestionsResult {
   const [suggestions, setSuggestions] = useState<PlantAISuggestion | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
@@ -32,6 +39,7 @@ export function usePlantAISuggestions(
 
     cancelledRef.current = false;
     setIsLoading(true);
+    setError(null);
 
     thinkingIndicator
       .track(getPlantSuggestions(captureData))
@@ -42,6 +50,9 @@ export function usePlantAISuggestions(
       })
       .catch((err) => {
         console.warn('[usePlantAISuggestions] Failed to fetch suggestions:', err);
+        if (!cancelledRef.current) {
+          setError(describeSuggestionError(err));
+        }
       })
       .finally(() => {
         if (!cancelledRef.current) {
@@ -55,5 +66,5 @@ export function usePlantAISuggestions(
     };
   }, [captureData]);
 
-  return { suggestions, isLoading };
+  return { suggestions, isLoading, error };
 }

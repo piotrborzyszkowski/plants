@@ -75,12 +75,16 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const { isSubscribed } = useSubscription();
   const needsAiFetch = !suggestionParam && !!captureData && !plantIdParam;
 
-  const { suggestions: fetchedSuggestions, isLoading: fetchLoading } =
-    usePlantAISuggestions(
-      needsAiFetch && isAuthenticated && isSubscribed ? captureData : undefined,
-    );
+  const {
+    suggestions: fetchedSuggestions,
+    isLoading: fetchLoading,
+    error: fetchError,
+  } = usePlantAISuggestions(
+    needsAiFetch && isAuthenticated && isSubscribed ? captureData : undefined,
+  );
   const suggestions = suggestionParam ?? fetchedSuggestions;
   const aiLoading = suggestionParam ? false : fetchLoading;
+  const aiError = suggestionParam ? null : fetchError;
   const suggestionsApplied = useRef(false);
 
   // ── Form state ──
@@ -626,6 +630,31 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
               ]}
             >
               Getting AI suggestions…
+            </Text>
+          </View>
+        )}
+
+        {/* AI failed — say so. The form still works, just unfilled. */}
+        {aiError && (
+          <View
+            style={[
+              styles.aiBanner,
+              {
+                backgroundColor: colors.statusErrorSoft,
+                borderRadius: radii.lg,
+                padding: spacing.ms,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            <Icon name="alert" size={18} color={colors.statusError} />
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.statusError, marginLeft: spacing.sm, flex: 1 },
+              ]}
+            >
+              {aiError} You can still fill this in yourself.
             </Text>
           </View>
         )}

@@ -1,5 +1,26 @@
-import { photoUriToPayload } from '../photo';
+jest.mock(
+  'expo-image-manipulator',
+  () => {
+    const saveAsync = jest.fn(async () => ({ base64: 'CONVERTED', uri: 'file:///out.jpg' }));
+    const renderAsync = jest.fn(async () => ({ saveAsync }));
+    const manipulate = jest.fn(() => ({ renderAsync }));
+    return {
+      __esModule: true,
+      ImageManipulator: { manipulate },
+      SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
+      __mocks: { manipulate, renderAsync, saveAsync },
+    };
+  },
+  { virtual: true },
+);
+
+import { photoUriToPayload, resetPhotoModuleForTests } from '../photo';
 import { ApiError } from '../errors';
+import * as ImageManipulator from 'expo-image-manipulator';
+
+const manipulatorMocks = (ImageManipulator as unknown as {
+  __mocks: { manipulate: jest.Mock; renderAsync: jest.Mock; saveAsync: jest.Mock };
+}).__mocks;
 
 const fetchMock = jest.fn();
 global.fetch = fetchMock as unknown as typeof fetch;
@@ -39,6 +60,17 @@ beforeEach(() => {
   FakeFileReader.dataUrl = 'data:image/jpeg;base64,QUJD';
   FakeFileReader.shouldFail = false;
   mockBlob('image/jpeg');
+  resetPhotoModuleForTests();
+  manipulatorMocks.saveAsync.mockResolvedValue({
+    base64: 'CONVERTED',
+    uri: 'file:///out.jpg',
+  });
+  manipulatorMocks.renderAsync.mockResolvedValue({
+    saveAsync: manipulatorMocks.saveAsync,
+  });
+  manipulatorMocks.manipulate.mockReturnValue({
+    renderAsync: manipulatorMocks.renderAsync,
+  });
 });
 
 describe('photoUriToPayload', () => {
@@ -76,21 +108,61 @@ describe('photoUriToPayload', () => {
     expect(payload.mediaType).toBe('image/png');
   });
 
-  it('rejects an image type the API will not accept', async () => {
+  it('converts HEIC — the iPhone default — instead of rejecting it', async () => {
     mockBlob('image/heic');
+
+    await expect(photoUriToPayload('file:///IMG_0001.HEIC')).resolves.toEqual({
+      photoBase64: 'CONVERTED',
+      mediaType: 'image/jpeg',
+    });
+    expect(manipulatorMocks.manipulate).toHaveBeenCalledWith('file:///IMG_0001.HEIC');
+    expect(manipulatorMocks.saveAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ format: 'jpeg', base64: true }),
+    );
+  });
+
+  it('converts anything else the API will not take', async () => {
+    mockBlob('image/heif');
+    await expect(photoUriToPayload('file:///photo.heif')).resolves.toMatchObject({
+      mediaType: 'image/jpeg',
+    });
+  });
+
+  it('does not re-encode a format the API already accepts', async () => {
+    mockBlob('image/jpeg');
+    await photoUriToPayload('file:///photo.jpg');
+    expect(manipulatorMocks.manipulate).not.toHaveBeenCalled();
+  });
+
+  it('reports a readable error when conversion is impossible', async () => {
+    mockBlob('image/heic');
+    manipulatorMocks.renderAsync.mockRejectedValue(new Error('cannot decode'));
+
     const error = (await photoUriToPayload('file:///photo.heic').catch(
       (e) => e,
     )) as ApiError;
-
     expect(error).toBeInstanceOf(ApiError);
-    expect(error.status).toBe(400);
-    expect(error.message).toMatch(/Unsupported image type "image\/heic"/);
+    expect(error.code).toBe('UnreadablePhoto');
+    // No jargon about whitelists — something the user can act on.
+    expect(error.message).toMatch(/Couldn't read this photo/);
+    expect(error.message).toMatch(/take a new photo/);
   });
 
-  it('names the type as unknown when there is nothing to go on', async () => {
+  it('reports a readable error when the converter returns no data', async () => {
+    mockBlob('image/heic');
+    manipulatorMocks.saveAsync.mockResolvedValue({ uri: 'file:///out.jpg' });
+
+    const error = (await photoUriToPayload('file:///photo.heic').catch(
+      (e) => e,
+    )) as ApiError;
+    expect(error.code).toBe('UnreadablePhoto');
+  });
+
+  it('names the format as unknown when there is nothing to go on', async () => {
     mockBlob('');
+    manipulatorMocks.renderAsync.mockRejectedValue(new Error('cannot decode'));
     const error = (await photoUriToPayload('file:///photo').catch((e) => e)) as ApiError;
-    expect(error.message).toMatch(/"unknown"/);
+    expect(error.message).toMatch(/unknown format/);
   });
 
   it('rejects a photo over the 10 MB encoded limit', async () => {
@@ -101,6 +173,7 @@ describe('photoUriToPayload', () => {
       (e) => e,
     )) as ApiError;
     expect(error.status).toBe(400);
+    expect(error.code).toBe('PhotoTooLarge');
     expect(error.message).toMatch(/too large/i);
   });
 

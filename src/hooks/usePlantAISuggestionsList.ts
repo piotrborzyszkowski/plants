@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getPlantSuggestionsListPaginated } from '../services';
 import { thinkingIndicator } from '../services/thinkingIndicator';
+import { describeSuggestionError } from './aiErrors';
 import type { PlantAISuggestion } from '../services';
 import type { CaptureData } from '../navigation/types';
 
@@ -55,6 +56,10 @@ export function usePlantAISuggestionsList(
       .catch((err) => {
         if (!cancelledRef.current) {
           console.warn('[usePlantAISuggestionsList] Failed to fetch suggestions:', err);
+          // Without this the screen falls through to its empty state,
+          // which says "no plants found" — a wrong answer rather than a
+          // missing one.
+          setError(describeSuggestionError(err));
         }
       })
       .finally(() => {
@@ -84,9 +89,9 @@ export function usePlantAISuggestionsList(
           offsetRef.current += result.items.length;
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelledRef.current) {
-          setError("Couldn't load more plants. Please try again.");
+          setError(describeSuggestionError(err, "Couldn't load more plants."));
         }
       })
       .finally(() => {
