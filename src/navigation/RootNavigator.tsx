@@ -31,6 +31,12 @@ export const RootNavigator: React.FC = () => {
         headerTintColor: colors.primary,
         headerTitleStyle: { ...typography.h3, color: colors.text },
         headerShadowVisible: false,
+        // The back button labels itself from the previous route's title,
+        // and most screens here draw their own <AppBar> with the native
+        // header off — so they have no title to lend it and the raw route
+        // name shows through ("MainTabs"). Chevron only: nothing to leak,
+        // and it matches the screens that already use <AppBar>.
+        headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: colors.bg },
       }}
     >
