@@ -15,3 +15,5 @@ export type { AuthContextValue, AuthStatus, PendingConfirmation } from './AuthCo
 export { SubscriptionProvider, useSubscription } from './SubscriptionContext';
 export type { SubscriptionContextValue } from './SubscriptionContext';
 
+export { ConditionsProvider, useConditions } from './ConditionsContext';
+export type { ConditionsContextValue } from './ConditionsContext';

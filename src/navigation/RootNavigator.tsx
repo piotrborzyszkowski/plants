@@ -16,6 +16,7 @@ import {
   AuthScreen,
   AccountScreen,
   SubscriptionScreen,
+  ConditionsScreen,
 } from '../screens';
 import type { RootStackParamList } from './types';
 
@@ -103,6 +104,11 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="Account"
         component={AccountScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Conditions"
+        component={ConditionsScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

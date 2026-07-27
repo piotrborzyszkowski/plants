@@ -253,34 +253,91 @@ the user has an account and safe to cache aggressively.
 
 ---
 
-## 5. AI endpoints (v3)
+## 5. AI endpoints (contract v4)
 
-`POST /v2/ai/identify`, `/v2/ai/suggest`, `/v2/ai/care-plan`, consumed by
-`src/api/aiClient.ts`. They share one daily quota (default 20/user/day);
-`429` carries `used` / `limit`, and validation errors do not consume it.
+Four endpoints, consumed by `src/api/aiClient.ts` and typed in
+`src/api/aiTypes.ts`. They are not served by the `plants/` snapshot in
+this repo — they live in a separate deployment behind the same gateway
+and the same auth.
 
-> **The client is still on the v2 response shape.** The v3 contract adds
-> a structured `care` block, `conditions` on requests, and
-> `winter` / `container` / `winterFactor` semantics. Implementing it
-> needs the current `AI_API.md`, which is not in this repo — see
-> [§6](#6-whats-not-done).
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v2/ai/identify` | Identify a plant the user has — scored by `certainty` |
+| `POST /v2/ai/suggest` | Recommend plants for a spot — scored by `match` |
+| `POST /v2/ai/plant-profile` | Full care data for one chosen plant |
+| `POST /v2/ai/care-plan` | Reminder schedule for one plant |
+
+### The two-phase shape
+
+```
+identify / suggest → lean candidates → user picks one → plant-profile → full care
+```
+
+List endpoints return only what a card draws and what a filter needs.
+**Watering cadence is not in a list response** — the card carries
+`wateringNeed` for the icon, and the schedulable cadence comes from the
+profile. All four share one daily quota (default 20/user/day), so a
+profile per card would spend it on data nobody reads.
+
+`fetchPlantProfile` (`src/services/plantProfile.ts`) is cache-first,
+keyed on `botanicalName + setting + zone`: a profile depends on the plant
+and the place, never on the user, so a hit is correct rather than merely
+cheap. The backend has no profile cache yet, so this is the only one.
+
+### What the client relies on
+
+- **`outcome` is not an error.** `uncertain`, `no_plant_detected` and
+  `no_matches` arrive as HTTP 200 with an empty list and a `guidance`
+  string. `usePlantCandidates` exposes those separately from `error`, and
+  the screen renders the guidance rather than a failure.
+- **Bands come from the server**, derived there from the score, so a
+  label can never contradict its number. The client bands nothing itself.
+- **`hardiness: null` means unknown, never "not hardy."** Unknown values
+  are not filtered server-side, so every promise made on screen
+  ("pet-safe", "winter hardy") is re-checked locally — `isPetSafe` /
+  `isWinterHardy`.
+- **Photos are downsized to 2048 px on device** (`src/api/photo.ts`) —
+  roughly 10 MB down to 1.2 MB for a stock phone photo. The server
+  downsizes anyway; the saving is the user's upload time and data.
+- **`conditions` is attached to every call** from `ConditionsContext`.
+  Without it the model cannot judge hardiness and returns `null` for it.
+
+### Watering semantics
+
+`src/services/wateringSchedule.ts` handles the three fields that change
+what should actually be scheduled:
+
+- `winterFactor` multiplies the **interval**, and `0` means *suspend* —
+  never "every 0 days";
+- `establishmentWeeks` gives a newly planted specimen a denser first
+  season;
+- `rainfallSufficientWhenEstablished` means an established outdoor plant
+  needs no routine watering at all.
 
 ---
 
 ## 6. What's not done
 
-1. **AI v3 alignment.** Blocked on `AI_API.md`. The exact field names and
-   enum values (`care.*`, `conditions.*`, where `winterFactor` sits) are
-   not derivable from the handoff summary, and guessing them would
-   produce a client that silently mis-parses real responses.
-2. **Areas/plants are not yet used by the app.** The typed clients exist
+1. **The local `Plant` model is still prose.** v4 is fully structured,
+   but `Plant` keeps `watering` / `light` / `otherCare` strings and
+   `derivePlantHealth` treats an empty one as "needs attention".
+   `src/services/profileToPlant.ts` renders the structured data back into
+   sentences for storage; the profile itself is not yet persisted, so
+   re-opening a saved plant shows the prose, not the enums.
+2. **Care-plan chaining is not wired to the UI.** `generateCarePlan` and
+   `buildWateringSchedule` exist and are tested, but nothing yet calls
+   them from a screen — reminders are still created by hand.
+3. **`placement` and `constraints` are plumbed but not collected.** The
+   client sends them when given; no screen gathers a spot's sun hours or
+   a "pet-safe only" filter yet.
+4. **Areas/plants are not yet used by the app.** The typed clients exist
    and are tested; local storage is still the source of truth. Wiring
    them up needs the sync-strategy decision (remote-as-backup vs
    remote-first) — see the plan.
-3. **Billing.** `environment.api.baseUrl` is still the placeholder
+5. **Billing.** `environment.api.baseUrl` is still the placeholder
    `https://api.plantera.example` and `backendSync` is `false`, so
    subscriptions are simulated on-device.
-4. **No OpenAPI spec**, so no codegen and no automated contract check.
+6. **No OpenAPI spec**, so no codegen and no automated contract check.
 
 ---
 

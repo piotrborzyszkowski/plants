@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { ThemeProvider } from './src/theme';
-import { AuthProvider, SubscriptionProvider, DataProvider, ThinkingIndicatorProvider } from './src/data';
+import { AuthProvider, SubscriptionProvider, DataProvider, ThinkingIndicatorProvider, ConditionsProvider } from './src/data';
 import { RemindersProvider, useReminders } from './src/data/RemindersContext';
 import { RootNavigator } from './src/navigation';
 import { SplashOverlay, ThinkingBar } from './src/components';
@@ -56,6 +56,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <SubscriptionProvider>
+          <ConditionsProvider>
           <DataProvider>
             <ThinkingIndicatorProvider>
               <RemindersProvider>
@@ -70,6 +71,7 @@ export default function App() {
               </RemindersProvider>
             </ThinkingIndicatorProvider>
           </DataProvider>
+          </ConditionsProvider>
         </SubscriptionProvider>
       </AuthProvider>
     </ThemeProvider>

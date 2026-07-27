@@ -12,12 +12,13 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, Card, Button, Chip, TextField, Icon, AuthGate } from '../components';
-import { useData, useAreas, usePlant, useAuth, useSubscription } from '../data';
-import { usePlantAISuggestions } from '../hooks';
+import { useData, useAreas, usePlant, useAuth, useSubscription, useConditions } from '../data';
+import { usePlantCandidates, usePlantProfile } from '../hooks';
 import { PlantStatus } from '../models';
 import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
 import { environment } from '../config';
-import type { PlantAISuggestion } from '../services';
+import { candidateToFormValues, profileToFormValues } from '../services';
+import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AddPlant'>;
@@ -38,7 +39,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
   const plantIdParam = route.params?.plantId;
-  const suggestionParam: PlantAISuggestion | undefined = route.params?.suggestion;
+  const candidateParam: CandidateSummary | undefined = route.params?.candidate;
 
   // Area can be supplied explicitly via route param (e.g. from AreaDetail)
   // or derived from the capture flow's targetAreaId (Want-plant prefill).
@@ -73,19 +74,35 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const { isAuthenticated } = useAuth();
   const { isSubscribed } = useSubscription();
-  const needsAiFetch = !suggestionParam && !!captureData && !plantIdParam;
+  const { conditions } = useConditions();
+  const canUseAi = isAuthenticated && isSubscribed;
+  const needsAiFetch = !candidateParam && !!captureData && !plantIdParam;
 
+  // Phase one — only when the user arrived without having picked a card.
   const {
-    suggestions: fetchedSuggestions,
-    isLoading: fetchLoading,
-    error: fetchError,
-  } = usePlantAISuggestions(
-    needsAiFetch && isAuthenticated && isSubscribed ? captureData : undefined,
+    candidates,
+    isLoading: listLoading,
+    error: listError,
+    guidance,
+  } = usePlantCandidates(
+    needsAiFetch && canUseAi ? captureData : undefined,
+    conditions,
   );
-  const suggestions = suggestionParam ?? fetchedSuggestions;
-  const aiLoading = suggestionParam ? false : fetchLoading;
-  const aiError = suggestionParam ? null : fetchError;
-  const suggestionsApplied = useRef(false);
+  const candidate = candidateParam ?? candidates[0];
+
+  // Phase two — the full care profile for the one plant in play. This is
+  // where watering cadence, pruning and container sizing come from; the
+  // lean card above has none of it.
+  const {
+    profile,
+    isLoading: profileLoading,
+    error: profileError,
+  } = usePlantProfile(canUseAi ? candidate : undefined, conditions);
+
+  const aiLoading = listLoading || profileLoading;
+  const aiError = listError ?? profileError;
+  const candidateApplied = useRef(false);
+  const profileApplied = useRef(false);
 
   // ── Form state ──
 
@@ -141,18 +158,30 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // ── Apply AI suggestions once they arrive ──
 
+  // Two arrivals, in order: the lean candidate names the plant straight
+  // away, then the profile fills in the care detail when it lands.
   useEffect(() => {
-    if (!suggestions || suggestionsApplied.current) return;
-    suggestionsApplied.current = true;
+    if (!candidate || candidateApplied.current) return;
+    candidateApplied.current = true;
 
-    setName(suggestions.name);
-    setSpecies(suggestions.species);
+    const values = candidateToFormValues(candidate);
+    setName(values.name);
+    setSpecies(values.species);
     // status is NOT overwritten — deriveStatus(captureData) is the single source of truth
-    setNotes(suggestions.notes);
-    setWatering(suggestions.watering);
-    setLight(suggestions.light);
-    setOtherCare(suggestions.otherCare);
-  }, [suggestions]);
+    setNotes(values.notes);
+    setLight(values.light);
+  }, [candidate]);
+
+  useEffect(() => {
+    if (!profile || profileApplied.current) return;
+    profileApplied.current = true;
+
+    const values = profileToFormValues(profile);
+    setWatering(values.watering);
+    setLight(values.light);
+    setOtherCare(values.otherCare);
+    setNotes(values.notes);
+  }, [profile]);
 
   // ── Derived ──
 
@@ -629,7 +658,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
                 { color: colors.primary, marginLeft: spacing.sm },
               ]}
             >
-              Getting AI suggestions…
+              {profileLoading ? 'Getting care details…' : 'Finding matches…'}
             </Text>
           </View>
         )}

@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
-import { useAuth, useSubscription } from '../data';
+import { useAuth, useSubscription, useConditions } from '../data';
 import { PLAN_INFO } from '../services';
 import type { RootStackScreenProps } from '../navigation/types';
 
@@ -26,6 +26,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { user, isAuthenticated, signOut } = useAuth();
   const { subscription, isSubscribed, cancelSubscription } = useSubscription();
+  const { hasConditions } = useConditions();
   const [signingOut, setSigningOut] = useState(false);
   const [canceling, setCanceling] = useState(false);
 
@@ -266,6 +267,28 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </Card>
         )}
+
+        <Card style={{ marginTop: spacing.md }}>
+          <Text style={[typography.h3, { color: colors.text }]}>Your conditions</Text>
+          <Text
+            style={[
+              typography.bodySmall,
+              { color: colors.textSecondary, marginTop: spacing.xs },
+            ]}
+          >
+            Where your plants live — this is what lets us tell you whether
+            something will survive your winter.
+          </Text>
+          <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={hasConditions ? 'Edit conditions' : 'Set up conditions'}
+              icon="settings"
+              onPress={() => navigation.navigate('Conditions')}
+            />
+          </View>
+        </Card>
 
         <Card style={{ marginTop: spacing.md }}>
           <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>

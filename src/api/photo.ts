@@ -57,6 +57,16 @@ function mediaTypeFromUri(uri: string): PhotoMediaType | null {
  */
 const TRANSCODE_QUALITY = 0.8;
 
+/**
+ * Longest edge sent to the API.
+ *
+ * The server downsizes to 2048 anyway, so anything larger is pure upload
+ * cost: a 4032x3024 phone photo is roughly 10 MB against 1.2 MB at this
+ * size, and that difference is the user's time and mobile data. Also
+ * keeps almost everything under the 10 MB encoded limit.
+ */
+const MAX_EDGE_PX = 2048;
+
 type ImageManipulatorModule = typeof import('expo-image-manipulator');
 
 let manipulatorModule: ImageManipulatorModule | null | undefined;
@@ -87,21 +97,45 @@ export function resetPhotoModuleForTests(): void {
 }
 
 /**
- * Re-encode an image the API won't accept into JPEG, which it will.
+ * Decode an image and re-encode it as a JPEG the API will accept, no
+ * larger than {@link MAX_EDGE_PX} on its longest edge.
  *
- * The platform decoder handles HEIC/HEIF (and anything else it knows),
- * so this covers the default iPhone camera format without asking the
- * user to change a system setting.
+ * This is both the format fix and the size fix. The platform decoder
+ * handles HEIC/HEIF (the default iPhone camera format) along with
+ * anything else it knows, so the user never has to change a system
+ * setting; and downsizing here is what keeps uploads small.
+ *
+ * Only shrinks — a photo already within the limit keeps its dimensions,
+ * since upscaling would add bytes without adding detail.
  *
  * @returns the JPEG payload, or `null` when conversion isn't possible —
- *   the caller then reports the original unsupported-type error.
+ *   the caller then reports an unreadable-photo error.
  */
 async function transcodeToJpeg(uri: string): Promise<PhotoPayload | null> {
   const manipulator = loadManipulator();
   if (!manipulator) return null;
 
   try {
-    const rendered = await manipulator.ImageManipulator.manipulate(uri).renderAsync();
+    const context = manipulator.ImageManipulator.manipulate(uri);
+    // Dimensions are only known once decoded, so resizing is a second
+    // pass over the same context rather than a blind guess — and reusing
+    // the context avoids decoding the image twice.
+    const decoded = await context.renderAsync();
+    const longestEdge = Math.max(decoded.width, decoded.height);
+
+    const rendered =
+      longestEdge > MAX_EDGE_PX
+        ? await context
+            // Constrain the longer edge and let the other follow, so the
+            // aspect ratio is preserved either way round.
+            .resize(
+              decoded.width >= decoded.height
+                ? { width: MAX_EDGE_PX }
+                : { height: MAX_EDGE_PX },
+            )
+            .renderAsync()
+        : decoded;
+
     const result = await rendered.saveAsync({
       format: manipulator.SaveFormat.JPEG,
       compress: TRANSCODE_QUALITY,
@@ -125,7 +159,28 @@ async function transcodeToJpeg(uri: string): Promise<PhotoPayload | null> {
  * @throws ApiError(400) when the encoded photo exceeds the 10 MB limit or
  *   the image cannot be converted into a type the API accepts.
  */
+function ensureWithinLimit(payload: PhotoPayload): PhotoPayload {
+  if (payload.photoBase64.length > MAX_PHOTO_BASE64_BYTES) {
+    throw new ApiError(
+      400,
+      'That photo is too large. Try taking a new one, or pick a smaller file.',
+      { code: 'PhotoTooLarge' },
+    );
+  }
+  return payload;
+}
+
 export async function photoUriToPayload(uri: string): Promise<PhotoPayload> {
+  // Preferred path for every photo, not just the ones the API would
+  // reject: one decode fixes the format (HEIC) and enforces the size cap
+  // together. A stock phone photo is well over 2048 px, so skipping this
+  // for already-accepted formats would upload several megabytes the
+  // server only throws away.
+  const converted = await transcodeToJpeg(uri);
+  if (converted) return ensureWithinLimit(converted);
+
+  // No converter on this platform. Fall back to sending the file as it
+  // is, which only works when it is already a format the API accepts.
   const blobResponse = await fetch(uri);
   const blob = await blobResponse.blob();
 
@@ -134,11 +189,6 @@ export async function photoUriToPayload(uri: string): Promise<PhotoPayload> {
     ? blobType
     : mediaTypeFromUri(uri);
   if (!mediaType) {
-    // Not a format the API takes — HEIC from an iPhone, most often.
-    // Convert rather than reject: the photo itself is perfectly good.
-    const converted = await transcodeToJpeg(uri);
-    if (converted) return converted;
-
     throw new ApiError(
       400,
       `Couldn't read this photo (${blob.type || 'unknown format'}). ` +
@@ -158,13 +208,5 @@ export async function photoUriToPayload(uri: string): Promise<PhotoPayload> {
   // only the payload.
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
 
-  if (base64.length > MAX_PHOTO_BASE64_BYTES) {
-    throw new ApiError(
-      400,
-      'That photo is too large. Try taking a new one, or pick a smaller file.',
-      { code: 'PhotoTooLarge' },
-    );
-  }
-
-  return { photoBase64: base64, mediaType };
+  return ensureWithinLimit({ photoBase64: base64, mediaType });
 }

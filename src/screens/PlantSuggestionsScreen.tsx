@@ -9,124 +9,156 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Card, Chip, Button, MatchBadge, Icon, AuthGate } from '../components';
-import { useAuth, useSubscription } from '../data';
-import { usePlantAISuggestionsList } from '../hooks';
-import { scoreToMatchQuality } from '../services';
-import type { PlantAISuggestion } from '../services';
+import { useAuth, useSubscription, useConditions } from '../data';
+import { usePlantCandidates } from '../hooks';
+import { candidateBand, describeSize, describeSun, isPetSafe } from '../api';
+import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'PlantSuggestions'>;
+
+/** Water drops, from the enum — never from prose. */
+const WATERING_LABEL = {
+  low: 'Low water',
+  moderate: 'Average water',
+  high: 'Thirsty',
+} as const;
 
 export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { isAuthenticated } = useAuth();
   const { isSubscribed } = useSubscription();
+  const { conditions } = useConditions();
   const { captureData } = route.params;
-  // Suggestions are an API-backed (premium) operation — only fetch once
-  // signed in with an active subscription.
-  const { suggestions, isLoading, isLoadingMore, hasMore, error, loadMore } =
-    usePlantAISuggestionsList(isAuthenticated && isSubscribed ? captureData : undefined);
 
-  const handleSelectSuggestion = useCallback(
-    (suggestion: PlantAISuggestion) => {
-      navigation.navigate('AddPlant', { captureData, suggestion });
+  // Candidates are an API-backed (premium) operation — only fetch once
+  // signed in with an active subscription.
+  const {
+    candidates,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    guidance,
+    isEmptyResult,
+    loadMore,
+  } = usePlantCandidates(
+    isAuthenticated && isSubscribed ? captureData : undefined,
+    conditions,
+  );
+
+  const handleSelectCandidate = useCallback(
+    (candidate: CandidateSummary) => {
+      // Phase two — the full profile — is fetched on the next screen,
+      // for this one plant only.
+      navigation.navigate('AddPlant', { captureData, candidate });
     },
     [navigation, captureData],
   );
 
-  const difficultyVariant = (d?: string) => {
+  const difficultyVariant = (d: CandidateSummary['difficulty']) => {
     if (d === 'Easy') return 'ok' as const;
     if (d === 'Hard') return 'error' as const;
     return 'warn' as const;
   };
 
-  const formatSoilPh = (item: PlantAISuggestion): string | null => {
-    const parts: string[] = [];
-    if (item.soilType) {
-      parts.push(`Soil: ${item.soilType}`);
-    }
-    if (item.phMin != null && item.phMax != null) {
-      let phText = `pH: ${item.phMin}–${item.phMax}`;
-      if (item.phDescriptor) {
-        phText += ` (${item.phDescriptor})`;
-      }
-      parts.push(phText);
-    }
-    return parts.length > 0 ? parts.join(' • ') : null;
-  };
-
-  const renderSuggestionCard = ({ item }: { item: PlantAISuggestion }) => {
-    const matchQuality = scoreToMatchQuality(item.matchScore);
-    const soilPhText = formatSoilPh(item);
-
-    const accessibleLabel = [
-      item.name,
-      item.difficulty ? `difficulty ${item.difficulty}` : null,
-      matchQuality ? `Match: ${matchQuality}` : null,
-    ]
-      .filter(Boolean)
-      .join(', ');
+  const renderCandidateCard = ({ item }: { item: CandidateSummary }) => {
+    const band = candidateBand(item);
+    const sun = describeSun(item.sun);
+    // Only claim pet-safe when the data actually says so: an unknown
+    // value is never filtered out server-side (contract §5.3).
+    const petSafe = isPetSafe(item);
 
     return (
-      <Card
-        style={{ marginBottom: spacing.ms }}
-        onPress={() => handleSelectSuggestion(item)}
-      >
-        <View accessible accessibilityLabel={accessibleLabel}>
-          {/* Row 1: name + match badge */}
-          <View style={styles.topRow}>
+      <Card style={{ marginBottom: spacing.md }}>
+        <View style={{ padding: spacing.md }}>
+          {/* Row 1: name + score band */}
+          <View style={styles.headerRow}>
+            <View style={styles.flex}>
+              <Text style={[typography.h3, { color: colors.text }]}>
+                {item.identity.commonName}
+              </Text>
+              <Text
+                style={[
+                  typography.caption,
+                  { color: colors.textSecondary, fontStyle: 'italic' },
+                ]}
+              >
+                {item.identity.botanicalName}
+                {item.identity.cultivar ? ` ${item.identity.cultivar}` : ''}
+              </Text>
+            </View>
+            {band && <MatchBadge band={band} />}
+          </View>
+
+          {/* Local names — how someone recognises a plant they already know */}
+          {item.identity.alsoKnownAs.length > 0 && (
             <Text
-              style={[typography.h3, { color: colors.text, flex: 1 }]}
-              numberOfLines={1}
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
             >
-              {item.name}
+              also known as {item.identity.alsoKnownAs.join(', ')}
             </Text>
-            {matchQuality && <MatchBadge quality={matchQuality} />}
-          </View>
+          )}
 
-          {/* Row 2: difficulty + light */}
-          <View style={[styles.attributeRow, { marginTop: spacing.sm, gap: spacing.sm }]}>
-            {item.difficulty && (
-              <Chip label={item.difficulty} variant={difficultyVariant(item.difficulty)} />
+          {/* Headline — one of only two free-text fields left in v4 */}
+          <Text
+            style={[typography.body, { color: colors.text, marginTop: spacing.sm }]}
+          >
+            {item.headline}
+          </Text>
+
+          {/* Row 2: enum-driven chips */}
+          <View style={[styles.chipRow, { marginTop: spacing.ms, gap: spacing.xs }]}>
+            <Chip label={item.difficulty} variant={difficultyVariant(item.difficulty)} />
+            <Chip label={WATERING_LABEL[item.wateringNeed]} />
+            {sun && <Chip label={sun} />}
+            {item.foliageRetention === 'evergreen' && <Chip label="Evergreen" />}
+            {petSafe && <Chip label="Pet safe" variant="ok" />}
+            {item.safety.thorny && <Chip label="Thorny" variant="warn" />}
+            {/* null hardiness means unknown — show nothing at all */}
+            {item.hardiness?.survivesWinterOutdoors && (
+              <Chip
+                label={item.hardiness.borderline ? 'Hardy (protect)' : 'Winter hardy'}
+                variant={item.hardiness.borderline ? 'warn' : 'ok'}
+              />
             )}
-            {item.light ? (
-              <View style={styles.attribute}>
-                <Icon name="sun" size={14} color={colors.textSecondary} />
-                <Text
-                  style={[typography.caption, { color: colors.textSecondary, marginLeft: 4 }]}
-                  numberOfLines={1}
-                >
-                  {item.light}
-                </Text>
-              </View>
-            ) : null}
           </View>
 
-          {/* Row 3: height */}
-          {item.heightRange ? (
-            <View style={[styles.attribute, { marginTop: spacing.sm }]}>
-              <Icon name="leaf" size={14} color={colors.textSecondary} />
-              <Text
-                style={[typography.caption, { color: colors.textSecondary, marginLeft: 4 }]}
-                numberOfLines={1}
-              >
-                {item.heightRange}
-              </Text>
-            </View>
-          ) : null}
+          {/* Row 3: size */}
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.textSecondary, marginTop: spacing.ms },
+            ]}
+          >
+            {describeSize(item.size)}
+          </Text>
 
-          {/* Row 4: soil & pH */}
-          {soilPhText ? (
-            <View style={[styles.attribute, { marginTop: spacing.sm, alignItems: 'flex-start' }]}>
-              <Icon name="flask" size={14} color={colors.textSecondary} />
+          {/* Row 4: what would raise certainty (identify only) */}
+          {item.disambiguation && (
+            <View
+              style={[
+                styles.hintRow,
+                {
+                  backgroundColor: colors.primarySoft,
+                  borderRadius: radii.lg,
+                  padding: spacing.sm,
+                  marginTop: spacing.ms,
+                  gap: spacing.xs,
+                },
+              ]}
+            >
+              <Icon name="info" size={16} color={colors.primary} />
               <Text
-                style={[typography.caption, { color: colors.textSecondary, marginLeft: 4, flex: 1 }]}
-                numberOfLines={2}
+                style={[typography.caption, { color: colors.text, flex: 1 }]}
               >
-                {soilPhText}
+                {item.disambiguation}
               </Text>
             </View>
-          ) : null}
+          )}
 
           {/* Row 5: CTA */}
           <View style={[styles.footer, { marginTop: spacing.ms }]}>
@@ -135,7 +167,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
               size="sm"
               label="Add to plan"
               icon="plus"
-              onPress={() => handleSelectSuggestion(item)}
+              onPress={() => handleSelectCandidate(item)}
             />
           </View>
         </View>
@@ -195,7 +227,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
               </Text>
             )}
           </TouchableOpacity>
-        ) : suggestions.length > 0 ? (
+        ) : candidates.length > 0 ? (
           <Text
             style={[
               typography.caption,
@@ -209,6 +241,43 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
     );
   };
 
+  /**
+   * An empty list with an outcome is a *successful* answer, not a
+   * failure: the model saying "I need a clearer photo" is more useful
+   * than five wrong guesses, and `guidance` says exactly what would help.
+   */
+  const renderEmpty = () => (
+    <View style={styles.centered}>
+      <Icon
+        name={isEmptyResult ? 'info' : 'plant'}
+        size={48}
+        color={colors.textMuted}
+      />
+      <Text
+        style={[
+          typography.body,
+          {
+            color: colors.textSecondary,
+            textAlign: 'center',
+            marginTop: spacing.md,
+          },
+        ]}
+      >
+        {guidance ?? 'No suggestions found. Try adding more detail.'}
+      </Text>
+      {isEmptyResult && (
+        <View style={{ marginTop: spacing.lg }}>
+          <Button
+            variant="secondary"
+            label="Try another photo"
+            icon="camera"
+            onPress={() => navigation.goBack()}
+          />
+        </View>
+      )}
+    </View>
+  );
+
   const content = isLoading ? (
     <View style={[styles.centered, { backgroundColor: colors.bg }]}>
       <ActivityIndicator size="large" color={colors.primary} />
@@ -221,28 +290,17 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
   ) : (
     <View style={[styles.flex, { backgroundColor: colors.bg }]}>
       <FlatList
-        data={suggestions}
-        keyExtractor={(item, index) => `${item.name}-${index}`}
-        renderItem={renderSuggestionCard}
+        data={candidates}
+        keyExtractor={(item, index) => `${item.identity.botanicalName}-${index}`}
+        renderItem={renderCandidateCard}
         contentContainerStyle={{
           paddingHorizontal: spacing.md,
           paddingTop: spacing.md,
           paddingBottom: spacing.lg,
         }}
-        ListEmptyComponent={
-          <View style={styles.centered}>
-            <Icon name="plant" size={48} color={colors.textMuted} />
-            <Text
-              style={[
-                typography.body,
-                { color: colors.textSecondary, marginTop: spacing.md, textAlign: 'center' },
-              ]}
-            >
-              No suggestions found.{'\n'}You can still add a plant manually.
-            </Text>
-          </View>
-        }
-        ListFooterComponent={renderFooter}
+        ListEmptyComponent={renderEmpty()}
+        ListFooterComponent={renderFooter()}
+        showsVerticalScrollIndicator={false}
       />
     </View>
   );
@@ -267,19 +325,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
   },
-  topRow: {
+  headerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
+    gap: 8,
   },
-  attributeRow: {
+  chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
   },
-  attribute: {
+  hintRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   footer: {
     flexDirection: 'row',
@@ -289,5 +348,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'center',
   },
 });
