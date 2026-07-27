@@ -253,8 +253,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // unfinished sign-up. Resume it instead of reporting an error.
         if (error instanceof ApiError && error.code === 'UserNotConfirmedException') {
           pendingPassword.current = password;
-          setPendingConfirmation({ email: email.trim() });
-          await api.resendConfirmationCode(email).catch(() => undefined);
+          const resumed = { email: email.trim() };
+          setPendingConfirmation(resumed);
+
+          // Deliberately not awaited. The code is a courtesy side effect
+          // of resuming the sign-up, but the confirmation step is already
+          // on screen: keeping this promise pending would keep the
+          // caller's "submitting" flag set, which disables the very field
+          // the user is being asked to type into — for the whole round
+          // trip, or the full timeout when the pool is unreachable.
+          void api
+            .resendConfirmationCode(email)
+            .then((destination) => {
+              if (!destination) return;
+              // Only annotate the confirmation this call belongs to —
+              // the user may have cancelled or moved on by now.
+              setPendingConfirmation((current) =>
+                current && current.email === resumed.email
+                  ? { ...current, destination }
+                  : current,
+              );
+            })
+            .catch(() => undefined);
           return;
         }
         throw error;

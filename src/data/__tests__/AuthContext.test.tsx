@@ -305,6 +305,61 @@ describe('signIn', () => {
     expect(result.current.status).toBe('signedOut');
   });
 
+  it('resolves without waiting for the courtesy resend', async () => {
+    // Regression: the confirmation step renders as soon as
+    // pendingConfirmation is set, but the screen disables the code field
+    // while signIn is still pending. Awaiting the resend here left that
+    // field read-only for the whole round trip — the full timeout when
+    // the pool is unreachable.
+    (api.signIn as jest.Mock).mockRejectedValue(
+      new ApiError(403, 'Not confirmed', { code: 'UserNotConfirmedException' }),
+    );
+    let releaseResend: (destination: string) => void = () => {};
+    (api.resendConfirmationCode as jest.Mock).mockReturnValue(
+      new Promise<string>((resolve) => {
+        releaseResend = resolve;
+      }),
+    );
+    const result = await renderAuth();
+
+    await act(async () => {
+      await result.current.signIn('ada@example.com', 'Hunter2xy');
+    });
+
+    // Settled, and the step is up, while the resend is still in flight.
+    expect(result.current.pendingConfirmation).toEqual({ email: 'ada@example.com' });
+
+    await act(async () => {
+      releaseResend('a***@example.com');
+    });
+    expect(result.current.pendingConfirmation).toMatchObject({
+      destination: 'a***@example.com',
+    });
+  });
+
+  it('does not resurrect a confirmation the user already cancelled', async () => {
+    (api.signIn as jest.Mock).mockRejectedValue(
+      new ApiError(403, 'Not confirmed', { code: 'UserNotConfirmedException' }),
+    );
+    let releaseResend: (destination: string) => void = () => {};
+    (api.resendConfirmationCode as jest.Mock).mockReturnValue(
+      new Promise<string>((resolve) => {
+        releaseResend = resolve;
+      }),
+    );
+    const result = await renderAuth();
+
+    await act(async () => {
+      await result.current.signIn('ada@example.com', 'Hunter2xy');
+    });
+    act(() => result.current.cancelConfirmation());
+
+    await act(async () => {
+      releaseResend('a***@example.com');
+    });
+    expect(result.current.pendingConfirmation).toBeNull();
+  });
+
   it('still resumes when the resend itself fails', async () => {
     (api.signIn as jest.Mock).mockRejectedValue(
       new ApiError(403, 'Not confirmed', { code: 'UserNotConfirmedException' }),
