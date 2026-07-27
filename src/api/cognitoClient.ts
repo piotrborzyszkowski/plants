@@ -46,8 +46,23 @@ export interface CodeDeliveryDetails {
 }
 
 /**
+ * Cognito's message when a password reset is attempted for an account
+ * whose email was never verified — i.e. sign-up was never confirmed.
+ * Matched on text because the exception name it arrives under
+ * (`InvalidParameterException`) is also used for ordinary bad input.
+ */
+const UNVERIFIED_CONTACT = /no registered\/verified email or phone/i;
+
+/**
  * Map a Cognito exception name onto an HTTP status and a user-facing
  * message. Unknown names fall back to Cognito's own message.
+ *
+ * The resulting `code` is *normalised*, not always verbatim: where
+ * Cognito reports one situation under different names depending on the
+ * operation, callers get the one name that describes the situation. An
+ * unconfirmed account is the case that matters — it surfaces as
+ * `UserNotConfirmedException` whether it came from a sign-in or from a
+ * password reset, so one branch handles both.
  *
  * Sign-in failures deliberately collapse "no such user" and "wrong
  * password" into one message so the screen can't be used to test
@@ -76,6 +91,16 @@ function mapCognitoError(type: string, message: string): ApiError {
         code,
       });
     case 'InvalidParameterException':
+      // ForgotPassword against an account that never confirmed its email
+      // fails here rather than with UserNotConfirmedException, and the
+      // only thing distinguishing it is the message text. The user's real
+      // problem is an unconfirmed account, so normalise it to that — see
+      // UNVERIFIED_CONTACT.
+      if (UNVERIFIED_CONTACT.test(message)) {
+        return new ApiError(403, 'Your email address is not confirmed yet.', {
+          code: 'UserNotConfirmedException',
+        });
+      }
       return new ApiError(400, message || 'Please check the details you entered.', { code });
     case 'CodeMismatchException':
       return new ApiError(400, "That code isn't right. Please check it and try again.", {

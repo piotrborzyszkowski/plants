@@ -448,12 +448,80 @@ describe('password reset', () => {
     (api.forgotPassword as jest.Mock).mockResolvedValue('a***@example.com');
     const result = await renderAuth();
 
-    let destination: string | undefined;
+    let outcome: { destination?: string; needsConfirmation: boolean } | undefined;
     await act(async () => {
-      destination = await result.current.forgotPassword('ada@example.com');
+      outcome = await result.current.forgotPassword('ada@example.com');
     });
 
-    expect(destination).toBe('a***@example.com');
+    expect(outcome).toEqual({
+      destination: 'a***@example.com',
+      needsConfirmation: false,
+    });
+  });
+
+  it('routes an unconfirmed account to the confirmation step', async () => {
+    // Cognito refuses a reset for an unverified email, reporting it as a
+    // generic InvalidParameterException whose text is meaningless to a
+    // user. The transport normalises it; this is the behaviour that
+    // matters — confirm, don't report a failure.
+    (api.forgotPassword as jest.Mock).mockRejectedValue(
+      new ApiError(403, 'Your email address is not confirmed yet.', {
+        code: 'UserNotConfirmedException',
+      }),
+    );
+    (api.resendConfirmationCode as jest.Mock).mockResolvedValue('a***@example.com');
+    const result = await renderAuth();
+
+    let outcome: { destination?: string; needsConfirmation: boolean } | undefined;
+    await act(async () => {
+      outcome = await result.current.forgotPassword('  Ada@Example.com ');
+    });
+
+    expect(outcome).toEqual({ needsConfirmation: true });
+    expect(result.current.pendingConfirmation).toMatchObject({
+      email: 'Ada@Example.com',
+    });
+    // A fresh code goes out, so the step the user lands on is usable.
+    expect(api.resendConfirmationCode).toHaveBeenCalledWith('  Ada@Example.com ');
+  });
+
+  it('does not capture a password when resuming from a reset', async () => {
+    // There is no password to remember on this route, so confirming must
+    // not try to sign in with a stale one.
+    (api.forgotPassword as jest.Mock).mockRejectedValue(
+      new ApiError(403, 'Your email address is not confirmed yet.', {
+        code: 'UserNotConfirmedException',
+      }),
+    );
+    const result = await renderAuth();
+    await act(async () => {
+      await result.current.forgotPassword('ada@example.com');
+    });
+
+    await act(async () => {
+      await result.current.confirmSignUp('123456');
+    });
+
+    expect(api.confirmSignUp).toHaveBeenCalledWith('ada@example.com', '123456');
+    expect(api.signIn).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('signedOut');
+    expect(result.current.pendingConfirmation).toBeNull();
+  });
+
+  it('propagates a genuine reset failure', async () => {
+    (api.forgotPassword as jest.Mock).mockRejectedValue(
+      new ApiError(429, 'Too many attempts. Please wait a moment and try again.', {
+        code: 'LimitExceededException',
+      }),
+    );
+    const result = await renderAuth();
+
+    await act(async () => {
+      await expect(
+        result.current.forgotPassword('ada@example.com'),
+      ).rejects.toThrow('Too many attempts.');
+    });
+    expect(result.current.pendingConfirmation).toBeNull();
   });
 
   it('signs in with the new password once the reset completes', async () => {

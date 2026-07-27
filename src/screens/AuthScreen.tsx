@@ -197,8 +197,11 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
     return run(async () => {
       await confirmSignUp(code);
       setCode('');
-      // When the password from this session was still known the user is
-      // now signed in; otherwise they land back on the sign-in form.
+      // With the password from this session still known the user is now
+      // signed in and this screen closes, so this notice is only ever
+      // seen on the other path — arriving here from a password reset,
+      // where there was no password to remember.
+      setNotice('Your email is confirmed. You can sign in or reset your password now.');
     });
   }, [validateCode, run, confirmSignUp, code]);
 
@@ -221,12 +224,18 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
     return run(async () => {
-      const destination = await forgotPassword(email.trim());
+      const outcome = await forgotPassword(email.trim());
+      if (outcome.needsConfirmation) {
+        // Never-confirmed account: the confirmation step takes over via
+        // `pendingConfirmation`, and a code is already on its way.
+        setNotice('');
+        return;
+      }
       setStep('resetPassword');
       setPassword('');
       setConfirmPassword('');
       setNotice(
-        `We emailed a reset code to ${destination ?? email.trim()}.`,
+        `We emailed a reset code to ${outcome.destination ?? email.trim()}.`,
       );
     });
   }, [run, forgotPassword, email]);
@@ -414,6 +423,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
 
       {submitError ? banner('error', submitError, 'alert') : null}
+      {notice ? banner('info', notice, 'info') : null}
 
       <View style={{ marginTop: spacing.lg }}>
         {submitRow('Send reset code', 'Sending…', handleForgotPassword)}
@@ -568,6 +578,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
 
         {submitError ? banner('error', submitError, 'alert') : null}
+        {notice ? banner('info', notice, 'info') : null}
 
         <View style={{ marginTop: spacing.lg }}>
           {submitRow(

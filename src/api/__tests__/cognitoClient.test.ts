@@ -178,6 +178,28 @@ describe('error mapping', () => {
     expect(error.status).toBe(409);
   });
 
+  it('normalises an unverified-email reset refusal to UserNotConfirmed', async () => {
+    // ForgotPassword on a never-confirmed account arrives as a generic
+    // InvalidParameterException. Callers need it to look like what it is
+    // so one branch can handle both entry points.
+    const error = await failWith(
+      'InvalidParameterException',
+      'Cannot reset password for the user as there is no registered/verified email or phone_number',
+    );
+    expect(error.code).toBe('UserNotConfirmedException');
+    expect(error.status).toBe(403);
+    expect(error.message).toBe('Your email address is not confirmed yet.');
+  });
+
+  it('leaves ordinary bad input as InvalidParameterException', async () => {
+    const error = await failWith(
+      'InvalidParameterException',
+      "1 validation error detected: Value at 'password' failed to satisfy constraint",
+    );
+    expect(error.code).toBe('InvalidParameterException');
+    expect(error.status).toBe(400);
+  });
+
   it('falls back to the server message for unrecognised exceptions', async () => {
     const error = await failWith('SomeBrandNewException', 'something specific');
     expect(error.status).toBe(400);

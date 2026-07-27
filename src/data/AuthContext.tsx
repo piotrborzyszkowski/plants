@@ -87,6 +87,18 @@ export interface PendingConfirmation {
   destination?: string;
 }
 
+/** What happened when a password reset was requested. */
+export interface ForgotPasswordOutcome {
+  /** Masked address the reset code went to, when one was sent. */
+  destination?: string;
+  /**
+   * True when the account exists but never confirmed its email. No reset
+   * code was sent — `pendingConfirmation` is set instead, and the user
+   * needs to finish confirming before a reset is possible.
+   */
+  needsConfirmation: boolean;
+}
+
 export interface AuthContextValue {
   /** Current user, or `null` when signed out. */
   user: AuthUser | null;
@@ -121,8 +133,12 @@ export interface AuthContextValue {
   /** Abandon the confirmation step (e.g. the user backs out). */
   cancelConfirmation: () => void;
 
-  /** Start a password reset; Cognito emails a code. */
-  forgotPassword: (email: string) => Promise<string | undefined>;
+  /**
+   * Start a password reset; Cognito emails a code. An account that never
+   * confirmed its email cannot reset a password, so that case resolves
+   * with `needsConfirmation` and switches to the confirmation step.
+   */
+  forgotPassword: (email: string) => Promise<ForgotPasswordOutcome>;
   /** Finish a password reset and sign in with the new password. */
   confirmForgotPassword: (
     email: string,
@@ -239,6 +255,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ── Actions ──
 
+  /**
+   * Switch to the confirmation step for `email` and send a fresh code.
+   *
+   * Reached from two places — signing in to an unconfirmed account, and
+   * asking to reset its password — because in both the account exists
+   * and the only thing standing in the way is the unentered code.
+   */
+  const resumeConfirmation = useCallback((email: string) => {
+    const resumed = { email: email.trim() };
+    setPendingConfirmation(resumed);
+
+    // Deliberately not awaited. The code is a courtesy side effect of
+    // resuming, but the confirmation step is already on screen: keeping
+    // this promise pending would keep the caller's "submitting" flag
+    // set, which disables the very field the user is being asked to type
+    // into — for the whole round trip, or the full timeout when the pool
+    // is unreachable.
+    void api
+      .resendConfirmationCode(email)
+      .then((destination) => {
+        if (!destination) return;
+        // Only annotate the confirmation this call belongs to — the user
+        // may have cancelled or moved on by now.
+        setPendingConfirmation((current) =>
+          current && current.email === resumed.email
+            ? { ...current, destination }
+            : current,
+        );
+      })
+      .catch(() => undefined);
+  }, []);
+
   const signIn = useCallback(
     async (email: string, password: string) => {
       if (!useCognito()) {
@@ -252,35 +300,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Registered but never confirmed: not a failure, just an
         // unfinished sign-up. Resume it instead of reporting an error.
         if (error instanceof ApiError && error.code === 'UserNotConfirmedException') {
+          // Keep the password so confirming can sign them straight in.
           pendingPassword.current = password;
-          const resumed = { email: email.trim() };
-          setPendingConfirmation(resumed);
-
-          // Deliberately not awaited. The code is a courtesy side effect
-          // of resuming the sign-up, but the confirmation step is already
-          // on screen: keeping this promise pending would keep the
-          // caller's "submitting" flag set, which disables the very field
-          // the user is being asked to type into — for the whole round
-          // trip, or the full timeout when the pool is unreachable.
-          void api
-            .resendConfirmationCode(email)
-            .then((destination) => {
-              if (!destination) return;
-              // Only annotate the confirmation this call belongs to —
-              // the user may have cancelled or moved on by now.
-              setPendingConfirmation((current) =>
-                current && current.email === resumed.email
-                  ? { ...current, destination }
-                  : current,
-              );
-            })
-            .catch(() => undefined);
+          resumeConfirmation(email);
           return;
         }
         throw error;
       }
     },
-    [applyCognitoSession, applySimulatedSession],
+    [applyCognitoSession, applySimulatedSession, resumeConfirmation],
   );
 
   const signUp = useCallback(
@@ -340,9 +368,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingConfirmation(null);
   }, []);
 
-  const forgotPassword = useCallback(async (email: string) => {
-    return api.forgotPassword(email);
-  }, []);
+  const forgotPassword = useCallback(
+    async (email: string): Promise<ForgotPasswordOutcome> => {
+      try {
+        return { destination: await api.forgotPassword(email), needsConfirmation: false };
+      } catch (error) {
+        // Cognito refuses to reset a password for an account that never
+        // verified its email. Asking the user to confirm is the actual
+        // next step, so route them there instead of reporting a failure
+        // whose wording ("no registered/verified email or phone_number")
+        // tells them nothing they can act on.
+        if (error instanceof ApiError && error.code === 'UserNotConfirmedException') {
+          resumeConfirmation(email);
+          return { needsConfirmation: true };
+        }
+        throw error;
+      }
+    },
+    [resumeConfirmation],
+  );
 
   const confirmForgotPassword = useCallback(
     async (email: string, code: string, newPassword: string) => {
