@@ -114,7 +114,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
           <View style={[styles.chipRow, { marginTop: spacing.ms, gap: spacing.xs }]}>
             <Chip label={item.difficulty} variant={difficultyVariant(item.difficulty)} />
             <Chip label={WATERING_LABEL[item.wateringNeed]} />
-            {sun && <Chip label={sun} />}
+            {!!sun && <Chip label={sun} />}
             {item.foliageRetention === 'evergreen' && <Chip label="Evergreen" />}
             {petSafe && <Chip label="Pet safe" variant="ok" />}
             {item.safety.thorny && <Chip label="Thorny" variant="warn" />}
@@ -138,7 +138,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
           </Text>
 
           {/* Row 4: what would raise certainty (identify only) */}
-          {item.disambiguation && (
+          {!!item.disambiguation && (
             <View
               style={[
                 styles.hintRow,

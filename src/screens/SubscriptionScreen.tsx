@@ -122,7 +122,7 @@ export const SubscriptionScreen: React.FC<Props> = ({ navigation, route }) => {
               <Text style={[typography.h3, { color: colors.text }]}>
                 {plan === 'yearly' ? 'Yearly' : 'Monthly'}
               </Text>
-              {info.savingsLabel && (
+              {!!info.savingsLabel && (
                 <View style={{ marginLeft: spacing.sm }}>
                   <Chip label={info.savingsLabel} variant="ok" />
                 </View>

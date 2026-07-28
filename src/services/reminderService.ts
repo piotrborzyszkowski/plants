@@ -217,22 +217,36 @@ export function generateOccurrencesForReminders(
         cursor.setDate(cursor.getDate() + intervalDays);
       }
     } else if (reminder.pattern_type === 'TIMES_PER_WEEK') {
-      const timesPerWeek = reminder.times_per_week ?? 1;
-      // spread evenly across the week (backend handles this, we approximate).
-      // Clamp to >=1 so timesPerWeek > 7 can't produce a 0-day step (infinite loop).
-      const intervalDays = Math.max(1, Math.floor(7 / timesPerWeek));
-      let cursor = new Date(today);
-      while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
-        if (inSeason(cursor)) {
+      // The contract allows 1–7 (AI contract §F3); clamp rather than
+      // trust, since a stored reminder can be edited by hand.
+      const timesPerWeek = Math.min(7, Math.max(1, reminder.times_per_week ?? 1));
+
+      // Place exactly `timesPerWeek` days inside each week, spread as
+      // evenly as seven days allow. Stepping by `floor(7 / n)` instead —
+      // as this did — collapses 4, 5 and 6 times a week into a daily
+      // reminder, so the reminder would keep a cadence its own label
+      // denies.
+      const offsets = Array.from({ length: timesPerWeek }, (_, k) =>
+        Math.round((k * 7) / timesPerWeek),
+      );
+
+      for (let weekStart = 0; weekStart <= horizonDays; weekStart += 7) {
+        for (const offset of offsets) {
+          const dayIndex = weekStart + offset;
+          if (dayIndex > horizonDays) break;
+
+          const date = new Date(today);
+          date.setDate(date.getDate() + dayIndex);
+          if (!inSeason(date)) continue;
+
           occurrences.push({
             id: Crypto.randomUUID(),
             reminder_id: reminder.id,
-            date: cursor.toISOString().slice(0, 10),
+            date: date.toISOString().slice(0, 10),
             time_of_day: timeOfDay,
             status: 'pending',
           });
         }
-        cursor.setDate(cursor.getDate() + intervalDays);
       }
     }
   }

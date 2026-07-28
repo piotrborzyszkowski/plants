@@ -39,61 +39,38 @@ export interface CarePlan {
 // ── Cadence mapping ────────────────────────────────────────────────
 
 /**
- * Frequencies whose label matches what the generator actually produces.
+ * A cadence in days, in the two patterns the API defines.
  *
- * `TIMES_PER_WEEK` steps by `floor(7 / n)` days, so 4, 5 and 6 times a
- * week all generate a *daily* occurrence — a reminder that says one
- * thing and does another. Only the honest values are offered.
- */
-const TIMES_PER_WEEK_OPTIONS = [1, 2, 3, 7];
-
-/**
- * Intervals the occurrence generator can actually produce.
+ * The contract's own vocabulary decides the shape: `TIMES_PER_WEEK`
+ * carries 1–7 and covers anything up to weekly, `EVERY_N_WEEKS` covers
+ * everything longer. Both are exact at their natural values, and the
+ * occurrence generator honours the frequency as written.
  *
- * `TIMES_PER_WEEK` covers 7, 3, 2 and 1 days; `EVERY_N_WEEKS` covers
- * whole weeks. A cadence in days therefore has to be snapped to the
- * nearest one it can hit, and the caller should not pretend otherwise.
- */
-function achievableCadences(): Array<{
-  intervalDays: number;
-  pattern: Pick<CreateReminderInput, 'pattern_type' | 'every_n_weeks' | 'times_per_week'>;
-}> {
-  const options: ReturnType<typeof achievableCadences> = [];
-  for (const n of TIMES_PER_WEEK_OPTIONS) {
-    options.push({
-      intervalDays: Math.max(1, Math.floor(7 / n)),
-      pattern: { pattern_type: 'TIMES_PER_WEEK' as ReminderPatternType, times_per_week: n },
-    });
-  }
-  for (let weeks = 1; weeks <= 8; weeks += 1) {
-    options.push({
-      intervalDays: weeks * 7,
-      pattern: { pattern_type: 'EVERY_N_WEEKS' as ReminderPatternType, every_n_weeks: weeks },
-    });
-  }
-  return options;
-}
-
-/**
- * The closest schedulable pattern to a cadence in days.
- *
- * Ties go to the **less** frequent option: watering too often rots roots,
- * which is the harder mistake to recover from.
+ * A sub-weekly cadence becomes a frequency — `7 / days` — rounded to a
+ * whole number of times per week, with halves falling **down**. That
+ * bias is deliberate: five days becomes weekly rather than twice-weekly,
+ * because watering too often rots roots, which is the harder mistake to
+ * recover from.
  */
 export function cadenceToPattern(
   everyNDays: number,
 ): Pick<CreateReminderInput, 'pattern_type' | 'every_n_weeks' | 'times_per_week'> {
-  let best = achievableCadences()[0];
-  let bestError = Infinity;
+  const days = Math.max(1, Math.round(everyNDays));
 
-  for (const option of achievableCadences()) {
-    const error = Math.abs(option.intervalDays - everyNDays);
-    if (error < bestError || (error === bestError && option.intervalDays > best.intervalDays)) {
-      best = option;
-      bestError = error;
-    }
+  if (days <= 7) {
+    // 7/days is the frequency; rounding half-down keeps a 5-day cadence
+    // at once a week rather than promoting it to twice.
+    const timesPerWeek = Math.min(7, Math.max(1, Math.ceil(7 / days - 0.5)));
+    return {
+      pattern_type: 'TIMES_PER_WEEK' as ReminderPatternType,
+      times_per_week: timesPerWeek,
+    };
   }
-  return best.pattern;
+
+  return {
+    pattern_type: 'EVERY_N_WEEKS' as ReminderPatternType,
+    every_n_weeks: Math.max(1, Math.round(days / 7)),
+  };
 }
 
 // ── Establishment window ───────────────────────────────────────────

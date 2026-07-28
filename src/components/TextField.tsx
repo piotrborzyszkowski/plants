@@ -31,7 +31,11 @@ export const TextField: React.FC<TextFieldProps> = ({
 
   return (
     <View style={styles.wrapper}>
-      {label && (
+      {/* `!!` rather than a bare `&&`: an empty string is falsy but is
+          still rendered, and React Native has no way to display a string
+          outside a <Text> — on web it warns, on native it throws. The
+          callers here pass `''` for "no error" constantly. */}
+      {!!label && (
         <Text
           style={[
             typography.bodySmall,
@@ -77,7 +81,7 @@ export const TextField: React.FC<TextFieldProps> = ({
         ]}
       />
 
-      {error && (
+      {!!error && (
         <Text
           style={[
             typography.caption,

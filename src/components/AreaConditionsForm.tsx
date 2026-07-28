@@ -66,7 +66,7 @@ export const AreaConditionsForm: React.FC<Props> = ({
       <Text style={[typography.bodySmall, { color: colors.text, fontWeight: '500' }]}>
         {text}
       </Text>
-      {hint && (
+      {!!hint && (
         <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>
           {hint}
         </Text>

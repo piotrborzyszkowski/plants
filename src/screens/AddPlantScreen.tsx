@@ -677,7 +677,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         )}
 
         {/* AI failed — say so. The form still works, just unfilled. */}
-        {aiError && (
+        {!!aiError && (
           <View
             style={[
               styles.aiBanner,
@@ -714,7 +714,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderMaintenanceSection()}
 
         {/* Voice note indicator */}
-        {audioUri && (
+        {!!audioUri && (
           <View
             style={[
               styles.voiceNoteIndicator,

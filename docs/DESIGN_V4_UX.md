@@ -299,12 +299,15 @@ any screen.
 
 ## Notes from the build
 
-- **Cadence mapping was lossier than assumed.** The occurrence generator
-  steps `TIMES_PER_WEEK` by `floor(7/n)` days, so 4, 5 and 6 times a
-  week all generate a *daily* reminder. `cadenceToPattern` therefore
-  offers only the honest values (1, 2, 3, 7) and snaps a cadence in days
-  to the nearest interval it can actually keep — ties going to the less
-  frequent option, since over-watering is the harder mistake to undo.
+- **The occurrence generator did not keep its own cadence.** It stepped
+  `TIMES_PER_WEEK` by `floor(7/n)` days, so 4, 5 and 6 times a week all
+  produced a *daily* reminder. Fixed at the source: the generator now
+  places exactly `n` days inside each week, spread as evenly as seven
+  days allow, and clamps a hand-edited value to the contract's 1–7.
+  `cadenceToPattern` is therefore free to use the API's own vocabulary
+  in full — a sub-weekly cadence becomes `7 / days` rounded to a whole
+  frequency, halves falling **down** (five days is weekly, not
+  twice-weekly), and anything longer becomes `EVERY_N_WEEKS`.
 - **The landing-route effect had to be fixed.** `AppInner` navigated to
   the Reminders tab the first time `hasActiveReminders` turned true,
   not only at launch — so accepting a care plan teleported the user off
@@ -313,6 +316,11 @@ any screen.
 - **Refreshing a profile never rewrites prose silently.** The snapshot
   is replaced outright; the watering/light/other-care sentences are
   *offered*, and the user's own notes are never touched.
+- **`{someString && <JSX/>}` was rendering empty strings.** An empty
+  string is falsy but still renders, and React Native cannot display a
+  string outside a `<Text>` — on web that is a console warning, on
+  native a crash. `TextField` hit it on every render (callers pass `''`
+  for "no error"); the guards are now `!!`.
 
 ## Testing (per feature, the load-bearing cases)
 

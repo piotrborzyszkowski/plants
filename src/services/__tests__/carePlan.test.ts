@@ -65,26 +65,45 @@ beforeEach(() => {
 
 describe('cadenceToPattern', () => {
   it.each([
-    [7, { pattern_type: 'TIMES_PER_WEEK', times_per_week: 1 }],
-    [3, { pattern_type: 'TIMES_PER_WEEK', times_per_week: 2 }],
     [1, { pattern_type: 'TIMES_PER_WEEK', times_per_week: 7 }],
+    [2, { pattern_type: 'TIMES_PER_WEEK', times_per_week: 3 }],
+    [3, { pattern_type: 'TIMES_PER_WEEK', times_per_week: 2 }],
+    [7, { pattern_type: 'TIMES_PER_WEEK', times_per_week: 1 }],
     [14, { pattern_type: 'EVERY_N_WEEKS', every_n_weeks: 2 }],
-  ])('maps %s days onto a pattern that generates that interval', (days, expected) => {
+    [30, { pattern_type: 'EVERY_N_WEEKS', every_n_weeks: 4 }],
+  ])('maps a %s-day cadence onto the API pattern for it', (days, expected) => {
     expect(cadenceToPattern(days)).toMatchObject(expected);
   });
 
-  it('never labels a reminder with a frequency it will not keep', () => {
-    // "4 times a week" generates a daily occurrence, so it is never
-    // offered — the label would contradict the reminder's own behaviour.
-    for (let days = 1; days <= 30; days += 1) {
+  it('stays inside the range the contract allows', () => {
+    for (let days = 1; days <= 60; days += 1) {
       const pattern = cadenceToPattern(days);
-      expect([1, 2, 3, 7, undefined]).toContain(pattern.times_per_week);
+      if (pattern.times_per_week != null) {
+        expect(pattern.times_per_week).toBeGreaterThanOrEqual(1);
+        expect(pattern.times_per_week).toBeLessThanOrEqual(7);
+      }
+      if (pattern.every_n_weeks != null) {
+        expect(pattern.every_n_weeks).toBeGreaterThanOrEqual(1);
+      }
     }
   });
 
-  it('rounds an unreachable cadence towards the less frequent option', () => {
-    // 5 days sits exactly between the schedulable 3 and 7. Watering too
-    // often rots roots, so the tie goes to the wider interval.
+  it('sets exactly one of the two cadence fields', () => {
+    // The unused one must be absent — the contract pairs each pattern
+    // type with its own field and nulls the other.
+    for (const days of [1, 4, 7, 8, 21]) {
+      const pattern = cadenceToPattern(days);
+      const set = [pattern.times_per_week, pattern.every_n_weeks].filter(
+        (v) => v != null,
+      );
+      expect(set).toHaveLength(1);
+    }
+  });
+
+  it('rounds a half-step down, towards watering less often', () => {
+    // 5 days is 1.4 times a week. Rounding up would water a plant that
+    // wants it every 5 days every 3½ — and root rot is harder to undo
+    // than a day of thirst.
     expect(cadenceToPattern(5)).toMatchObject({
       pattern_type: 'TIMES_PER_WEEK',
       times_per_week: 1,
@@ -118,8 +137,9 @@ describe('establishment reminder', () => {
       true,
       new Date('2026-06-10T00:00:00Z'),
     );
-    // 10 days settled → 5 days establishing → the nearest schedulable.
+    // 10 days settled → 5 days while establishing.
     expect(reminder).toMatchObject(cadenceToPattern(5));
+    expect(reminder!.description).toMatch(/every 5 days/);
   });
 
   it('wraps a window that crosses year-end', () => {
