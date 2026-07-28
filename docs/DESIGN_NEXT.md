@@ -1,0 +1,252 @@
+# Design: compass rose, photos everywhere, real analysis, and the unsent fields
+
+Four features, planned together because three of them feed the fourth:
+an area's photo and aspect are exactly the request fields the API is not
+receiving today. Design only — nothing here is implemented yet.
+
+| # | Feature | Depends on |
+|---|---|---|
+| 1 | Compass rose direction picker | — |
+| 2 | Photos on areas (and durable photo storage) | — |
+| 3 | Analyze-with-camera wired to the AI | 2 (storage), 4 (request assembly) |
+| 4 | Send everything the API consumes | 2 (area photo) |
+
+---
+
+## 1. Compass rose — "which way does it face?"
+
+### What replaces what
+
+The 8-chip row (`N NE E SE S SW W NW`) in `AreaConditionsForm` becomes a
+**`CompassRose`** component, used for both `sunDirection` (outdoor) and
+`windowDirection` (indoor). Chips answer the question but read like a
+settings form; a rose reads like the actual question — "stand in the
+spot, which way are you looking?"
+
+### Visual design
+
+A circular dial, ~200 px, drawn with `react-native-svg` (new dependency,
+`npx expo install react-native-svg` — the Expo-blessed version):
+
+- **Ring** in `colors.border`, soft `colors.surfaceVariant` fill.
+- **Eight petals** — the classic star shape: long kite-shaped points for
+  N/E/S/W, shorter ones for the diagonals, alternating fill tones the
+  way a printed rose alternates. Unselected petals in muted greens
+  (`primarySoft` / `surfaceVariant`); the **selected petal** filled
+  `colors.primary` with its letter in white.
+- **Letters** at the tips (N, NE, …), `typography.caption`; N slightly
+  emphasised, as on a real compass.
+- **Centre cap**: small circle showing the current selection ("SW"), or
+  "?" when unset.
+- Selection animates with a short spring on the petal scale — one
+  `Animated.Value`, no library.
+
+### Behaviour
+
+- Tap a petal (or its letter) to select; tap the selected petal again to
+  **clear** — aspect is optional in the contract, so "I don't know" must
+  stay reachable. A "Not sure" text button below the dial does the same,
+  discoverable for people who won't guess the toggle.
+- Each petal is an `accessibilityRole="button"` with a full label
+  ("South-west"), state `selected` — the SVG is decorative; the touch
+  targets are real.
+- The sun-path hint: for outdoor use, a small sun glyph sits outside the
+  ring at the selected direction's arc position, reinforcing "this is
+  where your light comes from". Omitted indoors.
+
+### Where it lands
+
+- `AreaConditionsForm` — replaces both direction chip rows. The
+  `fields="required"` (just-in-time) variant keeps the rose too; it is
+  no bigger than two rows of chips.
+- Everything downstream (`areaToPlacement`, storage) is untouched — the
+  value is still a `CompassPoint`.
+
+---
+
+## 2. Photos for areas — and photo storage done properly
+
+### The latent bug this fixes first
+
+`Area.photoUri` already exists and AreaDetail already renders it; no UI
+sets it. But before adding one: **every photo in the app is stored as a
+temporary URI.** Camera captures and gallery picks land in the OS cache
+directory, and both platforms purge that cache — a plant's photo can
+silently vanish weeks later. Adding area photos on the same foundation
+would double the bug.
+
+So the base layer is a small **`photoStore`** service
+(`expo-file-system`, new dependency):
+
+- `persistPhoto(tempUri) → permanentUri` — copies into
+  `documentDirectory/photos/<uuid>.jpg` and returns the durable URI.
+- `deletePhoto(uri)` — best-effort removal when a photo is replaced or
+  its owner is deleted (plants on delete; areas on photo change).
+- Every write path that stores a photo URI goes through it: the capture
+  flow, the analysis flow, the new area CTA. Existing stored temp URIs
+  are dev data; schema stays at 3 and nothing migrates.
+
+### The area photo CTA
+
+One shared **`PhotoPickerField`** component (camera + gallery via
+`expo-image-picker`, which is already a dependency — using the picker's
+own camera screen keeps this to one component with no permission
+choreography of our own):
+
+- **Add-area modal**: below the description field, a slim optional row —
+  dashed-border thumbnail placeholder, "Add a photo" with camera and
+  gallery icons. Skippable without a glance.
+- **AreaDetail hero**: with no photo, the placeholder grid icon gains a
+  centred "Add photo" button. With one, an edit affordance in the hero's
+  corner (replace / remove).
+- **AddPlant (manual path)**: the same field replaces the static
+  photo-or-icon square, so a hand-added plant can get a photo without
+  going through the capture flow. Capture-flow plants keep their photo
+  as today, now persisted via `photoStore`.
+
+The photo is worth more than decoration — see §4: an area's photo
+becomes the `photoBase64` of its suggest requests.
+
+---
+
+## 3. Analyze with camera — the real thing
+
+### What exists
+
+`AnalysisScreen` already has the full flow shell — camera, preview,
+processing, results — but the gallery button is a dead icon, and the
+"analysis" is `generateMockAnalysis`, hardcoded sentences. The legacy
+per-plant backend analyze endpoint is a stub, and v4 has **no health
+diagnosis endpoint** — so the plan wires what the contract genuinely
+offers, and names the gap honestly.
+
+### The flow, rewired
+
+1. **Capture parity with Home**: gallery button gets
+   `launchImageLibraryAsync` (same pattern as `CameraCaptureScreen`);
+   camera stays. Either path → preview → confirm.
+2. **Gate like every AI flow**: `AuthGate` + subscription; the mock
+   remains the `aiAnalysis=false` path, so local dev keeps working.
+3. **On confirm, call `identifyPlant`** with:
+   - the new photo (via the existing `photoUriToPayload` pipeline);
+   - a `textNote` naming what we believe it is — *"This is my
+     Lavandula angustifolia 'Hidcote'; assess its condition from the
+     photo"* — built from `plant.identity` when present, else
+     name/species;
+   - `conditions`, and the plant's area name/description (§4 assembly).
+4. **Results screen renders real data**:
+   - **Identity check.** If the top candidate agrees with the stored
+     identity, a quiet confirmation with the certainty band. If it
+     *disagrees*, that is the headline — "This looks like X, not Y" —
+     with a CTA to accept the correction (updates `identity`, refetches
+     the profile, keeps overrides). Misidentified plants get wrong care;
+     this is the screen where that gets caught.
+   - **Observations** = candidate `headline` + `disambiguation` +
+     `guidance` (for `uncertain` / `no_plant_detected` outcomes, as
+     200-states with the photo retake CTA, never an error).
+   - **Suggestions** = the profile's `commonProblems` and the watering
+     qualifiers (winter stop, establishment) — the things worth checking
+     against a photo of the actual plant.
+   - **No profile yet?** (plant added manually, then analyzed): offer
+     "Get care details" — fetch the profile for the confirmed identity,
+     store the snapshot, and the plant graduates into the full AI loop
+     (care sections, care-plan offer).
+5. **Accept** appends the photo (persisted via `photoStore`), updates
+   notes with the dated summary line as today, and applies any accepted
+   identity/profile change. Cancel writes nothing.
+6. Quota (429), timeout and offline go through `describeSuggestionError`
+   like every other AI call. The call costs 1 AI check and the confirm
+   button says so.
+
+### Named gap (backend ask)
+
+True health assessment — "the leaf yellowing suggests overwatering" —
+needs a diagnosis endpoint; identify can only say what the plant is and
+how sure it is. The results screen is designed so a future
+`/v2/ai/diagnose` drops into the Observations slot without reshaping the
+screen. Worth raising with the backend team; the legacy stub suggests it
+was always intended.
+
+---
+
+## 4. Send everything the API consumes
+
+Inventory of fields the contract accepts that we never send, and what to
+do with each:
+
+| Field | Endpoint(s) | Today | Plan |
+|---|---|---|---|
+| `photoBase64` (area photo) | suggest | never sent | With a `targetAreaId`, attach the **area's photo** — the contract says a suggest photo shows the *area*, and after §2 we have one. Downsized through the existing pipeline. |
+| `placement` | plant-profile | never sent | When the plant has an area with complete conditions, send `areaToPlacement(area.conditions)` — the profile then describes the plant *in that spot*. Cache key gains a placement signature (below). |
+| `areaName` / `areaDescription` | identify (analyze path) | only capture flow | The analyze flow (§3) passes the plant's area context. |
+| `area` | care-plan | ✅ sent | Now carries `conditions` and (after §2) the photo URI — strip the local URI before sending; the API has no use for a `file://` path. |
+| `soilPh`, `drainage`, `coastal` | conditions | only via interpret | Three optional chip rows on the manual conditions form ("Adjust details"). The describe-it path already fills them; the form shouldn't silently drop them on a manual edit — prefill from the interpreted result, as the zone already does. |
+| `winterMinC` / `summerMaxC` | conditions | only via interpret | Display + edit on the confirm step; no new form row (interpret fills them, and a wrong manual value is worse than none). |
+| `voiceTranscript` | identify / suggest | never — audio is recorded but not transcribed | **Deferred, explicitly.** The API takes transcripts only; on-device speech-to-text is a new capability (no Expo module in the project), not a request-assembly fix. The recorded note keeps being stored. |
+| `constraints` | suggest | never | Still deferred by earlier decision — unchanged. |
+
+### Profile cache key with placement
+
+`plantProfileCacheKey` is `botanicalName|setting|zone`. A profile
+fetched *with* a placement is more specific than that key, so two spots
+in one garden would wrongly share it. The key gains a compact placement
+signature when one is sent — `…|sw6` (aspect + sun hours), nothing when
+not. A cache miss on a newly-detailed area is correct behaviour, not
+waste: the answer genuinely differs.
+
+### "Area location — or the whole garden?"
+
+Both exist, and they are different fields:
+
+- **Whole garden** = `conditions.regionName` — already collected (typed
+  on the form, filled by interpret) and already sent on every call.
+- **Per area** = `areaName` + `areaDescription` + `placement` — sent on
+  suggest today; §3 and §4 extend them to identify-analyze and
+  plant-profile.
+- The backend `AreaItem.location` field belongs to the (unused) remote
+  areas API, not the AI contract — nothing to do until the sync work.
+
+The one genuinely missing structure is **multiple locations** (home +
+allotment): the app holds a single `LocalConditions`. That is the
+handoff's "model it as a list from the start" recommendation and a
+schema change with UI (a location switcher); it is deliberately **not**
+in this wave — it deserves its own design rather than riding along.
+
+---
+
+## Sequencing
+
+1. **§2 photoStore** first — smallest, fixes a real bug, and §2/§3 both
+   sit on it.
+2. **§1 compass rose** — independent, purely visual, no data changes.
+3. **§4 request assembly** — placement-to-profile, area photo to
+   suggest, conditions form additions.
+4. **§3 analysis** last — it consumes §2 (persist the photo) and §4 (the
+   request context builder).
+
+## Testing (the load-bearing cases)
+
+- **photoStore**: persist copies out of cache and returns a
+  `documentDirectory` URI; delete tolerates an already-missing file;
+  replacing an area photo deletes the old one.
+- **CompassRose**: selection round-trips the `CompassPoint` union; tap
+  again clears to undefined; every petal has an accessibility label.
+- **Analysis**: identity mismatch surfaces the correction CTA and
+  accepting it refetches the profile; `no_plant_detected` renders
+  guidance with retake, never an error; nothing is written on cancel;
+  mock path still runs with `aiAnalysis=false`.
+- **Request assembly**: suggest with a target area attaches its photo;
+  profile request carries placement iff the area's conditions are
+  complete; cache key differs with vs. without placement; care-plan
+  `area` payload contains no `file://` URI.
+
+## Open decisions
+
+1. **Rose size vs. reachability** — 200 px centred is comfortable on a
+   phone; confirm it doesn't crowd the just-in-time card on the suggest
+   screen (fallback: slightly smaller rose there, same component).
+2. **Identity-correction default** in §3: proposed as *ask* (CTA, not
+   automatic) even at `very_high` certainty, consistent with "never
+   automatic". Cheap to flip later.
+3. **`react-native-svg` dependency** — assumed acceptable. If not, the
+   rose can be built from rotated Views at some cost in prettiness.
