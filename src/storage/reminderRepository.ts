@@ -13,6 +13,7 @@ import type {
   UpdateReminderInput,
 } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
+import { ensureCurrentSchema } from './schemaVersion';
 
 const REMINDERS_KEY = 'reminders';
 const OCCURRENCES_KEY = 'reminder_occurrences';
@@ -20,18 +21,24 @@ const OCCURRENCES_KEY = 'reminder_occurrences';
 // ──────────────────────── Helpers ────────────────────────────────
 
 async function readReminders(): Promise<Reminder[]> {
+  // Data written at another schema version is dropped rather than read
+  // back at the wrong shape.
+  await ensureCurrentSchema();
   return (await getItem<Reminder[]>(REMINDERS_KEY)) ?? [];
 }
 
 async function writeReminders(reminders: Reminder[]): Promise<void> {
+  await ensureCurrentSchema();
   await setItem(REMINDERS_KEY, reminders);
 }
 
 async function readOccurrences(): Promise<ReminderOccurrence[]> {
+  await ensureCurrentSchema();
   return (await getItem<ReminderOccurrence[]>(OCCURRENCES_KEY)) ?? [];
 }
 
 async function writeOccurrences(occurrences: ReminderOccurrence[]): Promise<void> {
+  await ensureCurrentSchema();
   await setItem(OCCURRENCES_KEY, occurrences);
 }
 
@@ -63,6 +70,28 @@ export async function createReminder(input: CreateReminderInput): Promise<Remind
   all.push(reminder);
   await writeReminders(all);
   return reminder;
+}
+
+/**
+ * Create several reminders in one write.
+ *
+ * Used by the care plan, where a half-inserted plan is worse than none:
+ * the user accepted *a schedule*, not a subset of one. One read and one
+ * write make the batch all-or-nothing.
+ */
+export async function createReminders(
+  inputs: CreateReminderInput[],
+): Promise<Reminder[]> {
+  const now = new Date().toISOString();
+  const reminders: Reminder[] = inputs.map((input) => ({
+    id: Crypto.randomUUID(),
+    ...input,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  const all = await readReminders();
+  await writeReminders([...all, ...reminders]);
+  return reminders;
 }
 
 export async function updateReminder(

@@ -13,6 +13,7 @@
 import { environment } from '../config';
 import { getPlantProfile, plantProfileCacheKey } from '../api';
 import type { CandidateSummary, LocalConditions, PlantProfile } from '../api';
+import type { PlantCareSnapshot } from '../models';
 import { getCachedProfile, putCachedProfile } from '../storage/profileCache';
 
 /** Where a profile came from — useful for showing "cached" vs a spinner. */
@@ -53,6 +54,46 @@ export async function fetchPlantProfile(
   await putCachedProfile(key, response.profile).catch(() => undefined);
 
   return { profile: response.profile, fromCache: false };
+}
+
+/**
+ * Wrap a profile as the snapshot stored on a plant.
+ *
+ * The conditions key is recorded alongside so a later change of climate
+ * zone or setting can be spotted: the advice was true *for that place*,
+ * and saying so is the difference between stale data and wrong data.
+ */
+export function buildCareSnapshot(
+  profile: PlantProfile,
+  conditions?: LocalConditions | null,
+): PlantCareSnapshot {
+  return {
+    schemaVersion: 4,
+    profile,
+    fetchedAt: new Date().toISOString(),
+    conditionsKey: plantProfileCacheKey(
+      profile.identity.botanicalName,
+      conditions ?? undefined,
+    ),
+  };
+}
+
+/**
+ * Whether a snapshot was taken under conditions the user no longer has.
+ *
+ * A cache hit from a *different* place is exactly what this catches —
+ * the profile is still internally consistent, it just describes
+ * somewhere else.
+ */
+export function isSnapshotStale(
+  snapshot: PlantCareSnapshot,
+  conditions?: LocalConditions | null,
+): boolean {
+  const current = plantProfileCacheKey(
+    snapshot.profile.identity.botanicalName,
+    conditions ?? undefined,
+  );
+  return current !== snapshot.conditionsKey;
 }
 
 // ── Dummy profile (Alpha1) ─────────────────────────────────────────

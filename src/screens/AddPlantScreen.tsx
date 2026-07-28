@@ -17,7 +17,7 @@ import { usePlantCandidates, usePlantProfile } from '../hooks';
 import { PlantStatus } from '../models';
 import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
 import { environment } from '../config';
-import { candidateToFormValues, profileToFormValues } from '../services';
+import { buildCareSnapshot, candidateToFormValues, profileToFormValues } from '../services';
 import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
@@ -265,17 +265,30 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           voiceNoteUris: audioUri ? [audioUri] : [],
           quantityMode,
           quantity: resolvedQuantity,
+          // Keep the structured profile, not just the sentences it was
+          // rendered into: the reminder schedule is built from fields
+          // (winterFactor, establishmentWeeks) that prose cannot carry.
+          ...(profile ? { care: buildCareSnapshot(profile, conditions) } : {}),
+          ...(profile?.identity ?? candidate?.identity
+            ? { identity: profile?.identity ?? candidate?.identity }
+            : {}),
         };
 
         const plant = await addPlant(input);
-        navigation.replace('PlantDetail', { plantId: plant.id, justAdded: true });
+        navigation.replace('PlantDetail', {
+          plantId: plant.id,
+          justAdded: true,
+          // The care plan needs the profile, so only offer it when one
+          // was actually stored.
+          offerCarePlan: !!profile,
+        });
       }
     } catch (error) {
       console.error(`[AddPlant] ${isEditMode ? 'Update' : 'Save'} failed:`, error);
       setSaving(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, species, status, areaId, notes, watering, light, otherCare, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation]);
+  }, [name, species, status, areaId, notes, watering, light, otherCare, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation, profile, candidate, conditions]);
 
   // ── Section: Photo & Name ──
 

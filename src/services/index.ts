@@ -1,10 +1,23 @@
 export { getCandidates, getCandidatesPaginated, getTopCandidate, isEmptyOutcome } from './aiSuggestions';
 export type { CandidateResult, PaginatedCandidatesResult } from './aiSuggestions';
 
-export { fetchPlantProfile } from './plantProfile';
+export { fetchPlantProfile, buildCareSnapshot, isSnapshotStale } from './plantProfile';
 export type { ProfileResult } from './plantProfile';
 
+export {
+  buildCarePlan,
+  buildEstablishmentReminder,
+  cadenceToPattern,
+} from './carePlan';
+export type { CarePlan } from './carePlan';
+
 export { buildWateringSchedule, isOutdoors, suspendsInWinter } from './wateringSchedule';
+export {
+  buildCareSections,
+  buildSeasonStrip,
+  establishmentWeeksLeft,
+} from './careSections';
+export type { CareSection, CareLine, CareTone } from './careSections';
 export {
   candidateToFormValues,
   profileToFormValues,
@@ -14,6 +27,14 @@ export {
   describeCadence,
 } from './profileToPlant';
 export type { WateringSchedule, WateringPhase } from './wateringSchedule';
+
+export {
+  areaToPlacement,
+  hasCompletePlacement,
+  missingPlacementFields,
+  settingsConflict,
+  PLACEMENT_FIELD_LABEL,
+} from './areaPlacement';
 
 export { thinkingIndicator, ThinkingIndicatorService } from './thinkingIndicator';
 export type { ThinkingListener, TrackOptions } from './thinkingIndicator';

@@ -21,17 +21,23 @@ function AppInner({
   navigationRef: React.RefObject<NavigationContainerRef<RootStackParamList> | null>;
   splashDone: boolean;
 }) {
-  const { hasActiveReminders } = useReminders();
+  const { hasActiveReminders, loading } = useReminders();
   const [initialRouteHandled, setInitialRouteHandled] = useState(false);
 
-  // Navigate to Reminders tab on first load if user has active reminders
+  // Land on the Reminders tab when the user already has reminders.
+  //
+  // The decision is taken once, as soon as the first load resolves, and
+  // latched either way — otherwise the effect stays armed for a user who
+  // launched with none, and the first reminder they create later (say,
+  // by accepting a care plan) teleports them out of whatever screen they
+  // were on.
   useEffect(() => {
-    if (!splashDone || initialRouteHandled) return;
+    if (!splashDone || initialRouteHandled || loading) return;
+    setInitialRouteHandled(true);
     if (hasActiveReminders && navigationRef.current) {
-      setInitialRouteHandled(true);
       navigationRef.current.navigate('MainTabs', { screen: 'Reminders' });
     }
-  }, [splashDone, hasActiveReminders, initialRouteHandled, navigationRef]);
+  }, [splashDone, loading, hasActiveReminders, initialRouteHandled, navigationRef]);
 
   // Handle notification taps → deep-link to plant reminders
   useEffect(() => {

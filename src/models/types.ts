@@ -6,6 +6,11 @@
  * replaced with structured enums without rewriting the storage layer.
  */
 
+// `aiTypes` is a pure type module with no imports of its own, so reusing
+// its vocabulary here costs nothing at runtime and keeps one definition
+// of a compass point / a care profile rather than two that can drift.
+import type { CompassPoint, PlantIdentity, PlantProfile } from '../api/aiTypes';
+
 // ──────────────────────────── Enums ──────────────────────────────
 
 /** Status of a plant in the user's collection. */
@@ -48,6 +53,40 @@ export function derivePlantHealth(plant: Plant): PlantHealth {
 
 // ──────────────────────────── Area ───────────────────────────────
 
+/**
+ * Structured facts about one spot: how much sun it gets, which way it
+ * faces, how sheltered it is.
+ *
+ * These are properties of the **place**, so they are asked once and
+ * reused by every AI suggestion for the area — they map onto the
+ * contract's `placement` object (see `areaPlacement`). Free text stays
+ * for intent ("cottage feel, low effort"); this is for facts a model
+ * can act on.
+ *
+ * Everything past `setting` is optional: an area with only a name is
+ * still a valid area, and a half-filled one simply sends no placement.
+ */
+export interface AreaConditions {
+  /**
+   * Per-area, not global — "Balcony" is outdoor while "Living room" is
+   * indoor, whatever the user's own conditions say.
+   */
+  setting: 'indoor' | 'outdoor';
+  /** Hours of direct sun, 0–24. Meaningful in both settings. */
+  directSunHours?: number;
+
+  // ── Outdoor ──
+  /** Which way the spot faces. */
+  sunDirection?: CompassPoint;
+  wind?: 'sheltered' | 'normal' | 'windy';
+  availableWidthCm?: number;
+  availableHeightCm?: number;
+
+  // ── Indoor ──
+  windowDistance?: 'windowsill' | 'within_1m' | '1_to_3m' | 'over_3m';
+  windowDirection?: CompassPoint;
+}
+
 export interface Area {
   id: string;
   name: string;
@@ -55,6 +94,8 @@ export interface Area {
   description: string;
   /** Local URI to a photo of the area, if any. */
   photoUri: string | null;
+  /** Structured conditions, when the user has filled them in. */
+  conditions?: AreaConditions;
   /** ISO-8601 timestamp. */
   createdAt: string;
   /** ISO-8601 timestamp. */
@@ -77,6 +118,27 @@ export type UpdateAreaInput = Partial<Omit<Area, 'id' | 'createdAt' | 'updatedAt
 export type QuantityMode = 'single' | 'multiple';
 
 // ──────────────────────────── Plant ──────────────────────────────
+
+/**
+ * A care profile as it stood when the user accepted this plant.
+ *
+ * A **record, not a cache**: it never expires, the way `notes` never
+ * expires. It documents what the app knew at the time, and is replaced
+ * only when the user explicitly refreshes it.
+ */
+export interface PlantCareSnapshot {
+  /** Version of the AI contract that produced `profile`. */
+  schemaVersion: 4;
+  profile: PlantProfile;
+  /** ISO-8601 timestamp of the fetch. */
+  fetchedAt: string;
+  /**
+   * `plantProfileCacheKey` at fetch time. A profile depends on the
+   * plant *and the place*, so comparing this against the user's current
+   * conditions is what tells us the advice may no longer apply.
+   */
+  conditionsKey: string;
+}
 
 export interface Plant {
   id: string;
@@ -114,6 +176,22 @@ export interface Plant {
 
   /** ISO-8601 timestamp — set when a PLANNED plant is marked as planted. */
   plantedAt: string | null;
+
+  // ── AI care data ──
+  /**
+   * The structured profile behind the prose above, kept verbatim.
+   *
+   * Absent on manually added plants. Present, it is what makes correct
+   * scheduling possible: `winterFactor`, `establishmentWeeks` and
+   * `rainfallSufficientWhenEstablished` change *what* to remind about,
+   * and none of them survive the trip through prose.
+   */
+  care?: PlantCareSnapshot;
+  /**
+   * Botanical identity as the AI resolved it. Lifted out of the profile
+   * because it identifies the plant even when no profile was fetched.
+   */
+  identity?: PlantIdentity;
 
   // ── Media references ──
   /** Local URIs of photos associated with the plant. */
@@ -189,7 +267,12 @@ export type UpdateReminderInput = Partial<
 // ──────────────────────────── Schema ─────────────────────────────
 
 /**
- * Bump this when the persisted shape changes so a future migration
- * layer can detect stale data and upgrade it.
+ * Version of the persisted shape.
+ *
+ * Bump this whenever the stored model changes. Data written at any
+ * other version is dropped on first read — see `storage/schemaVersion`
+ * for why that is the right trade until the app ships.
+ *
+ * 2 — added `Plant.care` / `Plant.identity` and `Area.conditions`.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;

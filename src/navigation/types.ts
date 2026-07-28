@@ -45,7 +45,16 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
-  PlantDetail: { plantId?: string; justAdded?: boolean };
+  PlantDetail: {
+    plantId?: string;
+    justAdded?: boolean;
+    /**
+     * Ask, once, whether to generate care reminders — set by the save
+     * that just stored an AI care profile. The plan costs an AI check,
+     * so it is offered rather than run.
+     */
+    offerCarePlan?: boolean;
+  };
   AreaDetail: { areaId?: string };
   PlantSuggestions: { captureData: CaptureData };
   AddPlant: { status?: string; captureData?: CaptureData; areaId?: string; areaLocked?: boolean; plantId?: string; candidate?: CandidateSummary } | undefined;

@@ -8,6 +8,8 @@ export { usePlantCandidates } from './usePlantCandidates';
 export type { UsePlantCandidatesResult } from './usePlantCandidates';
 export { usePlantProfile } from './usePlantProfile';
 export type { UsePlantProfileResult } from './usePlantProfile';
+export { useCarePlan } from './useCarePlan';
+export type { UseCarePlanResult, CarePlanReceipt } from './useCarePlan';
 export { describeSuggestionError } from './aiErrors';
 export { useThinkingIndicator } from '../data/ThinkingIndicatorContext';
 

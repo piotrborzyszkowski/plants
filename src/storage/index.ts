@@ -29,3 +29,8 @@ export {
   clearSubscription,
 } from './subscriptionRepository';
 
+export {
+  ensureCurrentSchema,
+  resetSchemaGuardForTests,
+} from './schemaVersion';
+

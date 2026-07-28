@@ -30,6 +30,8 @@ import type {
 } from '../api';
 import { getAreaById } from '../storage/areaRepository';
 import { getPlantsByAreaId } from '../storage/plantRepository';
+import type { AreaConditions } from '../models';
+import { areaToPlacement, settingsConflict } from './areaPlacement';
 import type { CaptureData } from '../navigation/types';
 
 /** What either list endpoint produced, in one shape the UI can switch on. */
@@ -252,6 +254,7 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
   photo: PhotoPayload | null;
   areaName?: string;
   areaDescription?: string;
+  areaConditions?: AreaConditions | null;
   textNote?: string;
 }> {
   let photo: PhotoPayload | null = null;
@@ -268,11 +271,13 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
 
   let areaName: string | undefined;
   let areaDescription: string | undefined;
+  let areaConditions: AreaConditions | null = null;
   if (captureData.targetAreaId) {
     const area = await getAreaById(captureData.targetAreaId);
     if (area) {
       areaName = area.name;
       areaDescription = area.description || undefined;
+      areaConditions = area.conditions ?? null;
     }
   }
 
@@ -280,6 +285,7 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
     photo,
     areaName,
     areaDescription,
+    areaConditions,
     textNote: captureData.textNote || undefined,
   };
 }
@@ -299,14 +305,23 @@ async function fetchFromApi(
       ? (await getPlantsByAreaId(captureData.targetAreaId)).map((p) => p.name)
       : undefined;
 
+    // The spot's own facts, when the area has them. A partially filled
+    // area sends nothing rather than a branch the API would reject.
+    const placement = areaToPlacement(context.areaConditions);
+    // Both branches together is a 400, so when the spot disagrees with
+    // the user's general setting the spot wins — it is the one being
+    // planted.
+    const dropConditions = settingsConflict(context.areaConditions, conditions);
+
     const response = await suggestPlantsForArea({
       ...photoFields,
       areaName: context.areaName,
       areaDescription: context.areaDescription,
       existingPlants: existingPlants?.length ? existingPlants : undefined,
       textNote: context.textNote,
-      conditions,
+      conditions: dropConditions ? undefined : conditions,
       constraints,
+      ...(placement ? { placement } : {}),
     });
     return {
       candidates: response.candidates,

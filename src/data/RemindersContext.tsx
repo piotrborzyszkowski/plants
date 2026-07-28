@@ -46,6 +46,8 @@ export interface RemindersContextValue {
 
   // ── Reminder CRUD ──
   createReminder: (input: CreateReminderInput) => Promise<Reminder>;
+  /** Insert several at once, all or nothing. Used by the care plan. */
+  createReminders: (inputs: CreateReminderInput[]) => Promise<Reminder[]>;
   editReminder: (id: string, changes: UpdateReminderInput) => Promise<Reminder | null>;
 
   // ── Plant-specific occurrences ──
@@ -228,6 +230,17 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [loadInitial],
   );
 
+  const createReminders = useCallback(
+    async (inputs: CreateReminderInput[]): Promise<Reminder[]> => {
+      const created = await ReminderService.createReminders(inputs);
+      setReminders((prev) => [...prev, ...created]);
+      // One refresh for the whole batch, not one per reminder.
+      await loadInitial();
+      return created;
+    },
+    [loadInitial],
+  );
+
   const editReminder = useCallback(
     async (id: string, changes: UpdateReminderInput): Promise<Reminder | null> => {
       const updated = await ReminderService.editReminder(id, changes);
@@ -264,6 +277,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       snoozeToTomorrow,
       snoozeToNextWeek,
       createReminder,
+      createReminders,
       editReminder,
       fetchPlantOccurrences,
       refresh: loadInitial,
@@ -280,6 +294,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       snoozeToTomorrow,
       snoozeToNextWeek,
       createReminder,
+      createReminders,
       editReminder,
       fetchPlantOccurrences,
       loadInitial,

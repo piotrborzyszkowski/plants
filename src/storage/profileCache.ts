@@ -10,6 +10,7 @@
  * List results are deliberately **not** cached: they are per-request.
  */
 import { getItem, setItem, removeItem } from './asyncStorageClient';
+import { ensureCurrentSchema } from './schemaVersion';
 import type { PlantProfile } from '../api';
 
 const CACHE_KEY = 'ai/profileCache';
@@ -33,6 +34,7 @@ interface CacheEntry {
 type CacheShape = Record<string, CacheEntry>;
 
 async function readCache(): Promise<CacheShape> {
+  await ensureCurrentSchema();
   return (await getItem<CacheShape>(CACHE_KEY)) ?? {};
 }
 

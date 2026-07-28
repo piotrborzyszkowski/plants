@@ -1,8 +1,10 @@
-# Design: closing the v4 loop
+# Closing the v4 loop
 
-Three features, designed together because they share one goal: the care
-data the user was shown becomes the care the app actually gives. Design
-only — nothing here is implemented yet.
+Three features, built together because they share one goal: the care
+data the user was shown becomes the care the app actually gives.
+
+**Status: implemented.** This document is the design as built; where the
+code diverged from the plan, the notes below say so.
 
 | # | Feature | Depends on |
 |---|---|---|
@@ -294,6 +296,23 @@ any screen.
 `constraints` is out of scope for this design.
 
 ---
+
+## Notes from the build
+
+- **Cadence mapping was lossier than assumed.** The occurrence generator
+  steps `TIMES_PER_WEEK` by `floor(7/n)` days, so 4, 5 and 6 times a
+  week all generate a *daily* reminder. `cadenceToPattern` therefore
+  offers only the honest values (1, 2, 3, 7) and snaps a cadence in days
+  to the nearest interval it can actually keep — ties going to the less
+  frequent option, since over-watering is the harder mistake to undo.
+- **The landing-route effect had to be fixed.** `AppInner` navigated to
+  the Reminders tab the first time `hasActiveReminders` turned true,
+  not only at launch — so accepting a care plan teleported the user off
+  the plant screen. The decision is now latched once the initial load
+  resolves, either way.
+- **Refreshing a profile never rewrites prose silently.** The snapshot
+  is replaced outright; the watering/light/other-care sentences are
+  *offered*, and the user's own notes are never touched.
 
 ## Testing (per feature, the load-bearing cases)
 

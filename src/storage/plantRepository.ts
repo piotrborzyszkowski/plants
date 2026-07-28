@@ -7,6 +7,7 @@ import * as Crypto from 'expo-crypto';
 import type { Plant, CreatePlantInput, UpdatePlantInput } from '../models';
 import { PlantStatus } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
+import { ensureCurrentSchema } from './schemaVersion';
 
 const STORAGE_KEY = 'plants';
 
@@ -25,11 +26,15 @@ function applyDefaults(raw: any): Plant {
 }
 
 async function readAll(): Promise<Plant[]> {
+  // Data written at another schema version is dropped rather than read
+  // back at the wrong shape.
+  await ensureCurrentSchema();
   const raw = (await getItem<any[]>(STORAGE_KEY)) ?? [];
   return raw.map(applyDefaults);
 }
 
 async function writeAll(plants: Plant[]): Promise<void> {
+  await ensureCurrentSchema();
   await setItem(STORAGE_KEY, plants);
 }
 

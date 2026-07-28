@@ -1,0 +1,254 @@
+/**
+ * Turning a stored care profile into reminders.
+ *
+ * The server writes the plan (F3 `/v2/ai/care-plan`) and is authoritative
+ * for what it contains. Two things it *cannot* express are added here,
+ * both derived locally from the profile at no AI cost:
+ *
+ * - **the establishment phase**, which is dated from `plantedAt` — a
+ *   per-plant absolute date the reminder model's month-day windows have
+ *   no way to encode as a general rule;
+ * - **an explanation for absent watering**, when rainfall covers an
+ *   established outdoor plant. A plan with no watering reminder reads as
+ *   a bug unless it says why.
+ */
+
+import { environment } from '../config';
+import { carePlanReminderToInput, generateCarePlan } from '../api';
+import type { CarePlanReminder, LocalConditions, PlantProfile } from '../api';
+import type {
+  Area,
+  CreateReminderInput,
+  Plant,
+  Reminder,
+  ReminderPatternType,
+} from '../models';
+import { buildWateringSchedule, isOutdoors } from './wateringSchedule';
+
+export interface CarePlan {
+  /** The server's own 2–4 sentence summary. Shown verbatim. */
+  summary: string;
+  reminders: CreateReminderInput[];
+  /**
+   * Why there is no routine watering reminder, when there isn't one.
+   * `null` when watering is scheduled as normal.
+   */
+  suppressedReason: string | null;
+}
+
+// ── Cadence mapping ────────────────────────────────────────────────
+
+/**
+ * Frequencies whose label matches what the generator actually produces.
+ *
+ * `TIMES_PER_WEEK` steps by `floor(7 / n)` days, so 4, 5 and 6 times a
+ * week all generate a *daily* occurrence — a reminder that says one
+ * thing and does another. Only the honest values are offered.
+ */
+const TIMES_PER_WEEK_OPTIONS = [1, 2, 3, 7];
+
+/**
+ * Intervals the occurrence generator can actually produce.
+ *
+ * `TIMES_PER_WEEK` covers 7, 3, 2 and 1 days; `EVERY_N_WEEKS` covers
+ * whole weeks. A cadence in days therefore has to be snapped to the
+ * nearest one it can hit, and the caller should not pretend otherwise.
+ */
+function achievableCadences(): Array<{
+  intervalDays: number;
+  pattern: Pick<CreateReminderInput, 'pattern_type' | 'every_n_weeks' | 'times_per_week'>;
+}> {
+  const options: ReturnType<typeof achievableCadences> = [];
+  for (const n of TIMES_PER_WEEK_OPTIONS) {
+    options.push({
+      intervalDays: Math.max(1, Math.floor(7 / n)),
+      pattern: { pattern_type: 'TIMES_PER_WEEK' as ReminderPatternType, times_per_week: n },
+    });
+  }
+  for (let weeks = 1; weeks <= 8; weeks += 1) {
+    options.push({
+      intervalDays: weeks * 7,
+      pattern: { pattern_type: 'EVERY_N_WEEKS' as ReminderPatternType, every_n_weeks: weeks },
+    });
+  }
+  return options;
+}
+
+/**
+ * The closest schedulable pattern to a cadence in days.
+ *
+ * Ties go to the **less** frequent option: watering too often rots roots,
+ * which is the harder mistake to recover from.
+ */
+export function cadenceToPattern(
+  everyNDays: number,
+): Pick<CreateReminderInput, 'pattern_type' | 'every_n_weeks' | 'times_per_week'> {
+  let best = achievableCadences()[0];
+  let bestError = Infinity;
+
+  for (const option of achievableCadences()) {
+    const error = Math.abs(option.intervalDays - everyNDays);
+    if (error < bestError || (error === bestError && option.intervalDays > best.intervalDays)) {
+      best = option;
+      bestError = error;
+    }
+  }
+  return best.pattern;
+}
+
+// ── Establishment window ───────────────────────────────────────────
+
+function toMonthDay(date: Date): string {
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${month}-${day}`;
+}
+
+/**
+ * The denser first-season watering reminder for a plant that is in the
+ * ground and still establishing.
+ *
+ * Returns `null` when it does not apply — not planted yet, no
+ * establishment period in the profile, or the period has already
+ * passed. The window is concrete (planting date → planting date + the
+ * profile's weeks) rather than seasonal, which is the whole reason this
+ * cannot come from the server.
+ */
+export function buildEstablishmentReminder(
+  plant: Pick<Plant, 'id' | 'name' | 'plantedAt'>,
+  profile: PlantProfile,
+  outdoors: boolean,
+  now: Date = new Date(),
+): CreateReminderInput | null {
+  const schedule = buildWateringSchedule(profile.watering, outdoors);
+  if (!schedule.establishment || !plant.plantedAt) return null;
+
+  const planted = new Date(plant.plantedAt);
+  if (Number.isNaN(planted.getTime())) return null;
+
+  const end = new Date(planted);
+  end.setDate(end.getDate() + schedule.establishment.weeks * 7);
+  if (end <= now) return null;
+
+  return {
+    plant_id: plant.id,
+    plant_name: plant.name,
+    category: 'watering',
+    short_name: 'Water while establishing',
+    description:
+      `Newly planted, so water every ${schedule.establishment.everyNDays} days ` +
+      `for its first ${schedule.establishment.weeks} weeks — its roots have not ` +
+      'reached out into the soil yet.',
+    ...cadenceToPattern(schedule.establishment.everyNDays),
+    // Runs from the day it went in, not from the start of a season.
+    start_month_day: toMonthDay(planted),
+    end_month_day: toMonthDay(end),
+    time_of_day: '09:00',
+    active: true,
+  };
+}
+
+// ── Plan assembly ──────────────────────────────────────────────────
+
+export interface BuildCarePlanArgs {
+  plant: Plant;
+  area?: Area | null;
+  existingReminders?: Reminder[];
+  conditions?: LocalConditions | null;
+  now?: Date;
+}
+
+/**
+ * Fetch a care plan for a plant and return it ready to insert.
+ *
+ * Requires `plant.care` — the contract's `plant` field is meant to carry
+ * the v4 profile, and without it the reminders the user gets need not
+ * match the care they were shown.
+ */
+export async function buildCarePlan({
+  plant,
+  area,
+  existingReminders,
+  conditions,
+  now = new Date(),
+}: BuildCarePlanArgs): Promise<CarePlan> {
+  if (!plant.care) {
+    throw new Error('buildCarePlan needs a plant with a stored care profile.');
+  }
+
+  const profile = plant.care.profile;
+  const outdoors = isOutdoors(conditions);
+
+  const response = environment.features.aiAnalysis
+    ? await generateCarePlan({
+        // The profile goes up inside `plant`, as the contract specifies.
+        plant: { ...plant, profile },
+        area: area ?? null,
+        existingReminders,
+        conditions: conditions ?? undefined,
+      })
+    : dummyPlan(profile);
+
+  const reminders = response.reminders.map((reminder) =>
+    carePlanReminderToInput(reminder, plant),
+  );
+
+  const establishment = buildEstablishmentReminder(plant, profile, outdoors, now);
+  if (establishment) reminders.push(establishment);
+
+  const schedule = buildWateringSchedule(profile.watering, outdoors);
+  const hasRoutineWatering = response.reminders.some((r) => r.category === 'watering');
+
+  return {
+    summary: response.plan_summary,
+    reminders,
+    // Only explain the absence when there genuinely is one.
+    suppressedReason:
+      !hasRoutineWatering && schedule.suppressedReason ? schedule.suppressedReason : null,
+  };
+}
+
+// ── Dummy plan (Alpha1) ────────────────────────────────────────────
+
+/** Shaped from the profile so local-only builds stay coherent. */
+function dummyPlan(profile: PlantProfile): {
+  plan_summary: string;
+  reminders: CarePlanReminder[];
+} {
+  const reminders: CarePlanReminder[] = [];
+
+  if (!profile.watering.rainfallSufficientWhenEstablished) {
+    reminders.push({
+      category: 'watering',
+      short_name: 'Water',
+      description: profile.watering.checkBeforeWatering,
+      pattern_type: 'TIMES_PER_WEEK',
+      every_n_weeks: null,
+      times_per_week: 1,
+      start_month_day: '03-01',
+      end_month_day: '10-31',
+      time_of_day: '09:00',
+    });
+  }
+
+  if (profile.pruning) {
+    reminders.push({
+      category: 'pruning',
+      short_name: 'Prune',
+      description: profile.pruning.note,
+      pattern_type: 'EVERY_N_WEEKS',
+      every_n_weeks: 52,
+      times_per_week: null,
+      start_month_day: '04-01',
+      end_month_day: '04-30',
+      time_of_day: '10:00',
+    });
+  }
+
+  return {
+    plan_summary:
+      'A light schedule built from this plant\'s care profile: watering ' +
+      'through the growing season, and the seasonal jobs it needs.',
+    reminders,
+  };
+}

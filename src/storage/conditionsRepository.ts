@@ -7,6 +7,7 @@
  * lever the client controls (AI contract §5.1).
  */
 import { getItem, setItem, removeItem } from './asyncStorageClient';
+import { ensureCurrentSchema } from './schemaVersion';
 import type { LocalConditions } from '../api';
 
 const CONDITIONS_KEY = 'conditions/local';
@@ -40,6 +41,7 @@ export function isValidConditions(value: unknown): value is LocalConditions {
 
 /** Load the stored conditions, or `null` when unset or unusable. */
 export async function getStoredConditions(): Promise<LocalConditions | null> {
+  await ensureCurrentSchema();
   const stored = await getItem<LocalConditions>(CONDITIONS_KEY);
   return isValidConditions(stored) ? stored : null;
 }
@@ -49,6 +51,7 @@ export async function saveConditions(conditions: LocalConditions): Promise<void>
   if (!isValidConditions(conditions)) {
     throw new Error('Conditions must have exactly the branch matching their setting.');
   }
+  await ensureCurrentSchema();
   await setItem(CONDITIONS_KEY, conditions);
 }
 

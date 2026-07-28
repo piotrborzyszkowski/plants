@@ -144,6 +144,22 @@ export async function createReminder(input: CreateReminderInput): Promise<Remind
   return reminder;
 }
 
+/**
+ * Create a whole care plan's worth of reminders at once.
+ *
+ * Nothing is written unless all of it is: the user accepted a schedule,
+ * and half a schedule is a worse outcome than no schedule.
+ */
+export async function createReminders(
+  inputs: CreateReminderInput[],
+): Promise<Reminder[]> {
+  if (!inputs.length) return [];
+  const reminders = await ReminderRepo.createReminders(inputs);
+  const occs = generateOccurrencesForReminders(reminders, 60);
+  await ReminderRepo.upsertOccurrences(occs);
+  return reminders;
+}
+
 export async function editReminder(
   id: string,
   changes: UpdateReminderInput,

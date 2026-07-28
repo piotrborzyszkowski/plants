@@ -1,17 +1,27 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
   Image,
+  Modal,
   ScrollView,
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
-import { useArea, usePlantsByArea } from '../data';
+import {
+  Screen,
+  AppBar,
+  Card,
+  Chip,
+  Button,
+  Icon,
+  AreaConditionsForm,
+  AreaConditionsSummary,
+} from '../components';
+import { useArea, usePlantsByArea, useData } from '../data';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
-import type { Plant } from '../models';
+import type { AreaConditions, Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AreaDetail'>;
@@ -39,8 +49,31 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const areaId = route.params?.areaId;
   const { area, loading: areaLoading } = useArea(areaId);
   const { plants, loading: plantsLoading } = usePlantsByArea(areaId ?? '');
+  const { editArea } = useData();
 
   const loading = areaLoading || plantsLoading;
+
+  // ── Editing the spot's conditions ──
+
+  const [draftConditions, setDraftConditions] = useState<AreaConditions | null>(null);
+  const [savingConditions, setSavingConditions] = useState(false);
+
+  const handleEditConditions = useCallback(() => {
+    setDraftConditions(area?.conditions ?? { setting: 'outdoor' });
+  }, [area]);
+
+  const handleSaveConditions = useCallback(async () => {
+    if (!areaId || !draftConditions) return;
+    setSavingConditions(true);
+    try {
+      await editArea(areaId, { conditions: draftConditions });
+      setDraftConditions(null);
+    } catch (error) {
+      console.error('[AreaDetail] Failed to save conditions:', error);
+    } finally {
+      setSavingConditions(false);
+    }
+  }, [areaId, draftConditions, editArea]);
 
   // ── Handlers ──
 
@@ -137,23 +170,85 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     </View>
   );
 
-  const renderConditions = () => {
-    if (!area.description.trim()) return null;
+  const renderConditions = () => (
+    <Card style={{ marginTop: spacing.md }}>
+      <View style={[styles.sectionTitleRow, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+        <Icon name="info" size={18} color={colors.primary} />
+        <Text style={[typography.h3, { color: colors.text, flex: 1 }]}>
+          Conditions
+        </Text>
+        <Button
+          variant="text"
+          label={area.conditions ? 'Edit' : 'Add'}
+          onPress={handleEditConditions}
+        />
+      </View>
 
-    return (
-      <Card style={{ marginTop: spacing.md }}>
-        <View style={[styles.sectionTitleRow, { gap: spacing.sm, marginBottom: spacing.ms }]}>
-          <Icon name="info" size={18} color={colors.primary} />
-          <Text style={[typography.h3, { color: colors.text }]}>
-            Conditions
-          </Text>
-        </View>
-        <Text style={[typography.body, { color: colors.text, lineHeight: 22 }]}>
+      {/* The structured facts drive suggestions; the description is
+          still there for what the numbers cannot say. */}
+      <AreaConditionsSummary conditions={area.conditions} />
+
+      {area.description.trim() ? (
+        <Text
+          style={[
+            typography.body,
+            { color: colors.text, lineHeight: 22, marginTop: spacing.sm },
+          ]}
+        >
           {area.description}
         </Text>
-      </Card>
-    );
-  };
+      ) : null}
+    </Card>
+  );
+
+  const renderConditionsModal = () => (
+    <Modal
+      visible={!!draftConditions}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setDraftConditions(null)}
+    >
+      <View style={styles.sheetOverlay}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderTopLeftRadius: radii.xl,
+              borderTopRightRadius: radii.xl,
+              padding: spacing.lg,
+            },
+          ]}
+        >
+          <Text style={[typography.h2, { color: colors.text, marginBottom: spacing.md }]}>
+            {area.name}
+          </Text>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {draftConditions && (
+              <AreaConditionsForm
+                value={draftConditions}
+                onChange={setDraftConditions}
+              />
+            )}
+          </ScrollView>
+          <View style={[styles.sheetActions, { gap: spacing.sm, marginTop: spacing.md }]}>
+            <Button
+              variant="text"
+              label="Cancel"
+              onPress={() => setDraftConditions(null)}
+              disabled={savingConditions}
+            />
+            <Button
+              variant="primary"
+              label={savingConditions ? 'Saving…' : 'Save'}
+              onPress={handleSaveConditions}
+              disabled={savingConditions}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 
   const renderPlantCard = (plant: Plant) => {
     const health = derivePlantHealth(plant);
@@ -343,6 +438,7 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderPlantList()}
       </ScrollView>
 
+      {renderConditionsModal()}
     </Screen>
   );
 };
@@ -353,6 +449,21 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+  },
+
+  // Conditions sheet
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    maxHeight: '85%',
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   centered: {
     flex: 1,

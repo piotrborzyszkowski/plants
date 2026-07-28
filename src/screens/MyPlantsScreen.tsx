@@ -9,11 +9,21 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Chip, Tabs, Button, Icon, TextField, AddPlantMethodSheet } from '../components';
+import {
+  Screen,
+  Card,
+  Chip,
+  Tabs,
+  Button,
+  Icon,
+  TextField,
+  AddPlantMethodSheet,
+  AreaConditionsForm,
+} from '../components';
 import type { AddPlantMethod } from '../components';
 import { usePlants, useAreas, useData } from '../data';
 import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
-import type { Plant } from '../models';
+import type { AreaConditions, Plant } from '../models';
 import type { MainTabScreenProps } from '../navigation/types';
 
 type Props = MainTabScreenProps<'MyPlants'>;
@@ -69,6 +79,14 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const [showAddAreaModal, setShowAddAreaModal] = useState(false);
   const [newAreaName, setNewAreaName] = useState('');
   const [newAreaDescription, setNewAreaDescription] = useState('');
+  /**
+   * Structured facts about the spot. Outdoors is the default because a
+   * named area is more often a bed or a balcony than a windowsill; the
+   * setting is the one field that must be right, so it is asked first.
+   */
+  const [newAreaConditions, setNewAreaConditions] = useState<AreaConditions>({
+    setting: 'outdoor',
+  });
   const [saving, setSaving] = useState(false);
 
   // Build a quick lookup for area names (O(1) per plant).
@@ -151,6 +169,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const handleOpenAddArea = useCallback(() => {
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaConditions({ setting: 'outdoor' });
     setShowAddAreaModal(true);
   }, []);
 
@@ -158,6 +177,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setShowAddAreaModal(false);
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaConditions({ setting: 'outdoor' });
   }, []);
 
   const handleSaveArea = useCallback(async () => {
@@ -170,6 +190,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         name: trimmedName,
         description: newAreaDescription.trim(),
         photoUri: null,
+        conditions: newAreaConditions,
       });
       handleCloseAddArea();
     } catch (error) {
@@ -177,7 +198,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setSaving(false);
     }
-  }, [newAreaName, newAreaDescription, addArea, handleCloseAddArea]);
+  }, [newAreaName, newAreaDescription, newAreaConditions, addArea, handleCloseAddArea]);
 
   // ── Render: Existing plant card (with health chip) ──
 
@@ -510,12 +531,21 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
             <View style={{ height: spacing.md }} />
 
             <TextField
-              label="Conditions / description"
-              placeholder="e.g. Bright indirect light, south-facing"
+              label="Description"
+              placeholder="e.g. Sunny corner by the shed"
               value={newAreaDescription}
               onChangeText={setNewAreaDescription}
               multiline
-              numberOfLines={3}
+              numberOfLines={2}
+            />
+
+            <View style={{ height: spacing.md }} />
+
+            {/* Facts about the spot, not about this search — collected
+                once here and sent with every suggestion for the area. */}
+            <AreaConditionsForm
+              value={newAreaConditions}
+              onChange={setNewAreaConditions}
             />
 
             <View style={{ height: spacing.lg }} />

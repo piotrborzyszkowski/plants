@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,19 @@ import {
   ScrollView,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { AppBar, Button, Chip, Icon, PlantDescriptionInput } from '../components';
-import { useAreas } from '../data';
+import {
+  AppBar,
+  AreaConditionsForm,
+  AreaConditionsSummary,
+  Button,
+  Card,
+  Chip,
+  Icon,
+  PlantDescriptionInput,
+} from '../components';
+import { hasCompletePlacement } from '../services';
+import type { AreaConditions } from '../models';
+import { useAreas, useData } from '../data';
 import type { RootStackScreenProps, MainTabScreenProps } from '../navigation/types';
 
 type StackProps = RootStackScreenProps<'SuggestPlant'>;
@@ -20,6 +31,7 @@ type Props = StackProps | TabProps;
 export const SuggestPlantScreen: React.FC<Props> = (props) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { areas } = useAreas();
+  const { editArea } = useData();
   const navigation = props.navigation as any;
 
   const routeParams = (props.route?.params ?? {}) as {
@@ -37,6 +49,12 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
     preselectedAreaId,
   );
   const [showAreaPicker, setShowAreaPicker] = useState(false);
+  /**
+   * Answers to the just-in-time prompt below, held until the search so
+   * the user can change their mind without a write per tap.
+   */
+  const [conditionsDraft, setConditionsDraft] = useState<AreaConditions | null>(null);
+  const [savingConditions, setSavingConditions] = useState(false);
 
   const selectedArea = useMemo(
     () =>
@@ -46,13 +64,42 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
 
   const areaDisplayName = selectedArea?.name ?? preselectedAreaName ?? 'Any';
 
-  const handleSearch = useCallback(() => {
+  /**
+   * The spot's facts are what make a suggestion fit, so when the chosen
+   * area is missing the ones the API needs, ask for exactly those —
+   * here, in place, rather than sending a vaguer request.
+   */
+  const needsConditions = !!selectedArea && !hasCompletePlacement(selectedArea.conditions);
+
+  useEffect(() => {
+    setConditionsDraft(
+      needsConditions ? selectedArea?.conditions ?? { setting: 'outdoor' } : null,
+    );
+  }, [needsConditions, selectedArea]);
+
+  const handleSearch = useCallback(async () => {
     const trimmed = description.trim();
     if (!trimmed) {
       setError('Please describe what you\'re looking for before searching.');
       return;
     }
     setError('');
+
+    // Answered once, kept on the area — the next search for this spot
+    // will not ask again. Saved before navigating, since the request is
+    // assembled from what is on disk.
+    if (selectedAreaId && conditionsDraft && hasCompletePlacement(conditionsDraft)) {
+      setSavingConditions(true);
+      try {
+        await editArea(selectedAreaId, { conditions: conditionsDraft });
+      } catch (err) {
+        // Not worth blocking the search over: the request simply goes
+        // without a placement, exactly as it would have anyway.
+        console.warn('[SuggestPlant] Could not save area conditions:', err);
+      } finally {
+        setSavingConditions(false);
+      }
+    }
 
     navigation.navigate('PlantSuggestions', {
       captureData: {
@@ -63,7 +110,7 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
         targetAreaId: selectedAreaId,
       },
     });
-  }, [description, selectedAreaId, navigation]);
+  }, [description, selectedAreaId, conditionsDraft, editArea, navigation]);
 
   const handleBack = useCallback(() => {
     navigation.goBack();
@@ -248,6 +295,39 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
           </View>
         )}
 
+        {/* What we already know about the spot — or the few answers we
+            still need. Either way, asked once and remembered. */}
+        {selectedArea && !needsConditions && (
+          <View style={{ marginBottom: spacing.md }}>
+            <AreaConditionsSummary conditions={selectedArea.conditions} />
+          </View>
+        )}
+
+        {selectedArea && conditionsDraft && (
+          <Card style={{ marginBottom: spacing.md }}>
+            <Text
+              style={[typography.bodySmall, { color: colors.text, fontWeight: '600' }]}
+            >
+              Tell us about {selectedArea.name}
+            </Text>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs, marginBottom: spacing.md },
+              ]}
+            >
+              Sun and aspect are what decide whether a plant will thrive here.
+              We'll remember them for this area.
+            </Text>
+            <AreaConditionsForm
+              value={conditionsDraft}
+              onChange={setConditionsDraft}
+              fields="required"
+              hideSetting={!!selectedArea.conditions}
+            />
+          </Card>
+        )}
+
         {/* Main input */}
         <PlantDescriptionInput
           value={description}
@@ -274,9 +354,10 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
       >
         <Button
           variant="primary"
-          label="Find plants"
+          label={savingConditions ? 'Saving…' : 'Find plants'}
           icon="search"
           onPress={handleSearch}
+          disabled={savingConditions}
         />
       </View>
     </KeyboardAvoidingView>

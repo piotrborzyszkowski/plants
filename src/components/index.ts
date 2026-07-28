@@ -10,6 +10,8 @@ export type { IconName } from './Icon';
 export { AddPlantMethodSheet } from './AddPlantMethodSheet';
 export type { AddPlantMethod } from './AddPlantMethodSheet';
 export { MatchBadge } from './MatchBadge';
+export { PlantCareProfile } from './PlantCareProfile';
+export { AreaConditionsForm, AreaConditionsSummary } from './AreaConditionsForm';
 export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';
 export { ReminderListItem } from './ReminderListItem';
