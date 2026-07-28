@@ -15,6 +15,7 @@ export { AreaConditionsForm, AreaConditionsSummary } from './AreaConditionsForm'
 export { RefinementQuestions } from './RefinementQuestions';
 export { CareOverridesForm } from './CareOverridesForm';
 export { PhotoPickerField } from './PhotoPickerField';
+export { CompassRose } from './CompassRose';
 export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';
 export { ReminderListItem } from './ReminderListItem';

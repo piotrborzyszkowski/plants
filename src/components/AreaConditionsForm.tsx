@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
 import { Chip } from './Chip';
+import { CompassRose } from './CompassRose';
 import { Icon } from './Icon';
 import type { AreaConditions } from '../models';
 import { missingPlacementFields } from '../services/areaPlacement';
@@ -27,11 +28,11 @@ interface Props {
   hideSetting?: boolean;
   /** Rendered above the fields — the describe-it-instead path. */
   header?: React.ReactNode;
+  /** Slightly smaller controls, for the in-line prompt on a busy screen. */
+  compact?: boolean;
 }
 
 const SUN_HOURS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12];
-
-const DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 
 const WINDOW_DISTANCE: Array<{
   value: NonNullable<AreaConditions['windowDistance']>;
@@ -55,6 +56,7 @@ export const AreaConditionsForm: React.FC<Props> = ({
   fields = 'all',
   hideSetting = false,
   header,
+  compact = false,
 }) => {
   const { colors, typography, spacing, radii } = useTheme();
 
@@ -129,18 +131,14 @@ export const AreaConditionsForm: React.FC<Props> = ({
       )}
 
       {value.setting === 'outdoor' && shows('sunDirection') && (
-        <View>
-          {label('Which way does it face?')}
-          {chipRow(
-            DIRECTIONS.map((direction) => (
-              <Chip
-                key={direction}
-                label={direction}
-                selected={value.sunDirection === direction}
-                onPress={() => set({ sunDirection: direction })}
-              />
-            )),
-          )}
+        <View style={{ marginBottom: spacing.md }}>
+          {label('Which way does it face?', 'Stand in the spot — which way are you looking?')}
+          <CompassRose
+            value={value.sunDirection}
+            onChange={(next) => set({ sunDirection: next })}
+            size={compact ? 170 : 200}
+            showSun
+          />
         </View>
       )}
 
@@ -180,23 +178,13 @@ export const AreaConditionsForm: React.FC<Props> = ({
       )}
 
       {fields === 'all' && value.setting === 'indoor' && (
-        <View>
+        <View style={{ marginBottom: spacing.md }}>
           {label('Which way does the window face?', 'Optional')}
-          {chipRow(
-            DIRECTIONS.map((direction) => (
-              <Chip
-                key={direction}
-                label={direction}
-                selected={value.windowDirection === direction}
-                onPress={() =>
-                  set({
-                    windowDirection:
-                      value.windowDirection === direction ? undefined : direction,
-                  })
-                }
-              />
-            )),
-          )}
+          <CompassRose
+            value={value.windowDirection}
+            onChange={(next) => set({ windowDirection: next })}
+            size={compact ? 170 : 200}
+          />
         </View>
       )}
     </View>

@@ -324,6 +324,7 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
               onChange={setConditionsDraft}
               fields="required"
               hideSetting={!!selectedArea.conditions}
+              compact
             />
           </Card>
         )}
