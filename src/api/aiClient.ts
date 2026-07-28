@@ -5,12 +5,13 @@
  * - F1 `identifyPlant`         → POST /v2/ai/identify      (lean, scored by certainty)
  * - F2 `suggestPlantsForArea`  → POST /v2/ai/suggest       (lean, scored by match)
  * - F4 `getPlantProfile`       → POST /v2/ai/plant-profile (full care for one plant)
+ * - F5 `interpretLocation`     → POST /v2/ai/interpret-location (free text → conditions)
  * - F3 `generateCarePlan`      → POST /v2/ai/care-plan     (reminder schedule)
  *
  * The list endpoints are deliberately lean; call `getPlantProfile` for
  * the one plant the user picked. See `aiTypes.ts` and §1 of the contract.
  *
- * All four share one per-user daily quota (default 20/day); exceeding it
+ * All five share one per-user daily quota (default 20/day); exceeding it
  * raises `ApiError` with `isQuotaExceeded`. Validation failures (400) do
  * not consume quota.
  *
@@ -24,6 +25,9 @@ import type { PhotoMediaType } from './photo';
 import type {
   CandidateSummary,
   IdentifyResponse,
+  InterpretAnswer,
+  InterpretLocationResponse,
+  InterpretScope,
   LocalConditions,
   PlantProfile,
   PlantProfileResponse,
@@ -157,6 +161,44 @@ export function plantProfileCacheKey(
   const setting = conditions?.setting ?? 'unknown';
   const zone = conditions?.outdoor?.climateZone.zone ?? 'none';
   return `${botanicalName.trim().toLowerCase()}|${setting}|${zone.toLowerCase()}`;
+}
+
+// ── F5: interpret location ─────────────────────────────────────────
+
+export interface InterpretLocationRequest {
+  /** Free text, max 2000 chars. Required. */
+  description: string;
+  scope: InterpretScope;
+  /** A hint only — the model may override it from the description. */
+  setting?: 'indoor' | 'outdoor';
+  /** For `scope: 'area'`: the baseline the description differs from. */
+  generalConditions?: LocalConditions;
+  /**
+   * Answers to a previous round's questions. The call is **stateless**,
+   * so the original `description` must be sent again alongside them.
+   * Max 6 entries, 500 characters each.
+   */
+  answers?: InterpretAnswer[];
+  locale?: string;
+}
+
+/**
+ * Turn a free-text description of a home, garden or spot into the
+ * structured objects the other endpoints consume.
+ *
+ * This is how `conditions` gets collected without a form — which is the
+ * onboarding nobody finishes. A `resolved` result has already been run
+ * through the same validator the other endpoints apply, so it can be
+ * passed straight through.
+ */
+export function interpretLocation(
+  request: InterpretLocationRequest,
+): Promise<InterpretLocationResponse> {
+  return postJson<InterpretLocationResponse>(
+    '/v2/ai/interpret-location',
+    { locale: apiConfig.locale, ...request },
+    { timeoutMs: apiConfig.aiTimeoutMs },
+  );
 }
 
 // ── F3: care plan ──────────────────────────────────────────────────

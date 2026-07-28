@@ -2,6 +2,7 @@ import {
   areaToPlacement,
   hasCompletePlacement,
   missingPlacementFields,
+  placementToAreaConditions,
   settingsConflict,
 } from '../areaPlacement';
 import type { AreaConditions } from '../../models';
@@ -21,10 +22,13 @@ const INDOOR_COMPLETE: AreaConditions = {
 
 describe('completeness', () => {
   it('names the fields an outdoor spot is still missing', () => {
-    expect(missingPlacementFields({ setting: 'outdoor' })).toEqual([
-      'directSunHours',
-      'sunDirection',
-    ]);
+    // Aspect is not required — the contract made it optional, and most
+    // people cannot say which way a bed faces.
+    expect(missingPlacementFields({ setting: 'outdoor' })).toEqual(['directSunHours']);
+  });
+
+  it('does not hold a request back for a missing aspect', () => {
+    expect(hasCompletePlacement({ setting: 'outdoor', directSunHours: 6 })).toBe(true);
   });
 
   it('names the fields an indoor spot is still missing', () => {
@@ -59,8 +63,14 @@ describe('areaToPlacement', () => {
   it('sends nothing rather than a branch the API would reject', () => {
     // A required-iff field missing is a 400, not a field the server
     // quietly ignores — so a half-filled area contributes nothing.
-    expect(areaToPlacement({ setting: 'outdoor', directSunHours: 6 })).toBeNull();
+    expect(areaToPlacement({ setting: 'outdoor' })).toBeNull();
     expect(areaToPlacement({ setting: 'indoor', directSunHours: 2 })).toBeNull();
+  });
+
+  it('omits an unknown aspect rather than withholding the placement', () => {
+    expect(areaToPlacement({ setting: 'outdoor', directSunHours: 6 })).toEqual({
+      outdoor: { directSunHours: 6 },
+    });
   });
 
   it('emits exactly one branch, never both', () => {
@@ -129,5 +139,46 @@ describe('setting conflicts', () => {
   it('has no conflict to report when either side is absent', () => {
     expect(settingsConflict(null, localOutdoor)).toBe(false);
     expect(settingsConflict(OUTDOOR_COMPLETE, null)).toBe(false);
+  });
+});
+
+describe('placementToAreaConditions', () => {
+  it('round-trips an outdoor spot', () => {
+    const full: AreaConditions = {
+      setting: 'outdoor',
+      directSunHours: 6,
+      sunDirection: 'SW',
+      wind: 'sheltered',
+    };
+    expect(placementToAreaConditions(areaToPlacement(full)!)).toEqual(full);
+  });
+
+  it('round-trips an indoor spot', () => {
+    const full: AreaConditions = {
+      setting: 'indoor',
+      directSunHours: 2,
+      windowDistance: 'within_1m',
+      windowDirection: 'E',
+    };
+    expect(placementToAreaConditions(areaToPlacement(full)!)).toEqual(full);
+  });
+
+  it('leaves an absent aspect absent rather than defaulting it', () => {
+    // An unknown aspect is unknown — inventing "N" would be a fact the
+    // user never gave us, driving suggestions from then on.
+    expect(
+      placementToAreaConditions({ outdoor: { directSunHours: 4 } }),
+    ).toEqual({ setting: 'outdoor', directSunHours: 4 });
+  });
+
+  it('keeps zero hours of sun, which is a real answer', () => {
+    expect(placementToAreaConditions({ outdoor: { directSunHours: 0 } })).toEqual({
+      setting: 'outdoor',
+      directSunHours: 0,
+    });
+  });
+
+  it('has nothing to store for an empty placement', () => {
+    expect(placementToAreaConditions({})).toBeNull();
   });
 });

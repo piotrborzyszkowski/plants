@@ -255,7 +255,7 @@ the user has an account and safe to cache aggressively.
 
 ## 5. AI endpoints (contract v4)
 
-Four endpoints, consumed by `src/api/aiClient.ts` and typed in
+Five endpoints, consumed by `src/api/aiClient.ts` and typed in
 `src/api/aiTypes.ts`. They are not served by the `plants/` snapshot in
 this repo — they live in a separate deployment behind the same gateway
 and the same auth.
@@ -265,7 +265,35 @@ and the same auth.
 | `POST /v2/ai/identify` | Identify a plant the user has — scored by `certainty` |
 | `POST /v2/ai/suggest` | Recommend plants for a spot — scored by `match` |
 | `POST /v2/ai/plant-profile` | Full care data for one chosen plant |
+| `POST /v2/ai/interpret-location` | Free text → structured `conditions` / `placement` |
 | `POST /v2/ai/care-plan` | Reminder schedule for one plant |
+
+### Conditions come from a sentence, not a form
+
+`interpret-location` is why there is no climate-zone lookup in the app.
+"Kaszuby" becomes a zone, a winter minimum, wind exposure and a soil
+texture; "shady corner behind the shed" becomes a `placement`. A form
+asking for those directly is the onboarding nobody finishes, and a zone
+the user has to look up is one they will guess wrong.
+
+Two properties the client depends on
+(`src/services/locationInterpreter.ts`):
+
+- **`resolved` is verified, not asserted.** The server runs the model's
+  draft through the same validator it applies to a client-supplied
+  `conditions`, so a resolved result goes straight to the other
+  endpoints unchecked.
+- **The call is stateless.** A refinement round must resend the original
+  description alongside the answers; `continueInterpretation` owns that,
+  and accumulates answers so an earlier one is never dropped and
+  re-asked.
+
+A question with `localized: false` is the server's English fallback;
+`questionText` substitutes our own copy keyed on `targetField`, which is
+what that field is for. The readback (`interpretation` + `assumptions`)
+is always shown for confirmation — an inferred zone drives hardiness
+advice, so a wrong guess is worth catching before it reaches a
+recommendation.
 
 ### The two-phase shape
 
@@ -276,7 +304,7 @@ identify / suggest → lean candidates → user picks one → plant-profile → 
 List endpoints return only what a card draws and what a filter needs.
 **Watering cadence is not in a list response** — the card carries
 `wateringNeed` for the icon, and the schedulable cadence comes from the
-profile. All four share one daily quota (default 20/user/day), so a
+profile. All five share one daily quota (default 20/user/day), so a
 profile per card would spend it on data nobody reads.
 
 `fetchPlantProfile` (`src/services/plantProfile.ts`) is cache-first,

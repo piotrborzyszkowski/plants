@@ -29,7 +29,15 @@ export {
 export type { WateringSchedule, WateringPhase } from './wateringSchedule';
 
 export {
+  startInterpretation,
+  continueInterpretation,
+  questionText,
+} from './locationInterpreter';
+export type { InterpretSession, InterpretResult } from './locationInterpreter';
+
+export {
   areaToPlacement,
+  placementToAreaConditions,
   hasCompletePlacement,
   missingPlacementFields,
   settingsConflict,

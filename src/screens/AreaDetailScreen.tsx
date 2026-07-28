@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -18,8 +18,12 @@ import {
   Icon,
   AreaConditionsForm,
   AreaConditionsSummary,
+  RefinementQuestions,
+  TextField,
 } from '../components';
-import { useArea, usePlantsByArea, useData } from '../data';
+import { useArea, usePlantsByArea, useData, useConditions } from '../data';
+import { useLocationInterpreter } from '../hooks';
+import { placementToAreaConditions } from '../services';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { AreaConditions, Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
@@ -50,6 +54,14 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { area, loading: areaLoading } = useArea(areaId);
   const { plants, loading: plantsLoading } = usePlantsByArea(areaId ?? '');
   const { editArea } = useData();
+  const { conditions: generalConditions } = useConditions();
+
+  // The spot described in a sentence, rather than tapped out chip by
+  // chip — "shady corner behind the shed, less wind than the rest".
+  // Scoped to `area`, so it is read as a *difference* from the general
+  // conditions rather than as a place of its own.
+  const interpreter = useLocationInterpreter('area', generalConditions);
+  const [spotDescription, setSpotDescription] = useState('');
 
   const loading = areaLoading || plantsLoading;
 
@@ -60,7 +72,18 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleEditConditions = useCallback(() => {
     setDraftConditions(area?.conditions ?? { setting: 'outdoor' });
-  }, [area]);
+    setSpotDescription('');
+    interpreter.reset();
+  }, [area, interpreter]);
+
+  // A resolved placement fills the form rather than saving straight
+  // away: the user still sees what was understood, and can correct it.
+  useEffect(() => {
+    const placement = interpreter.result?.placement;
+    if (!placement) return;
+    const asConditions = placementToAreaConditions(placement);
+    if (asConditions) setDraftConditions(asConditions);
+  }, [interpreter.result]);
 
   const handleSaveConditions = useCallback(async () => {
     if (!areaId || !draftConditions) return;
@@ -228,6 +251,77 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               <AreaConditionsForm
                 value={draftConditions}
                 onChange={setDraftConditions}
+                header={
+                  <View style={{ marginBottom: spacing.lg }}>
+                    <Text
+                      style={[
+                        typography.bodySmall,
+                        { color: colors.text, fontWeight: '500' },
+                      ]}
+                    >
+                      Describe this spot
+                    </Text>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: colors.textMuted, marginTop: 2, marginBottom: spacing.sm },
+                      ]}
+                    >
+                      How it differs from the rest — "shady, less wind than the garden".
+                    </Text>
+                    <TextField
+                      placeholder="e.g. shady corner behind the shed"
+                      value={spotDescription}
+                      onChangeText={setSpotDescription}
+                      editable={!interpreter.isWorking}
+                    />
+                    <View style={{ marginTop: spacing.sm }}>
+                      <Button
+                        variant="secondary"
+                        label={interpreter.isWorking ? 'Working…' : 'Work it out for me'}
+                        icon="premium"
+                        onPress={() => interpreter.describe(spotDescription)}
+                        disabled={!spotDescription.trim() || interpreter.isWorking}
+                      />
+                    </View>
+
+                    {!!interpreter.error && (
+                      <Text
+                        style={[
+                          typography.caption,
+                          { color: colors.statusError, marginTop: spacing.sm },
+                        ]}
+                      >
+                        {interpreter.error}
+                      </Text>
+                    )}
+
+                    {/* Only ever asked about a required field it could
+                        not derive — at most three, usually one. */}
+                    {interpreter.needsAnswers && (
+                      <View style={{ marginTop: spacing.md }}>
+                        <RefinementQuestions
+                          questions={interpreter.result?.questions ?? []}
+                          onSubmit={interpreter.answer}
+                          submitting={interpreter.isWorking}
+                        />
+                      </View>
+                    )}
+
+                    {!!interpreter.result?.interpretation &&
+                      !interpreter.needsAnswers && (
+                        <Text
+                          style={[
+                            typography.caption,
+                            { color: colors.textSecondary, marginTop: spacing.sm },
+                          ]}
+                        >
+                          {interpreter.result.interpretation} Check the fields below
+                          and change anything that looks wrong.
+                        </Text>
+                      )}
+                  </View>
+                }
               />
             )}
           </ScrollView>

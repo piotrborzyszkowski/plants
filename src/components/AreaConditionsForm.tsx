@@ -25,6 +25,8 @@ interface Props {
   fields?: 'all' | 'required';
   /** Hide the indoor/outdoor toggle when it has already been settled. */
   hideSetting?: boolean;
+  /** Rendered above the fields — the describe-it-instead path. */
+  header?: React.ReactNode;
 }
 
 const SUN_HOURS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12];
@@ -52,6 +54,7 @@ export const AreaConditionsForm: React.FC<Props> = ({
   onChange,
   fields = 'all',
   hideSetting = false,
+  header,
 }) => {
   const { colors, typography, spacing, radii } = useTheme();
 
@@ -82,6 +85,8 @@ export const AreaConditionsForm: React.FC<Props> = ({
 
   return (
     <View>
+      {header}
+
       {!hideSetting && (
         <View style={{ marginBottom: spacing.md }}>
           {label('Where is it?')}

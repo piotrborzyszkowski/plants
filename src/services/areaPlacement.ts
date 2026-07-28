@@ -21,9 +21,16 @@
 import type { AreaConditions } from '../models';
 import type { LocalConditions, SuggestPlacement } from '../api';
 
-/** Fields the contract requires before a branch can be sent. */
+/**
+ * Fields the contract requires before a branch can be sent.
+ *
+ * Aspect is **not** among them: `sunDirection` is optional, because most
+ * people don't know which way a bed faces and the sun hours carry most
+ * of the signal anyway. It is still worth asking for — it just must not
+ * block a request.
+ */
 const REQUIRED_FIELDS: Record<AreaConditions['setting'], Array<keyof AreaConditions>> = {
-  outdoor: ['directSunHours', 'sunDirection'],
+  outdoor: ['directSunHours'],
   indoor: ['directSunHours', 'windowDistance'],
 };
 
@@ -80,7 +87,7 @@ export function areaToPlacement(
   return {
     outdoor: {
       directSunHours: conditions.directSunHours!,
-      sunDirection: conditions.sunDirection!,
+      ...(conditions.sunDirection ? { sunDirection: conditions.sunDirection } : {}),
       ...(conditions.wind ? { windOverride: conditions.wind } : {}),
       ...(conditions.availableWidthCm
         ? { availableWidthCm: conditions.availableWidthCm }
@@ -90,6 +97,46 @@ export function areaToPlacement(
         : {}),
     },
   };
+}
+
+/**
+ * A placement the API worked out, as the area stores it.
+ *
+ * The inverse of {@link areaToPlacement}, for the describe-this-spot
+ * flow: `interpret-location` answers in the contract's shape, and the
+ * area keeps its own. Fields the placement doesn't carry are left out
+ * rather than defaulted — an absent aspect is unknown, not north.
+ */
+export function placementToAreaConditions(
+  placement: SuggestPlacement,
+): AreaConditions | null {
+  if (placement.outdoor) {
+    const { outdoor } = placement;
+    return {
+      setting: 'outdoor',
+      directSunHours: outdoor.directSunHours,
+      ...(outdoor.sunDirection ? { sunDirection: outdoor.sunDirection } : {}),
+      ...(outdoor.windOverride ? { wind: outdoor.windOverride } : {}),
+      ...(outdoor.availableWidthCm
+        ? { availableWidthCm: outdoor.availableWidthCm }
+        : {}),
+      ...(outdoor.availableHeightCm
+        ? { availableHeightCm: outdoor.availableHeightCm }
+        : {}),
+    };
+  }
+
+  if (placement.indoor) {
+    const { indoor } = placement;
+    return {
+      setting: 'indoor',
+      directSunHours: indoor.directSunHours,
+      windowDistance: indoor.windowDistance,
+      ...(indoor.windowDirection ? { windowDirection: indoor.windowDirection } : {}),
+    };
+  }
+
+  return null;
 }
 
 /**

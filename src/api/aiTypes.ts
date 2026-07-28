@@ -86,6 +86,13 @@ export interface ClimateZone {
 }
 
 /**
+ * How warm a place is kept. Indoors is not automatically warm — a
+ * conservatory, porch or garage can approach freezing, which matters to
+ * a plant regardless of being under a roof.
+ */
+export type TemperatureRegime = 'heated' | 'cool' | 'unheated';
+
+/**
  * The house or garden in general — the single biggest quality lever in
  * the API. Without it the model cannot judge hardiness and the
  * outdoor-only response blocks come back `null`.
@@ -98,6 +105,7 @@ export interface LocalConditions {
   /** Required iff `setting === 'indoor'`; must be absent otherwise. */
   indoor?: {
     humidity: HumidityReading;
+    temperatureRegime?: TemperatureRegime;
   };
   /** Required iff `setting === 'outdoor'`; must be absent otherwise. */
   outdoor?: {
@@ -111,9 +119,26 @@ export interface LocalConditions {
     floodsSeasonally?: boolean;
     /** Salt spray. */
     coastal?: boolean;
+    /**
+     * Typical annual extreme minimum, °C. A route to hardiness for
+     * users who know their temperatures but not their zone — USDA zones
+     * *are* average annual extreme minima, so the two convert.
+     */
+    winterMinC?: number;
+    /** Typical summer daytime maximum, °C. */
+    summerMaxC?: number;
   };
   /** Defaults to northern server-side. */
   hemisphere?: 'northern' | 'southern';
+  /**
+   * "Kaszuby, northern Poland".
+   *
+   * Worth more than the zone: a named region carries rainfall pattern,
+   * humidity, season timing and local pests, where a zone number
+   * carries one temperature. Passed verbatim to every later call, so
+   * keep it whenever it is known.
+   */
+  regionName?: string;
 }
 
 /**
@@ -132,11 +157,21 @@ export interface SuggestPlacement {
     directSunHours: number;
     windowDirection?: CompassPoint;
     humidityOverride?: HumidityReading;
+    /**
+     * Overrides the home's regime for this spot — an unheated
+     * conservatory inside an otherwise heated house.
+     */
+    temperatureRegimeOverride?: TemperatureRegime;
   };
   outdoor?: {
     /** 0–24. */
     directSunHours: number;
-    sunDirection: CompassPoint;
+    /**
+     * Optional: plenty of people don't know their aspect, and
+     * `directSunHours` already carries most of the signal. Send it when
+     * known — north-facing 2 h is not south-facing 2 h.
+     */
+    sunDirection?: CompassPoint;
     windOverride?: 'sheltered' | 'normal' | 'windy';
     temperatureOffset?: { direction: 'warmer' | 'colder'; approxC?: number };
     availableWidthCm?: number;
@@ -483,4 +518,71 @@ export interface PlantProfile {
 export interface PlantProfileResponse {
   schemaVersion: number;
   profile: PlantProfile;
+}
+
+// ── F5: interpret location ─────────────────────────────────────────
+
+/**
+ * Which layer a description is about.
+ *
+ * - `general` — the whole home or garden ("Kaszuby", "coastal
+ *   California") → produces `conditions`.
+ * - `area` — one spot inside it, described as a **difference** ("shady,
+ *   less wind than the rest") → produces `placement`.
+ */
+export type InterpretScope = 'general' | 'area';
+
+/**
+ * One thing the model could not derive and cannot proceed without.
+ *
+ * Questions are deliberately scarce: only for a *required* field, at
+ * most three, and never for anything optional (soil, pH, aspect,
+ * space). An uncertain-but-guessable value is assumed and recorded in
+ * `assumptions` instead of being asked about.
+ */
+export interface RefinementQuestion {
+  /** Echo back as `InterpretAnswer.questionId`. */
+  id: string;
+  question: string;
+  /** One-liner; render as a hint. */
+  why: string | null;
+  answerType: 'text' | 'single_choice' | 'number';
+  /** At least 2 for `single_choice`, empty otherwise. */
+  options: Array<{ value: string; label: string }>;
+  /** e.g. "conditions.outdoor.climateZone". */
+  targetField: string;
+  /**
+   * `false` marks the server's English fallback question, synthesized
+   * so an incomplete result cannot dead-end. A localized client should
+   * substitute its own copy keyed on `targetField`.
+   */
+  localized: boolean;
+}
+
+export interface InterpretAnswer {
+  questionId: string;
+  answer: string;
+}
+
+export interface InterpretLocationResponse {
+  schemaVersion: number;
+  /**
+   * **Verified, not asserted.** The server runs the model's draft
+   * through the same validator it applies to client-supplied objects,
+   * so a `resolved` result can be passed straight to the other
+   * endpoints with no further checking.
+   */
+  outcome: 'resolved' | 'needs_refinement';
+  /** Populated for scope `general`. */
+  conditions: LocalConditions | null;
+  /** Populated for scope `area`. */
+  placement: SuggestPlacement | null;
+  setting: 'indoor' | 'outdoor';
+  confidence: 'high' | 'medium' | 'low';
+  /** Plain-language readback — show it and let the user correct it. */
+  interpretation: string;
+  /** What was guessed rather than stated, at most 6. */
+  assumptions: string[];
+  /** Empty when resolved; at most 3 otherwise. */
+  questions: RefinementQuestion[];
 }

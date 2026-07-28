@@ -1,8 +1,18 @@
-import React, { useCallback, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, ScrollView, ActivityIndicator, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Button, Chip, TextField, Icon } from '../components';
+import {
+  Screen,
+  AppBar,
+  Card,
+  Button,
+  Chip,
+  TextField,
+  Icon,
+  RefinementQuestions,
+} from '../components';
 import { useConditions } from '../data';
+import { useLocationInterpreter } from '../hooks';
 import type {
   ClimateZone,
   HumidityLevel,
@@ -42,6 +52,9 @@ const ZONE_SYSTEMS: Array<{ value: ClimateZone['system']; label: string }> = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Which part of the conversation the screen is showing. */
+type Step = 'describe' | 'questions' | 'confirm' | 'edit';
+
 /**
  * Where the user's plants live.
  *
@@ -50,16 +63,26 @@ const ZONE_SYSTEMS: Array<{ value: ClimateZone['system']; label: string }> = [
  * hardiness verdict is withheld entirely, because a wrong one kills a
  * plant (AI contract §5.1).
  *
- * The zone is typed rather than derived from location — deriving it
- * needs a zone dataset the app doesn't ship, and a wrong zone is worse
- * than an absent one.
+ * Collected as **one sentence**, not a form. `interpret-location` turns
+ * "Kaszuby" into a climate zone, winter minimum, wind exposure and soil
+ * — a form asking for those directly is the onboarding nobody finishes,
+ * and a zone the user has to look up is one they will guess wrong. The
+ * form still exists behind "Adjust details", because an inferred zone
+ * drives hardiness advice and the user must be able to correct it.
  */
 export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { conditions, setConditions } = useConditions();
+  const interpreter = useLocationInterpreter('general');
+
+  // Someone who already has conditions is here to change them, so start
+  // on the description field either way — but keep what they had, so
+  // "Adjust details" opens on their real values rather than defaults.
+  const [step, setStep] = useState<Step>('describe');
+  const [description, setDescription] = useState('');
 
   const [setting, setSetting] = useState<'indoor' | 'outdoor'>(
-    conditions?.setting ?? 'indoor',
+    conditions?.setting ?? 'outdoor',
   );
   const [humidity, setHumidity] = useState<HumidityLevel>(
     conditions?.indoor?.humidity.level ?? 'average',
@@ -72,10 +95,52 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
   const [soil, setSoil] = useState<SoilTexture | null>(
     conditions?.outdoor?.soilTexture ?? null,
   );
+  const [regionName, setRegionName] = useState(conditions?.regionName ?? '');
   const [zoneError, setZoneError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const handleSave = useCallback(async () => {
+  const resolved = interpreter.result?.conditions ?? null;
+
+  // Move the screen along with the conversation, and mirror a resolved
+  // answer into the form fields so "Adjust details" starts from what the
+  // model worked out rather than from blanks.
+  useEffect(() => {
+    if (!interpreter.result) return;
+
+    if (interpreter.result.outcome === 'needs_refinement') {
+      setStep('questions');
+      return;
+    }
+    if (!resolved) return;
+
+    setSetting(resolved.setting);
+    setRegionName(resolved.regionName ?? '');
+    if (resolved.indoor) setHumidity(resolved.indoor.humidity.level);
+    if (resolved.outdoor) {
+      setZoneSystem(resolved.outdoor.climateZone.system);
+      setZone(resolved.outdoor.climateZone.zone);
+      setWind(resolved.outdoor.windExposure);
+      setSoil(resolved.outdoor.soilTexture ?? null);
+    }
+    setStep('confirm');
+  }, [interpreter.result, resolved]);
+
+  /** Save what the interpreter resolved, untouched. */
+  const handleAcceptResolved = useCallback(async () => {
+    if (!resolved) return;
+    setSaving(true);
+    try {
+      // A resolved result has already been through the server's own
+      // validator, so it needs no further checking here.
+      await setConditions(resolved);
+      navigation.goBack();
+    } finally {
+      setSaving(false);
+    }
+  }, [resolved, setConditions, navigation]);
+
+  /** Save the form — the corrected, or entirely manual, path. */
+  const handleSaveForm = useCallback(async () => {
     // Exactly one branch, matching the setting — the API rejects a
     // mismatch with a 400 rather than ignoring it.
     let next: LocalConditions;
@@ -95,6 +160,9 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
         },
       };
     }
+    // Worth more than the zone: a region carries rainfall, humidity and
+    // season timing, and it is passed verbatim to every later call.
+    if (regionName.trim()) next.regionName = regionName.trim();
 
     setSaving(true);
     try {
@@ -103,7 +171,17 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setSaving(false);
     }
-  }, [setting, humidity, zoneSystem, zone, wind, soil, setConditions, navigation]);
+  }, [
+    setting,
+    humidity,
+    zoneSystem,
+    zone,
+    wind,
+    soil,
+    regionName,
+    setConditions,
+    navigation,
+  ]);
 
   const chipRow = <T extends string>(
     options: Array<{ value: T; label: string }>,
@@ -120,6 +198,239 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
         />
       ))}
     </View>
+  );
+
+  // ── Steps ──
+
+  const renderDescribe = () => (
+    <>
+      <Card style={{ marginTop: spacing.lg }}>
+        <Text style={[typography.h3, { color: colors.text }]}>
+          Describe where your plants live
+        </Text>
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginTop: spacing.xs },
+          ]}
+        >
+          A region or the nearest town is enough — we'll work out the rest.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <TextField
+            placeholder="e.g. Kaszuby — a windy garden on a south-facing slope"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={3}
+            editable={!interpreter.isWorking}
+          />
+        </View>
+        <View style={{ marginTop: spacing.md }}>
+          <Button
+            variant="primary"
+            label={interpreter.isWorking ? 'Working…' : 'Continue'}
+            onPress={() => interpreter.describe(description)}
+            disabled={!description.trim() || interpreter.isWorking}
+          />
+        </View>
+      </Card>
+
+      <View style={{ marginTop: spacing.md }}>
+        <Button
+          variant="text"
+          label="Set it up myself"
+          onPress={() => setStep('edit')}
+        />
+      </View>
+    </>
+  );
+
+  const renderQuestions = () => (
+    <Card style={{ marginTop: spacing.lg }}>
+      <RefinementQuestions
+        questions={interpreter.result?.questions ?? []}
+        onSubmit={interpreter.answer}
+        submitting={interpreter.isWorking}
+      />
+    </Card>
+  );
+
+  const renderConfirm = () => (
+    <>
+      <Card style={{ marginTop: spacing.lg }}>
+        <Text style={[typography.h3, { color: colors.text }]}>Does this look right?</Text>
+        <Text
+          style={[typography.body, { color: colors.text, marginTop: spacing.sm, lineHeight: 22 }]}
+        >
+          {interpreter.result?.interpretation}
+        </Text>
+
+        {/* What was guessed rather than said. An inferred climate zone
+            drives hardiness advice, so a wrong guess is worth catching
+            here rather than three screens later. */}
+        {!!interpreter.result?.assumptions.length && (
+          <View style={{ marginTop: spacing.md }}>
+            <Text
+              style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}
+            >
+              We assumed
+            </Text>
+            {interpreter.result.assumptions.map((assumption) => (
+              <Text
+                key={assumption}
+                style={[
+                  typography.caption,
+                  { color: colors.textSecondary, marginTop: spacing.xs },
+                ]}
+              >
+                • {assumption}
+              </Text>
+            ))}
+          </View>
+        )}
+
+        <View style={[styles.chipRow, { gap: spacing.xs, marginTop: spacing.md }]}>
+          <Chip label={resolved?.setting === 'outdoor' ? 'Outdoors' : 'Indoors'} variant="primary" />
+          {!!resolved?.outdoor && (
+            <Chip
+              label={`Zone ${resolved.outdoor.climateZone.zone}`}
+              variant="primary"
+            />
+          )}
+          {!!resolved?.outdoor?.winterMinC && (
+            <Chip label={`Winters to ${resolved.outdoor.winterMinC}°C`} variant="primary" />
+          )}
+          {!!resolved?.indoor && (
+            <Chip label={`${resolved.indoor.humidity.level} air`} variant="primary" />
+          )}
+        </View>
+      </Card>
+
+      <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+        <Button
+          variant="primary"
+          label={saving ? 'Saving…' : 'Looks right'}
+          icon="check"
+          onPress={handleAcceptResolved}
+          disabled={saving}
+        />
+        <Button variant="secondary" label="Adjust details" onPress={() => setStep('edit')} />
+      </View>
+    </>
+  );
+
+  const renderForm = () => (
+    <>
+      <Card style={{ marginTop: spacing.lg }}>
+        <Text style={[typography.h3, { color: colors.text }]}>
+          Where do your plants live?
+        </Text>
+        {chipRow(
+          [
+            { value: 'indoor' as const, label: 'Indoors' },
+            { value: 'outdoor' as const, label: 'Outdoors' },
+          ],
+          setting,
+          setSetting,
+        )}
+      </Card>
+
+      {setting === 'indoor' ? (
+        <Card style={{ marginTop: spacing.md }}>
+          <Text style={[typography.h3, { color: colors.text }]}>How humid is it?</Text>
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.textSecondary, marginTop: spacing.xs },
+            ]}
+          >
+            A rough guess is fine.
+          </Text>
+          {chipRow(HUMIDITY_OPTIONS, humidity, setHumidity)}
+        </Card>
+      ) : (
+        <>
+          <Card style={{ marginTop: spacing.md }}>
+            <Text style={[typography.h3, { color: colors.text }]}>Climate zone</Text>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
+            >
+              This is what decides whether a plant survives your winter.
+            </Text>
+            {chipRow(ZONE_SYSTEMS, zoneSystem, setZoneSystem)}
+            <View style={{ marginTop: spacing.md }}>
+              <TextField
+                label="Zone"
+                placeholder={zoneSystem === 'RHS' ? 'e.g. H4' : 'e.g. 7b'}
+                value={zone}
+                onChangeText={(text) => {
+                  setZone(text);
+                  if (zoneError) setZoneError('');
+                }}
+                error={zoneError || undefined}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={8}
+                editable={!saving}
+              />
+            </View>
+          </Card>
+
+          <Card style={{ marginTop: spacing.md }}>
+            <Text style={[typography.h3, { color: colors.text }]}>Wind exposure</Text>
+            {chipRow(WIND_OPTIONS, wind, setWind)}
+          </Card>
+
+          <Card style={{ marginTop: spacing.md }}>
+            <Text style={[typography.h3, { color: colors.text }]}>
+              Soil type (optional)
+            </Text>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
+            >
+              Skip it if you're not sure.
+            </Text>
+            {chipRow(SOIL_OPTIONS, soil, setSoil)}
+          </Card>
+        </>
+      )}
+
+      <Card style={{ marginTop: spacing.md }}>
+        <Text style={[typography.h3, { color: colors.text }]}>Region (optional)</Text>
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginTop: spacing.xs },
+          ]}
+        >
+          Worth more than the zone on its own — it carries rainfall and season timing.
+        </Text>
+        <View style={{ marginTop: spacing.sm }}>
+          <TextField
+            placeholder="e.g. Kaszuby, northern Poland"
+            value={regionName}
+            onChangeText={setRegionName}
+            editable={!saving}
+          />
+        </View>
+      </Card>
+
+      <View style={{ marginTop: spacing.xl }}>
+        <Button
+          variant="primary"
+          label={saving ? 'Saving…' : 'Save'}
+          onPress={handleSaveForm}
+          disabled={saving}
+        />
+      </View>
+    </>
   );
 
   return (
@@ -151,94 +462,39 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
           </Text>
         </View>
 
-        <Card style={{ marginTop: spacing.lg }}>
-          <Text style={[typography.h3, { color: colors.text }]}>
-            Where do your plants live?
-          </Text>
-          {chipRow(
-            [
-              { value: 'indoor' as const, label: 'Indoors' },
-              { value: 'outdoor' as const, label: 'Outdoors' },
-            ],
-            setting,
-            setSetting,
-          )}
-        </Card>
-
-        {setting === 'indoor' ? (
-          <Card style={{ marginTop: spacing.md }}>
-            <Text style={[typography.h3, { color: colors.text }]}>How humid is it?</Text>
-            <Text
-              style={[
-                typography.caption,
-                { color: colors.textSecondary, marginTop: spacing.xs },
-              ]}
-            >
-              A rough guess is fine.
+        {interpreter.error && (
+          <View
+            style={[
+              styles.banner,
+              {
+                backgroundColor: colors.statusErrorSoft,
+                borderRadius: radii.lg,
+                padding: spacing.md,
+                marginTop: spacing.md,
+                gap: spacing.sm,
+              },
+            ]}
+          >
+            <Icon name="alert" size={20} color={colors.statusError} />
+            <Text style={[typography.bodySmall, { color: colors.statusError, flex: 1 }]}>
+              {interpreter.error} You can still set it up yourself.
             </Text>
-            {chipRow(HUMIDITY_OPTIONS, humidity, setHumidity)}
-          </Card>
-        ) : (
-          <>
-            <Card style={{ marginTop: spacing.md }}>
-              <Text style={[typography.h3, { color: colors.text }]}>Climate zone</Text>
-              <Text
-                style={[
-                  typography.caption,
-                  { color: colors.textSecondary, marginTop: spacing.xs },
-                ]}
-              >
-                This is what decides whether a plant survives your winter.
-              </Text>
-              {chipRow(ZONE_SYSTEMS, zoneSystem, setZoneSystem)}
-              <View style={{ marginTop: spacing.md }}>
-                <TextField
-                  label="Zone"
-                  placeholder={zoneSystem === 'RHS' ? 'e.g. H4' : 'e.g. 7b'}
-                  value={zone}
-                  onChangeText={(text) => {
-                    setZone(text);
-                    if (zoneError) setZoneError('');
-                  }}
-                  error={zoneError || undefined}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  maxLength={8}
-                  editable={!saving}
-                />
-              </View>
-            </Card>
-
-            <Card style={{ marginTop: spacing.md }}>
-              <Text style={[typography.h3, { color: colors.text }]}>Wind exposure</Text>
-              {chipRow(WIND_OPTIONS, wind, setWind)}
-            </Card>
-
-            <Card style={{ marginTop: spacing.md }}>
-              <Text style={[typography.h3, { color: colors.text }]}>
-                Soil type (optional)
-              </Text>
-              <Text
-                style={[
-                  typography.caption,
-                  { color: colors.textSecondary, marginTop: spacing.xs },
-                ]}
-              >
-                Skip it if you're not sure.
-              </Text>
-              {chipRow(SOIL_OPTIONS, soil, setSoil)}
-            </Card>
-          </>
+          </View>
         )}
 
-        <View style={{ marginTop: spacing.xl }}>
-          <Button
-            variant="primary"
-            label={saving ? 'Saving…' : 'Save'}
-            onPress={handleSave}
-            disabled={saving}
-          />
-        </View>
+        {interpreter.isWorking && step === 'describe' && (
+          <View style={[styles.banner, { marginTop: spacing.md, gap: spacing.sm }]}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={[typography.bodySmall, { color: colors.primary }]}>
+              Working out your climate…
+            </Text>
+          </View>
+        )}
+
+        {step === 'describe' && renderDescribe()}
+        {step === 'questions' && renderQuestions()}
+        {step === 'confirm' && renderConfirm()}
+        {step === 'edit' && renderForm()}
       </ScrollView>
     </Screen>
   );

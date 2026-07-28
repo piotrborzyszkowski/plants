@@ -12,6 +12,7 @@ export type { AddPlantMethod } from './AddPlantMethodSheet';
 export { MatchBadge } from './MatchBadge';
 export { PlantCareProfile } from './PlantCareProfile';
 export { AreaConditionsForm, AreaConditionsSummary } from './AreaConditionsForm';
+export { RefinementQuestions } from './RefinementQuestions';
 export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';
 export { ReminderListItem } from './ReminderListItem';
