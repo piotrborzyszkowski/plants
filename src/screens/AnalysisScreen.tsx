@@ -12,7 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Icon, Chip } from '../components';
 import { usePlant, useData } from '../data';
-import type { Plant } from '../models';
+import type { CareOverrides, Plant } from '../models';
+import { effectiveCadence, effectiveLight } from '../services';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Analysis'>;
@@ -48,9 +49,7 @@ interface AnalysisResult {
   observations: string[];
   suggestions: string[];
   suggestedNotes: string;
-  suggestedWatering: string;
-  suggestedLight: string;
-  suggestedOtherCare: string;
+  suggestedCare: CareOverrides;
 }
 
 // ── Mock data generator ──────────────────────────────────────────
@@ -64,7 +63,8 @@ function generateMockAnalysis(plant: Plant): AnalysisResult {
   observations.push(
     `Leaf color appears healthy — ${name} shows consistent green pigmentation.`,
   );
-  if (plant.watering.trim()) {
+  const cadence = effectiveCadence(plant);
+  if (cadence) {
     observations.push(
       `Soil moisture looks adequate based on current watering schedule.`,
     );
@@ -79,30 +79,28 @@ function generateMockAnalysis(plant: Plant): AnalysisResult {
 
   // Build contextual suggestions
   const suggestions: string[] = [];
-  if (!plant.watering.trim()) {
+  if (!cadence) {
     suggestions.push(`Set up a watering schedule — every 5–7 days for most indoor plants.`);
   } else {
     suggestions.push(`Continue current watering routine — it's working well.`);
   }
-  if (!plant.light.trim()) {
+  if (!effectiveLight(plant)) {
     suggestions.push(`Move to a spot with bright indirect light if possible.`);
   } else {
     suggestions.push(`Light conditions look good — keep the current placement.`);
   }
   suggestions.push(`Consider rotating the pot quarterly for even growth.`);
 
-  // Build suggested field values
-  const suggestedWatering = plant.watering.trim()
-    ? plant.watering
-    : 'Every 5–7 days, keep soil lightly moist';
-
-  const suggestedLight = plant.light.trim()
-    ? plant.light
-    : 'Bright indirect light';
-
-  const suggestedOtherCare = plant.otherCare.trim()
-    ? plant.otherCare + '; Rotate pot quarterly'
-    : 'Rotate pot quarterly for even growth';
+  // Care the analysis would set where the plant has none. Structured,
+  // and only ever filling a gap — this stub must not overwrite a
+  // cadence the owner or a profile already established.
+  const suggestedCare: CareOverrides = {
+    ...(plant.careOverrides ?? {}),
+    ...(cadence
+      ? {}
+      : { watering: { patternType: 'EVERY_N_DAYS' as const, everyNDays: 7 } }),
+    ...(effectiveLight(plant) ? {} : { light: 'bright_indirect' as const }),
+  };
 
   const timestamp = new Date().toLocaleDateString(undefined, {
     month: 'short',
@@ -118,9 +116,7 @@ function generateMockAnalysis(plant: Plant): AnalysisResult {
     observations,
     suggestions,
     suggestedNotes,
-    suggestedWatering,
-    suggestedLight,
-    suggestedOtherCare,
+    suggestedCare,
   };
 }
 
@@ -212,9 +208,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     try {
       const updates: Record<string, any> = {
         notes: analysis.suggestedNotes,
-        watering: analysis.suggestedWatering,
-        light: analysis.suggestedLight,
-        otherCare: analysis.suggestedOtherCare,
+        careOverrides: analysis.suggestedCare,
       };
 
       // Append photo if we captured one

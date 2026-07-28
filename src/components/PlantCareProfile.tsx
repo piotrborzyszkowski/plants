@@ -6,7 +6,7 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { buildCareSections, buildSeasonStrip } from '../services/careSections';
 import type { CareLine, CareSection } from '../services/careSections';
-import type { PlantCareSnapshot } from '../models';
+import type { CareOverrides, PlantCareSnapshot } from '../models';
 
 /**
  * The structured care profile stored on a plant.
@@ -22,6 +22,8 @@ interface Props {
   outdoors: boolean;
   /** Drives the establishment countdown. */
   plantedAt?: string | null;
+  /** The owner's own answers, which win over the profile's. */
+  overrides?: CareOverrides;
   /** True when the user's conditions no longer match the snapshot's. */
   stale?: boolean;
   onRefresh?: () => void;
@@ -43,6 +45,7 @@ export const PlantCareProfile: React.FC<Props> = ({
   snapshot,
   outdoors,
   plantedAt,
+  overrides,
   stale = false,
   onRefresh,
   refreshing = false,
@@ -50,8 +53,8 @@ export const PlantCareProfile: React.FC<Props> = ({
   const { colors, typography, spacing, radii } = useTheme();
 
   const sections = useMemo(
-    () => buildCareSections(snapshot.profile, { outdoors, plantedAt }),
-    [snapshot.profile, outdoors, plantedAt],
+    () => buildCareSections(snapshot.profile, { outdoors, plantedAt, overrides }),
+    [snapshot.profile, outdoors, plantedAt, overrides],
   );
   const seasons = useMemo(() => buildSeasonStrip(snapshot.profile), [snapshot.profile]);
   const hasSeasonEvents = seasons.some((s) => s.events.length > 0);

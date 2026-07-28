@@ -18,10 +18,13 @@ import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { CreateReminderInput, Reminder, ReminderOccurrence } from '../models';
 import {
   buildCareSnapshot,
+  describeCadence,
+  describeLightBand,
+  effectiveCadence,
+  effectiveLight,
   fetchPlantProfile,
   isOutdoors,
   isSnapshotStale,
-  profileToFormValues,
 } from '../services';
 import { describeSuggestionError, useCarePlan } from '../hooks';
 import { buildEstablishmentReminder } from '../services/carePlan';
@@ -117,17 +120,6 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   // ── Care profile refresh state ──
   const [refreshingCare, setRefreshingCare] = useState(false);
   const [careError, setCareError] = useState<string | null>(null);
-  /**
-   * Care text offered by a just-refreshed profile, held until the user
-   * says whether to take it — the prose fields are theirs to edit, so a
-   * refresh must not silently overwrite what they wrote.
-   */
-  const [offeredCareText, setOfferedCareText] = useState<{
-    watering: string;
-    light: string;
-    otherCare: string;
-  } | null>(null);
-
   // ── Area assignment modal state ──
   const [showAreaModal, setShowAreaModal] = useState(false);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
@@ -279,16 +271,10 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         { identity: plant.care.profile.identity },
         conditions ?? undefined,
       );
+      // Only the snapshot is replaced. Anything the user set for
+      // themselves is an override and survives untouched — which is the
+      // whole point of keeping the two apart.
       await editPlant(plant.id, { care: buildCareSnapshot(profile, conditions) });
-
-      // The structured snapshot is replaced outright; the prose is only
-      // offered, because the user may have edited it.
-      const values = profileToFormValues(profile);
-      setOfferedCareText({
-        watering: values.watering,
-        light: values.light,
-        otherCare: values.otherCare,
-      });
     } catch (error) {
       setCareError(
         describeSuggestionError(error, "Couldn't refresh the care profile. Try again."),
@@ -297,12 +283,6 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       setRefreshingCare(false);
     }
   }, [plant, conditions, editPlant]);
-
-  const handleAcceptCareText = useCallback(async () => {
-    if (!plant || !offeredCareText) return;
-    await editPlant(plant.id, offeredCareText);
-    setOfferedCareText(null);
-  }, [plant, offeredCareText, editPlant]);
 
   // ── Area assignment modal handlers ──
 
@@ -496,6 +476,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             snapshot={plant.care}
             outdoors={isOutdoors(conditions)}
             plantedAt={plant.plantedAt}
+            overrides={plant.careOverrides}
             stale={isSnapshotStale(plant.care, conditions)}
             onRefresh={handleRefreshCare}
             refreshing={refreshingCare}
@@ -514,10 +495,12 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       );
     }
 
-    const hasAnyCare =
-      plant.watering.trim() || plant.light.trim() || plant.otherCare.trim();
-
-    if (!hasAnyCare) return null;
+    // No profile: show what the user set, in the same shape. Nothing
+    // set means nothing is known, and the health chip already says so.
+    const cadence = effectiveCadence(plant);
+    const light = effectiveLight(plant);
+    const note = plant.careOverrides?.note?.trim();
+    if (!cadence && !light && !note) return null;
 
     return (
       <Card style={{ marginTop: spacing.md }}>
@@ -530,9 +513,9 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           Care & Environment
         </Text>
 
-        {renderCareRow('Watering', plant.watering, 'water')}
-        {renderCareRow('Light', plant.light, 'sun')}
-        {renderCareRow('Other Care', plant.otherCare, 'leaf')}
+        {cadence && renderCareRow('Watering', describeCadence(cadence), 'water')}
+        {light && renderCareRow('Light', describeLightBand(light), 'sun')}
+        {!!note && renderCareRow('Notes', note, 'leaf')}
       </Card>
     );
   };
@@ -928,66 +911,6 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     </Modal>
   );
 
-  const renderCareTextModal = () => (
-    <Modal
-      visible={!!offeredCareText}
-      transparent
-      animationType="fade"
-      onRequestClose={() => setOfferedCareText(null)}
-    >
-      <View style={styles.modalOverlay}>
-        <View
-          style={[
-            styles.modalContent,
-            {
-              backgroundColor: colors.surface,
-              borderRadius: radii.xl,
-              padding: spacing.xl,
-              ...shadows.md,
-            },
-          ]}
-        >
-          <Icon name="refresh" size={40} color={colors.primary} />
-          <Text
-            style={[
-              typography.h2,
-              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
-            ]}
-          >
-            Update the care text too?
-          </Text>
-          <Text
-            style={[
-              typography.body,
-              {
-                color: colors.textSecondary,
-                marginTop: spacing.sm,
-                textAlign: 'center',
-                lineHeight: 22,
-              },
-            ]}
-          >
-            The care details are up to date. Your own watering, light and care
-            notes are unchanged unless you want them rewritten.
-          </Text>
-          <View style={[styles.modalActions, { gap: spacing.sm, marginTop: spacing.lg }]}>
-            <Button
-              variant="primary"
-              label="Rewrite them"
-              icon="check"
-              onPress={handleAcceptCareText}
-            />
-            <Button
-              variant="secondary"
-              label="Keep mine"
-              onPress={() => setOfferedCareText(null)}
-            />
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-
   const renderAreaAssignmentModal = () => (
     <Modal
       visible={showAreaModal}
@@ -1277,7 +1200,6 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         onDismiss: handleDeclineEstablishment,
       })}
 
-      {renderCareTextModal()}
       {renderAreaAssignmentModal()}
     </Screen>
   );

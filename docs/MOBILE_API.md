@@ -295,6 +295,20 @@ is always shown for confirmation — an inferred zone drives hardiness
 advice, so a wrong guess is worth catching before it reaches a
 recommendation.
 
+### Care is stored structured
+
+`Plant` has no prose care fields. The profile is kept whole in
+`plant.care`, and anything the user sets themselves goes in
+`plant.careOverrides` — a cadence in the API's own `EVERY_N_DAYS` /
+`TIMES_PER_WEEK` vocabulary, a light band from its enum, and one free
+`note` for what enums cannot say.
+
+Storing sentences instead lost exactly what a schedule is built from,
+and forced a lossy round-trip back out. `services/plantCare.ts` is where
+the two sources merge, per field, with the owner's answer winning — so
+a corrected cadence also reaches the care-plan request, which the
+contract treats as authoritative.
+
 ### The two-phase shape
 
 ```
@@ -346,26 +360,21 @@ what should actually be scheduled:
 
 ## 6. What's not done
 
-1. **The local `Plant` model is still prose.** v4 is fully structured,
-   but `Plant` keeps `watering` / `light` / `otherCare` strings and
-   `derivePlantHealth` treats an empty one as "needs attention".
-   `src/services/profileToPlant.ts` renders the structured data back into
-   sentences for storage; the profile itself is not yet persisted, so
-   re-opening a saved plant shows the prose, not the enums.
-2. **Care-plan chaining is not wired to the UI.** `generateCarePlan` and
-   `buildWateringSchedule` exist and are tested, but nothing yet calls
-   them from a screen — reminders are still created by hand.
-3. **`placement` and `constraints` are plumbed but not collected.** The
-   client sends them when given; no screen gathers a spot's sun hours or
-   a "pet-safe only" filter yet.
-4. **Areas/plants are not yet used by the app.** The typed clients exist
+1. **`constraints` are plumbed but not collected.** The client sends
+   them when given; no screen gathers a "pet-safe only" filter yet.
+   `placement` *is* collected — see `Area.conditions`.
+2. **One set of conditions, not a list.** The contract recommends
+   modelling N locations × N areas from the start. Areas already carry
+   their own conditions; a second *location* (an allotment, a second
+   home) has nowhere to go.
+3. **Areas/plants are not yet used by the app.** The typed clients exist
    and are tested; local storage is still the source of truth. Wiring
    them up needs the sync-strategy decision (remote-as-backup vs
    remote-first) — see the plan.
-5. **Billing.** `environment.api.baseUrl` is still the placeholder
+4. **Billing.** `environment.api.baseUrl` is still the placeholder
    `https://api.plantera.example` and `backendSync` is `false`, so
    subscriptions are simulated on-device.
-6. **No OpenAPI spec**, so no codegen and no automated contract check.
+5. **No OpenAPI spec**, so no codegen and no automated contract check.
 
 ---
 

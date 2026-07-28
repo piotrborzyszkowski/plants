@@ -2,8 +2,12 @@
  * Domain model types for Plantera Alpha1.
  *
  * Local-only data model for Areas and Plants.
- * Designed to be extensible — free-text maintenance fields can later be
- * replaced with structured enums without rewriting the storage layer.
+ *
+ * Care is **structured**, not prose. The API answers in enums and
+ * numbers; storing that as sentences threw away everything a schedule
+ * is built from and forced a lossy round-trip back out again. The one
+ * remaining free-text care field is `CareOverrides.note`, for what
+ * enums genuinely cannot express.
  */
 
 // `aiTypes` is a pure type module with no imports of its own, so reusing
@@ -39,15 +43,20 @@ export enum PlantHealth {
  * Derive the health state of a plant from its current data.
  *
  * Heuristic (Alpha1):
- *  – ATTENTION: watering OR light info is missing (empty string).
+ *  – ATTENTION: nothing is known about how to water or light it.
  *  – HEALTHY: everything else.
+ *
+ * Either source counts — a fetched care profile or the user's own
+ * entries — because the question is whether the app knows how to look
+ * after the plant, not where the answer came from.
  *
  * When real health signals (sensors, care logs, diagnostics) are
  * available, only this function needs to change.
  */
 export function derivePlantHealth(plant: Plant): PlantHealth {
-  const missingCareInfo = !plant.watering.trim() || !plant.light.trim();
-  if (missingCareInfo) return PlantHealth.ATTENTION;
+  const knowsWatering = !!plant.care || !!plant.careOverrides?.watering;
+  const knowsLight = !!plant.care || !!plant.careOverrides?.light;
+  if (!knowsWatering || !knowsLight) return PlantHealth.ATTENTION;
   return PlantHealth.HEALTHY;
 }
 
@@ -120,6 +129,48 @@ export type QuantityMode = 'single' | 'multiple';
 // ──────────────────────────── Plant ──────────────────────────────
 
 /**
+ * A watering cadence, in the API's own vocabulary.
+ *
+ * Exactly one of the two counts is set, matching `patternType` — the
+ * same guarantee `WateringSpec` makes, so the two can be compared and
+ * merged without normalising first.
+ */
+export interface CareCadence {
+  patternType: 'EVERY_N_DAYS' | 'TIMES_PER_WEEK';
+  /** 1–60, set iff `EVERY_N_DAYS`. */
+  everyNDays?: number;
+  /** 1–7, set iff `TIMES_PER_WEEK`. */
+  timesPerWeek?: number;
+}
+
+/**
+ * The light bands the API uses — outdoor and indoor on one list, since
+ * a plant only ever has one of them.
+ */
+export type LightBand =
+  | 'full_sun'
+  | 'partial_sun'
+  | 'partial_shade'
+  | 'full_shade'
+  | 'bright_indirect'
+  | 'medium_light'
+  | 'low_light';
+
+/**
+ * Care the user set for this specific plant.
+ *
+ * Structured rather than prose, so it can be scheduled, compared and
+ * rendered the same way a fetched profile is. `note` is the one field
+ * left free — it exists for what enums genuinely cannot say ("the cat
+ * chews it, keep it high"), not as a place to write a cadence.
+ */
+export interface CareOverrides {
+  watering?: CareCadence;
+  light?: LightBand;
+  note?: string;
+}
+
+/**
  * A care profile as it stood when the user accepted this plant.
  *
  * A **record, not a cache**: it never expires, the way `notes` never
@@ -166,13 +217,15 @@ export interface Plant {
    */
   quantity: number | null;
 
-  // ── Maintenance fields (free text for Alpha1) ──
-  /** Watering info, e.g. "Every 3 days, keep soil moist". */
-  watering: string;
-  /** Light requirements, e.g. "Bright indirect". */
-  light: string;
-  /** Any other care notes. */
-  otherCare: string;
+  // ── Maintenance ──
+  /**
+   * What the user set themselves, and what wins over the profile.
+   *
+   * Sparse: only the fields they actually chose. A plant can have
+   * overrides with no profile (added by hand), a profile with no
+   * overrides (accepted the AI's answer), or both.
+   */
+  careOverrides?: CareOverrides;
 
   /** ISO-8601 timestamp — set when a PLANNED plant is marked as planted. */
   plantedAt: string | null;
@@ -274,5 +327,7 @@ export type UpdateReminderInput = Partial<
  * for why that is the right trade until the app ships.
  *
  * 2 — added `Plant.care` / `Plant.identity` and `Area.conditions`.
+ * 3 — replaced the prose `watering` / `light` / `otherCare` fields with
+ *     structured `Plant.careOverrides`.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;

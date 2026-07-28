@@ -11,13 +11,27 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Button, Chip, TextField, Icon, AuthGate } from '../components';
+import {
+  Screen,
+  Card,
+  Button,
+  Chip,
+  TextField,
+  Icon,
+  AuthGate,
+  CareOverridesForm,
+} from '../components';
 import { useData, useAreas, usePlant, useAuth, useSubscription, useConditions } from '../data';
 import { usePlantCandidates, usePlantProfile } from '../hooks';
 import { PlantStatus } from '../models';
-import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
+import type {
+  CareOverrides,
+  CreatePlantInput,
+  UpdatePlantInput,
+  QuantityMode,
+} from '../models';
 import { environment } from '../config';
-import { buildCareSnapshot, candidateToFormValues, profileToFormValues } from '../services';
+import { buildCareSnapshot, candidateToFormValues } from '../services';
 import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
@@ -111,9 +125,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const [status, setStatus] = useState<PlantStatus>(deriveStatus(captureData, statusParam));
   const [areaId, setAreaId] = useState<string | null>(areaIdParam);
   const [notes, setNotes] = useState(captureData?.textNote ?? '');
-  const [watering, setWatering] = useState('');
-  const [light, setLight] = useState('');
-  const [otherCare, setOtherCare] = useState('');
+  // The user's own care, structured. Empty until they set something —
+  // a fetched profile covers the rest.
+  const [careOverrides, setCareOverrides] = useState<CareOverrides>({});
   const [showAreaPicker, setShowAreaPicker] = useState(false);
   const [quantityMode, setQuantityMode] = useState<QuantityMode>('single');
   const [quantityText, setQuantityText] = useState('');
@@ -130,9 +144,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setStatus(existingPlant.status);
     setAreaId(existingPlant.areaId);
     setNotes(existingPlant.notes);
-    setWatering(existingPlant.watering);
-    setLight(existingPlant.light);
-    setOtherCare(existingPlant.otherCare);
+    setCareOverrides(existingPlant.careOverrides ?? {});
     setQuantityMode(existingPlant.quantityMode ?? 'single');
     setQuantityText(existingPlant.quantity != null ? String(existingPlant.quantity) : '');
   }, [existingPlant]);
@@ -169,18 +181,15 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setSpecies(values.species);
     // status is NOT overwritten — deriveStatus(captureData) is the single source of truth
     setNotes(values.notes);
-    setLight(values.light);
   }, [candidate]);
 
+  // The profile is stored whole; nothing is copied into the form. Care
+  // fields left blank here mean "use the profile", which is what the
+  // detail screen renders.
   useEffect(() => {
     if (!profile || profileApplied.current) return;
     profileApplied.current = true;
-
-    const values = profileToFormValues(profile);
-    setWatering(values.watering);
-    setLight(values.light);
-    setOtherCare(values.otherCare);
-    setNotes(values.notes);
+    setNotes(profile.summary);
   }, [profile]);
 
   // ── Derived ──
@@ -194,6 +203,23 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     () => (areaId ? areas.find((a) => a.id === areaId) ?? null : null),
     [areas, areaId],
   );
+
+  /**
+   * The overrides worth storing.
+   *
+   * An empty note is not an override, and an object of nothing but
+   * `undefined`s would make `derivePlantHealth` think care is known.
+   * `undefined` when the user set nothing at all.
+   */
+  const cleanedOverrides = useMemo<CareOverrides | undefined>(() => {
+    const note = careOverrides.note?.trim();
+    const next: CareOverrides = {
+      ...(careOverrides.watering ? { watering: careOverrides.watering } : {}),
+      ...(careOverrides.light ? { light: careOverrides.light } : {}),
+      ...(note ? { note } : {}),
+    };
+    return Object.keys(next).length ? next : undefined;
+  }, [careOverrides]);
 
   // ── Handlers ──
 
@@ -240,9 +266,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           status,
           areaId,
           notes: notes.trim(),
-          watering: watering.trim(),
-          light: light.trim(),
-          otherCare: otherCare.trim(),
+          careOverrides: cleanedOverrides,
           quantityMode,
           quantity: resolvedQuantity,
         };
@@ -257,9 +281,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           status,
           areaId,
           notes: notes.trim(),
-          watering: watering.trim(),
-          light: light.trim(),
-          otherCare: otherCare.trim(),
+          careOverrides: cleanedOverrides,
           plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
           photoUris: photoUri ? [photoUri] : [],
           voiceNoteUris: audioUri ? [audioUri] : [],
@@ -288,7 +310,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
       setSaving(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, species, status, areaId, notes, watering, light, otherCare, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation, profile, candidate, conditions]);
+  }, [name, species, status, areaId, notes, cleanedOverrides, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation, profile, candidate, conditions]);
 
   // ── Section: Photo & Name ──
 
@@ -611,26 +633,25 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         Maintenance
       </Text>
 
-      <View style={{ gap: spacing.ms }}>
-        <TextField
-          label="Watering"
-          placeholder="e.g. Every 3 days, keep soil moist"
-          value={watering}
-          onChangeText={setWatering}
-        />
-        <TextField
-          label="Light"
-          placeholder="e.g. Bright indirect light"
-          value={light}
-          onChangeText={setLight}
-        />
-        <TextField
-          label="Other care"
-          placeholder="e.g. Mist leaves weekly"
-          value={otherCare}
-          onChangeText={setOtherCare}
-        />
-      </View>
+      {/* A fetched profile already covers all of this, so say so
+          rather than inviting the user to retype it. */}
+      {profile && (
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginBottom: spacing.ms },
+          ]}
+        >
+          Care details came with this plant. Set anything below only to
+          override them.
+        </Text>
+      )}
+
+      <CareOverridesForm
+        value={careOverrides}
+        onChange={setCareOverrides}
+        setting={conditions?.setting ?? 'indoor'}
+      />
     </Card>
   );
 

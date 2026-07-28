@@ -16,7 +16,8 @@
  */
 
 import type { PlantProfile, Season, WateringSpec } from '../api';
-import { describeCadence } from './profileToPlant';
+import type { CareOverrides, LightBand } from '../models';
+import { cadenceFromSpec, describeCadence, describeLightBand } from './plantCare';
 import { buildWateringSchedule } from './wateringSchedule';
 
 /** How a line should read — plain fact, or something with a cost. */
@@ -112,12 +113,19 @@ function wateringSection(
   outdoors: boolean,
   plantedAt: string | null | undefined,
   now: Date,
+  overrides: CareOverrides | undefined,
 ): CareSection {
   const { watering } = profile;
   const schedule = buildWateringSchedule(watering, outdoors);
   const lines: CareLine[] = [];
 
-  lines.push({ text: describeCadence(watering), tone: 'highlight' });
+  // The owner's cadence beats the model's, and says so — otherwise a
+  // correction looks like it was ignored.
+  const cadence = overrides?.watering ?? cadenceFromSpec(watering);
+  lines.push({ text: describeCadence(cadence), tone: 'highlight' });
+  if (overrides?.watering) {
+    lines.push({ text: 'Your own schedule.' });
+  }
 
   const amount = AMOUNT_LABEL[watering.amount] ?? watering.amount;
   lines.push({ text: `${METHOD_LABEL[watering.method]}, ${amount}.` });
@@ -159,13 +167,18 @@ function wateringSection(
   return { key: 'watering', title: 'Watering', icon: 'water', lines };
 }
 
-function conditionsSection(profile: PlantProfile): CareSection {
+function conditionsSection(
+  profile: PlantProfile,
+  overrides: CareOverrides | undefined,
+): CareSection {
   const lines: CareLine[] = [];
 
-  const sunKey = profile.sun.outdoor ?? profile.sun.indoor;
+  const sunKey = overrides?.light ?? profile.sun.outdoor ?? profile.sun.indoor;
   lines.push({
     label: 'Light',
-    text: sunKey ? (SUN_LABEL[sunKey] ?? titleCase(sunKey)) : 'Not known',
+    text: sunKey
+      ? (SUN_LABEL[sunKey] ?? describeLightBand(sunKey as LightBand))
+      : 'Not known',
   });
   if (profile.sun.note) lines.push({ text: profile.sun.note });
 
@@ -371,11 +384,19 @@ function problemsSection(profile: PlantProfile): CareSection | null {
   };
 }
 
+/** The user's own free-text note, when they left one. */
+function noteSection(overrides: CareOverrides | undefined): CareSection | null {
+  const note = overrides?.note?.trim();
+  return note ? { key: 'note', title: 'Your notes', icon: 'info', lines: [{ text: note }] } : null;
+}
+
 export interface CareSectionOptions {
   /** Rainfall only substitutes for watering outdoors. */
   outdoors: boolean;
   /** Drives the establishment countdown. */
   plantedAt?: string | null;
+  /** The owner's own answers, which win over the profile's. */
+  overrides?: CareOverrides;
   /** Injectable clock, for tests. */
   now?: Date;
 }
@@ -391,12 +412,13 @@ export function buildCareSections(
 ): CareSection[] {
   const now = options.now ?? new Date();
   return [
-    wateringSection(profile, options.outdoors, options.plantedAt, now),
-    conditionsSection(profile),
+    wateringSection(profile, options.outdoors, options.plantedAt, now, options.overrides),
+    conditionsSection(profile, options.overrides),
     soilSection(profile),
     safetySection(profile),
     hardinessSection(profile),
     jobsSection(profile),
     problemsSection(profile),
+    noteSection(options.overrides),
   ].filter((section): section is CareSection => section !== null);
 }

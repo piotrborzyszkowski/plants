@@ -24,6 +24,7 @@ import type {
   ReminderPatternType,
 } from '../models';
 import { buildWateringSchedule, isOutdoors } from './wateringSchedule';
+import { profileWithOverrides } from './plantCare';
 
 export interface CarePlan {
   /** The server's own 2–4 sentence summary. Shown verbatim. */
@@ -176,7 +177,10 @@ export async function buildCarePlan({
     throw new Error('buildCarePlan needs a plant with a stored care profile.');
   }
 
-  const profile = plant.care.profile;
+  // The contract treats a supplied `watering` block as authoritative,
+  // so the user's own cadence has to be the one that goes up — else
+  // they correct the schedule and the model hands the old one back.
+  const profile = profileWithOverrides(plant.care, plant.careOverrides);
   const outdoors = isOutdoors(conditions);
 
   const response = environment.features.aiAnalysis

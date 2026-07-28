@@ -20,12 +20,16 @@ export {
 export type { CareSection, CareLine, CareTone } from './careSections';
 export {
   candidateToFormValues,
-  profileToFormValues,
-  describeWatering,
-  describeLight,
-  describeOtherCare,
+  effectiveCadence,
+  effectiveLight,
+  cadenceFromSpec,
+  profileWithOverrides,
   describeCadence,
-} from './profileToPlant';
+  describeLightBand,
+  LIGHT_SHORT_LABEL,
+  OUTDOOR_LIGHT_BANDS,
+  INDOOR_LIGHT_BANDS,
+} from './plantCare';
 export type { WateringSchedule, WateringPhase } from './wateringSchedule';
 
 export {
