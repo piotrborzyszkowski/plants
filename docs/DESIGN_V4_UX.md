@@ -7,15 +7,25 @@ only — nothing here is implemented yet.
 | # | Feature | Depends on |
 |---|---|---|
 | C | Persist the structured profile on the plant | — |
-| A | Care-plan chaining: profile → reminders | C |
-| B | Collect `placement` and `constraints` for suggest | — |
+| A | One-tap care reminders from the profile | C |
+| B | Structured conditions on the Area (`placement`) | — |
 
 C ships first: A reads the profile off the plant, and C is also the
 smallest. B is independent and can land in parallel.
 
-Both C and A touch the persisted schema, so they share **one**
-`SCHEMA_VERSION` bump (1 → 2) and introduce the migration runner the
-constant has been waiting for.
+Decisions locked in review, reflected throughout:
+
+- **No review modal.** Care-plan acceptance is a single confirmation
+  tap; the plan inserts directly and is edited afterwards through the
+  existing reminder UI if needed.
+- **No regenerate.** A plant gets one AI plan; after that, reminders are
+  managed manually. This removes the need for reminder provenance
+  (`source`/`plan_id`) entirely.
+- **No migrations.** The app is not live. Schema version bumps 1 → 2;
+  a store whose recorded version doesn't match is cleared on first read.
+  No upgrade code, no back-compat branches.
+- **No constraints, no refinement sheet.** The spot's facts live as
+  structured data on the Area itself; `constraints` is out of scope.
 
 ---
 
@@ -36,7 +46,7 @@ nothing for the care-plan endpoint to chain from — the contract's
 interface Plant {
   // ... existing fields unchanged, prose fields INCLUDED ...
 
-  /** Verbatim v4 profile snapshot. Absent on manual/pre-v2 plants. */
+  /** Verbatim v4 profile snapshot. Absent on manual plants. */
   care?: {
     schemaVersion: 4;
     profile: PlantProfile;
@@ -59,13 +69,12 @@ Decisions and why:
   user-editable today and `derivePlantHealth` keys off them. Structured
   data is authoritative for *scheduling*; prose for *reading*. The two
   can diverge after a user edit — deliberately: editing your own notes
-  must never silently rewrite your reminders, and regenerating care must
+  must never silently rewrite your reminders, and refreshing care must
   never silently destroy your notes.
-- **Migration runner:** `migrations: Array<(raw) => raw>` applied in the
-  repositories on read, recording the version back. v1→v2 is additive
-  (all new fields optional), so the first migration is a no-op that
-  exists to prove the machinery — cheap now, essential the day a
-  breaking change lands.
+- **Versioning without migrations:** `SCHEMA_VERSION` bumps to 2. Each
+  repository checks the stored version on first read; a mismatch clears
+  that store and records the current version. A one-time cost paid only
+  by dev installs — live users will start at v2.
 
 ### Write path
 
@@ -76,9 +85,9 @@ and edit-mode saves are untouched.
 ### Read path — PlantDetail's care section, upgraded
 
 When `plant.care` exists, the three prose rows become structured
-sections. When it doesn't (manual and legacy plants), the current prose
-rows render exactly as today — the fallback is the existing UI, so
-nothing regresses.
+sections. When it doesn't (manual plants), the current prose rows render
+exactly as today — the fallback is the existing UI, so nothing
+regresses.
 
 Section order mirrors how often each is consulted:
 
@@ -121,224 +130,185 @@ edited: *"Update the care text too?"*
 
 ---
 
-## A. Care-plan chaining: profile → reminders
+## A. One-tap care reminders
+
+### What the recognition response does and doesn't contain
+
+v4 splits the flow into three calls. Identify returns the candidate
+list; plant-profile returns the full care data (fetched during the flow,
+fills the form — this the user already has by save time); **care-plan**
+turns the profile into a ready-made reminder plan and is a separate
+call costing one shared daily AI check. Reminders therefore cannot ride
+along with recognition — hence a confirmation tap, and nothing more.
 
 ### Principles
 
-1. **Never automatic.** A care-plan call costs one shared daily AI
-   check; the user triggers it. The CTA carries a quiet caption:
-   *"Uses 1 AI check."*
-2. **Review before insert.** The contract ships `plan_summary`
-   specifically to show before accepting. Nothing writes until the user
-   accepts.
+1. **One tap, then out of the way.** No review screen, no toggles. The
+   confirmation is the only gate; the plan inserts whole. Individual
+   reminders are edited or deleted afterwards through the existing
+   reminder UI, which already does that job.
+2. **Never blocking.** The call has a 60 s+ budget. The user is never
+   parked on a spinner — the flow continues and the plan fills in where
+   they'll see it land.
 3. **Absence is explained.** A plan with no watering reminder must say
    why, or it reads as a bug.
 
-### Entry points (three, one destination)
+### Entry points (two)
 
-1. **Post-save** — after saving an AI-flow plant (which now carries
-   `care`), the confirmation moment offers *"Set up care reminders"* as
-   the primary next action.
-2. **PlantDetail, empty reminders** — the section's empty state gains
-   *"Generate care plan"* beside the existing *"Add reminder"*.
-3. **PlantDetail, existing reminders** — *"Regenerate care plan"* in the
-   section's overflow, for after a refresh or a move.
+1. **Post-save** — saving an AI-flow plant (which now carries `care`)
+   shows one dialog: *"Saved. Set up care reminders? · Uses 1 AI
+   check"* — **Not now** / **Set up**. Either way the flow lands where
+   it lands today; no extra screen.
+2. **PlantDetail, empty reminders** — the empty state gains *"Generate
+   care plan"* beside the existing *"Add reminder"*, shown only when
+   `plant.care` exists. This is the catch-up path for a "Not now".
 
-All three require `plant.care`; a manual plant shows only the manual
-path (optionally: "Identify this plant first" as a pointer).
+No regenerate. Once a plant has reminders, the section offers only the
+manual *"Add reminder"*. Manual plants (no `care`) see only the manual
+path.
 
 ### Flow
 
-Tap → loading state (*"Planning care… this can take a minute"* — 60 s+
-budget, same as other AI calls) → **CarePlanReviewScreen** (modal):
+Tap **Set up** → navigate on as normal (PlantDetail) → the reminders
+section shows inline progress: *"Planning care… this can take a
+minute."* On success, the reminders appear in one atomic batch via
+`RemindersContext` (notifications scheduled through the existing
+pipeline) and a **dismissible summary banner** shows the contract's
+`plan_summary` — the "review" content, demoted from gate to receipt.
+On failure, the progress row becomes the mapped error (`aiErrors`) with
+a **Retry**. Nothing is ever partially written.
 
-- `plan_summary` at the top, verbatim.
-- One card per proposed reminder: category icon, `short_name`, a human
-  cadence line — *"Every 2 weeks · Mar 1 – Oct 31 · 09:00"* —
-  `description` collapsed behind a chevron. Toggle per card, all on by
-  default. Time editable inline; everything else editable later through
-  the existing `ReminderFormScreen` once accepted.
-- **Accept** inserts the checked reminders in one batch via
-  `RemindersContext`, schedules notifications through the existing
-  pipeline, and returns to PlantDetail scrolled to the reminders
-  section. **Cancel** writes nothing.
+`existingReminders` still goes up in the request (the contract uses it),
+though both entry points imply the plant has none — new plant, or empty
+state.
 
 ### Client-side augmentation of the server plan
 
-The server plan is authoritative for what it contains; the client adds
-legibility and the two things month-day windows cannot express:
+The server plan is authoritative; the client adds the two things
+month-day windows cannot express, both derived locally from the profile
+via `buildWateringSchedule` — no extra AI cost:
 
-- **Rainfall suppression made visible.** If
-  `rainfallSufficientWhenEstablished` (outdoor) and the plan contains no
-  routine watering, the review screen shows a non-toggleable info row:
-  *"No routine watering — rainfall covers it once established."* Sourced
-  from `buildWateringSchedule().suppressedReason`. Absence explained.
-- **Establishment phase.** `establishmentWeeks` is relative to
-  `plantedAt` — a per-plant absolute date the `Reminder` model's
-  month-day windows cannot encode directly. Design: the client generates
-  a supplemental establishment watering reminder with a **concrete
-  window computed from `plantedAt`** (`plantedAt` → `plantedAt + weeks`,
-  converted to month-day; year-wrap is already supported by the
-  generator). Cadence from `buildWateringSchedule().establishment`.
-  - Plant already planted and inside the window → the reminder appears
-    in the review list, labelled *"While establishing"*.
-  - Plant still `planned` → nothing yet; the existing **mark-planted**
-    moment gains a one-tap prompt: *"Start establishment watering?"* —
-    the date is only known then, so that is when to ask.
-- **Winter-suspend lint.** If `suspendsInWinter(profile.watering)` and a
-  proposed watering reminder's window covers deep winter, the card gets
-  a caution tag — *"This plant usually needs no water in winter"* — but
-  is **not** silently rewritten. The server owns the plan; the client
-  surfaces contradictions rather than papering over them.
-- **Duplicate softening.** `existingReminders` goes up in the request
-  (the contract uses it), and any proposal that still overlaps an
-  existing reminder's category + window defaults its toggle **off**,
-  labelled *"similar to your '<name>'"*.
-
-### Regenerate semantics
-
-Reminders gain provenance (schema v2, shared bump):
-
-```typescript
-interface Reminder {
-  // ...
-  source?: 'ai' | 'manual';   // migration defaults existing rows to 'manual'
-  plan_id?: string;           // one uuid per accepted generation
-}
-```
-
-Regenerating shows the same review screen with a banner: *"This replaces
-your current AI plan (4 reminders). Manual reminders are kept."* On
-accept, prior `source: 'ai'` reminders for the plant are **deactivated**
-(`active: false`), not deleted — their occurrence history (done/skipped)
-is the user's record. Manual reminders are never touched.
+- **Rainfall suppression made visible.** If the plan contains no
+  routine watering because `rainfallSufficientWhenEstablished` applies
+  (outdoor), the reminders section shows a persistent info row:
+  *"No routine watering — rainfall covers it once established."*
+  Sourced from `buildWateringSchedule().suppressedReason`. Absence
+  explained.
+- **Establishment phase** — `establishmentWeeks` is relative to
+  `plantedAt`, a per-plant absolute date the `Reminder` model's
+  month-day windows cannot encode as a generic rule; the client computes
+  a **concrete window from `plantedAt`** (`plantedAt` → `plantedAt +
+  weeks`, converted to month-day; year-wrap is already supported) with
+  the cadence from `buildWateringSchedule().establishment`.
+  - Plant already planted and inside the window at plan time → the
+    establishment reminder is inserted with the batch, named *"While
+    establishing"*.
+  - Plant still `planned` → nothing yet. The **mark-planted** moment —
+    the first time the date is actually known — asks with one tap:
+    *"Water more often while it settles in?"* — **Skip** / **Add**.
+    Built locally; no AI call, no waiting.
 
 ### Failure states
 
 Straight through the existing `aiErrors` mapping: 429 renders the quota
 state, timeout offers retry, offline disables the CTA with *"needs a
-connection"*. No partial writes anywhere — insertion happens only at
-accept, atomically.
+connection"*. No partial writes anywhere — insertion happens only on a
+successful response, atomically.
 
 ---
 
-## B. Collecting `placement` and `constraints`
+## B. Structured conditions on the Area
 
-### Principles
+### Principle
 
-1. **Free text stays primary.** The description box works today and
-   suits the "I just want something nice" user. Refinement is
-   progressive disclosure below it, never a form wall.
-2. **Durable answers are asked once.** Pet ownership doesn't change per
-   search; a spot's sun hours don't change per visit. Persist
-   accordingly.
-3. **Strictness is visible.** Hard filters shrink results server-side;
-   the UI must show which promises are active, and the `no_matches`
-   state must offer the way back.
+A spot's facts — sun hours, aspect, distance from the window — are
+properties of the **place**, not of any one search. They are asked for
+once, on the Area, and every suggestion request for that area sends them
+automatically as v4 `placement`. No search-time refinement UI exists;
+the free-text description stays for character and intent (*"cottage
+feel, low effort"*), which is what free text is good at.
 
-### Where
+### Data model (Area, same schema bump)
 
-A shared **`RefineSearchSheet`** component:
+```typescript
+interface AreaConditions {
+  setting: 'indoor' | 'outdoor';
+  /** 0–24, both branches. */
+  directSunHours?: number;
+  // Outdoor branch
+  sunDirection?: CompassPoint;
+  wind?: 'sheltered' | 'normal' | 'windy';
+  availableWidthCm?: number;
+  availableHeightCm?: number;
+  temperatureOffset?: { direction: 'warmer' | 'colder'; approxC?: number };
+  // Indoor branch
+  windowDistance?: 'windowsill' | 'within_1m' | '1_to_3m' | 'over_3m';
+  windowDirection?: CompassPoint;
+  humidityOverride?: HumidityReading;
+}
 
-- `SuggestPlantScreen` — a collapsed *"Refine (optional)"* section under
-  the description box, summarising active refinements as chips when
-  collapsed (*"Pet-safe · ≤ 150 cm · full sun"*).
-- Capture flow (want mode) — a compact *"Filters"* chip in the area row
-  opening the same sheet, so the photo path gets the same power without
-  redesigning that screen.
+interface Area {
+  // ... existing fields, description included ...
+  conditions?: AreaConditions;
+}
+```
 
-### Sheet structure — three groups
+`setting` is per-area — "Balcony" is outdoor and "Living room" is
+indoor regardless of the user's global conditions. Everything else is
+optional at save time: an area with just a name is still a valid area.
 
-**1. The spot** (`placement`)
+### Where the data is collected
 
-Header resolves the setting: *"Outdoor spot — from your conditions"*
-with a link to flip it for this search. Flipping shows an inline note
-(*"We'll use this spot's setting for this search"*) and — because a
-mismatched branch is a 400, not a silent ignore — the request then
-**omits the stored `conditions`** and lets the placement branch define
-the setting, exactly as §5.2 allows. The sheet only ever emits a valid
-branch: required-iff rules from the contract are enforced as UI
-requirements (an indoor placement can't be saved without
-`windowDistance`, an outdoor one without `sunDirection`).
-
-- Outdoor: direct-sun-hours stepper (0–12, "12+" sends the real value),
-  8-way sun direction row, wind override chips defaulting to *"same as
-  garden"* (only a difference is sent — spot data overrides general),
-  optional width/height cm, optional warmer/colder offset.
-- Indoor: window-distance chips, direct-sun hours, window direction,
-  humidity override.
-
-**2. Must-haves** (hard constraints) — toggle rows whose subtitles state
-the consequence, because these delete results: *"Pet-safe — excludes
-anything toxic to cats or dogs"*, child-safe, evergreen, pot only, no
-spreaders/runners, and *"Survives winter outside"* shown **only when the
-spot is outdoor** (it is meaningless indoors). Max height / max spread
-as steppers. A footer line sets expectations: *"Must-haves are strict —
-fewer, better matches."*
-
-**3. Nice-to-haves** (preferences) — effort chips, purpose multi-chips,
-plant-type multi-chips behind *"More…"*. These shape the score, never
-filter; the UI groups them apart from must-haves so that distinction is
-felt, not documented.
-
-### Persistence
-
-- **Global** (`searchPrefsRepository`): pet-safe, child-safe, effort,
-  purpose — durable facts about the household. Prefilled every search.
-- **Per area** (optional `placement` on the local `Area`, same schema
-  bump): a spot's sun and wind are properties of the spot. When an area
-  is selected, its saved placement prefills the sheet; *"Remember for
-  this area"* (default on) writes it back. No area selected → placement
-  is per-search only.
-- Per-search only: max height/spread, pot-only, winter-hardy — these
-  describe the *plan*, not the household.
-
-### Results tie-in
-
-- Active hard constraints render as **removable chips** above the
-  results list.
-- `no_matches` names the blockers using those same chips: the server's
-  `guidance` plus *"Blocking: Winter-hardy · ≤ 60 cm"*, each removable,
-  with an explicit **"Search again"** button (a fresh search costs a
-  quota unit — never re-run implicitly on chip removal).
-- Promise verification already exists (`isPetSafe`, `isWinterHardy`);
-  with `petSafeRequired` set, a candidate whose safety is *unknown*
-  gains a caution chip — the contract keeps unknowns in the list, so
-  the UI must not imply they were vetted.
+1. **Area create/edit form** gains a "Conditions" section: a
+   setting segmented control first, then the branch's fields —
+   sun-hours stepper, 8-way direction row, wind chips (outdoor) or
+   window-distance chips (indoor). Optional fields sit behind
+   *"More…"*.
+2. **AreaDetail** summarises as chips: *"Outdoor · 6 h sun · S-facing ·
+   sheltered"*, tappable through to edit.
+3. **SuggestPlantScreen, just-in-time backfill** — when the selected
+   area is missing what the contract requires for its branch
+   (`directSunHours` + `sunDirection` outdoors; `directSunHours` +
+   `windowDistance` indoors), an inline card appears under the area row:
+   *"Tell us about this spot"* with exactly those two or three inputs.
+   Saving writes back to the Area — asked once, remembered. An area
+   already filled in shows its chips instead. No area selected ("Any")
+   → no placement is sent and the request works as today.
 
 ### Request assembly
 
-`CaptureData` stays capture-only. The refine object travels as its own
-route param to `PlantSuggestions` and through `usePlantCandidates`
-(constraints are already plumbed; `placement` gets the same treatment in
-`aiSuggestions.fetchFromApi`).
+Built where the suggest request is already assembled
+(`aiSuggestions`): the selected area's `conditions` map onto the
+matching `SuggestPlacement` branch. Contract rule §5.2: when the area's
+setting differs from the stored global conditions' setting, the request
+**omits `conditions`** and lets the placement branch define the setting
+— a mismatched branch is a 400, not a silent ignore. A partially filled
+area (missing a required-iff field) sends **no placement** rather than
+an invalid branch; the backfill card exists precisely to close that
+gap.
+
+The capture flow's want-mode already carries `targetAreaId`, so it gets
+placement for free — the assembly lives in the request builder, not in
+any screen.
+
+`constraints` is out of scope for this design.
 
 ---
 
 ## Testing (per feature, the load-bearing cases)
 
-- **C:** migration v1→v2 round-trip; detail rendering of the null-heavy
-  profiles (hardiness null → absent section; safety all-false → absent);
-  staleness banner keyed off `conditionsKey`; refresh preserves edited
-  prose until confirmed.
-- **A:** `plantedAt + establishmentWeeks` → month-day window incl.
-  year-wrap; regenerate deactivates only `source:'ai'` for that plant;
-  duplicate-overlap default-off; suppression info row appears exactly
-  when `buildWateringSchedule` suppresses; nothing written on cancel.
-- **B:** sheet can only emit contract-valid branches; setting flip drops
-  stored conditions from the request; global vs per-area persistence
-  writes to the right stores; `no_matches` chip removal does not itself
-  refetch.
-
-## Open decisions
-
-1. **Establishment at mark-planted:** designed as a one-tap prompt at
-   the mark-planted moment (the date is only known then). Alternative —
-   fully automatic insertion — saves a tap but violates "never
-   automatic".
-2. **Regenerate = deactivate, not delete.** History is kept; the
-   reminders list shows only active ones, so no UI clutter. Delete would
-   be simpler but destroys the done/skipped record.
-3. **Capture-flow refine scope:** shipping the chip + shared sheet in
-   B's first cut, or deferring the capture entry point to a follow-up.
-   Designed in; cheap once the sheet exists.
+- **C:** version-mismatch store clear (v1 data present → cleared once,
+  v2 recorded); detail rendering of the null-heavy profiles (hardiness
+  null → absent section; safety all-false → absent); staleness banner
+  keyed off `conditionsKey`; refresh preserves edited prose until
+  confirmed.
+- **A:** post-save dialog only for plants with `care`; atomic insert
+  (failure mid-batch writes nothing); `plantedAt + establishmentWeeks`
+  → month-day window incl. year-wrap; mark-planted prompt appears only
+  when the profile has `establishmentWeeks`; suppression info row
+  appears exactly when `buildWateringSchedule` suppresses; empty-state
+  CTA hidden once any reminder exists.
+- **B:** request builder only ever emits contract-valid branches
+  (partial conditions → no placement); setting conflict drops stored
+  conditions from the request; backfill card writes back to the Area;
+  want-mode capture with a target area sends the same placement.
