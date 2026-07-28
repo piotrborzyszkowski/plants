@@ -73,6 +73,27 @@ export function cadenceToPattern(
   };
 }
 
+/**
+ * How a pattern reads in a sentence.
+ *
+ * Taken from the pattern that will actually be scheduled, not from the
+ * ideal cadence it was rounded from — a reminder whose description says
+ * "every 5 days" while it fires weekly is the exact mismatch this
+ * module exists to avoid.
+ */
+export function describePattern(
+  pattern: Pick<CreateReminderInput, 'pattern_type' | 'every_n_weeks' | 'times_per_week'>,
+): string {
+  if (pattern.pattern_type === 'TIMES_PER_WEEK') {
+    const times = pattern.times_per_week ?? 1;
+    if (times >= 7) return 'every day';
+    if (times === 1) return 'once a week';
+    return `${times} times a week`;
+  }
+  const weeks = pattern.every_n_weeks ?? 1;
+  return weeks === 1 ? 'every week' : `every ${weeks} weeks`;
+}
+
 // ── Establishment window ───────────────────────────────────────────
 
 function toMonthDay(date: Date): string {
@@ -107,16 +128,18 @@ export function buildEstablishmentReminder(
   end.setDate(end.getDate() + schedule.establishment.weeks * 7);
   if (end <= now) return null;
 
+  const pattern = cadenceToPattern(schedule.establishment.everyNDays);
+
   return {
     plant_id: plant.id,
     plant_name: plant.name,
     category: 'watering',
     short_name: 'Water while establishing',
     description:
-      `Newly planted, so water every ${schedule.establishment.everyNDays} days ` +
-      `for its first ${schedule.establishment.weeks} weeks — its roots have not ` +
-      'reached out into the soil yet.',
-    ...cadenceToPattern(schedule.establishment.everyNDays),
+      `Newly planted, so water ${describePattern(pattern)} for its first ` +
+      `${schedule.establishment.weeks} weeks — its roots have not reached ` +
+      'out into the soil yet.',
+    ...pattern,
     // Runs from the day it went in, not from the start of a season.
     start_month_day: toMonthDay(planted),
     end_month_day: toMonthDay(end),

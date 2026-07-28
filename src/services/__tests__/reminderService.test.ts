@@ -129,12 +129,13 @@ describe('EVERY_N_WEEKS', () => {
     expect(gaps.every((gap) => gap === 14)).toBe(true);
   });
 
-  it('does not stall on a zero interval', () => {
+  it('reads a stored zero as weekly, not daily', () => {
+    // Clamping the interval in days rather than the weeks turned
+    // "every 0 weeks" into a reminder that fired every morning.
     const occurrences = generateOccurrencesForReminders(
       [reminder({ pattern_type: 'EVERY_N_WEEKS', every_n_weeks: 0 })],
       14,
     );
-    expect(occurrences.length).toBeGreaterThan(0);
-    expect(occurrences.length).toBeLessThanOrEqual(15);
+    expect(occurrences).toHaveLength(3);
   });
 });

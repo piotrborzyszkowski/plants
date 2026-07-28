@@ -9,7 +9,12 @@ jest.mock('../../config', () => ({
   environment: { features: { aiAnalysis: true } },
 }));
 
-import { buildCarePlan, buildEstablishmentReminder, cadenceToPattern } from '../carePlan';
+import {
+  buildCarePlan,
+  buildEstablishmentReminder,
+  cadenceToPattern,
+  describePattern,
+} from '../carePlan';
 import { generateCarePlan } from '../../api';
 import type { CarePlanResponse, PlantProfile, WateringSpec } from '../../api';
 import type { Plant } from '../../models';
@@ -139,7 +144,20 @@ describe('establishment reminder', () => {
     );
     // 10 days settled → 5 days while establishing.
     expect(reminder).toMatchObject(cadenceToPattern(5));
-    expect(reminder!.description).toMatch(/every 5 days/);
+  });
+
+  it('describes the cadence it will actually keep', () => {
+    // 5 days rounds to weekly, so the description must say "once a
+    // week" — promising every 5 days and firing every 7 is the same
+    // lie the cadence mapping exists to prevent.
+    const reminder = buildEstablishmentReminder(
+      { id: 'p1', name: 'Lavender', plantedAt: planted },
+      profile({ watering: spec }),
+      true,
+      new Date('2026-06-10T00:00:00Z'),
+    );
+    expect(reminder!.description).toMatch(/once a week/);
+    expect(reminder!.description).not.toMatch(/every 5 days/);
   });
 
   it('wraps a window that crosses year-end', () => {
@@ -336,5 +354,25 @@ describe('buildCarePlan', () => {
     });
 
     expect(result.suppressedReason).toBeNull();
+  });
+});
+
+describe('describePattern', () => {
+  it.each([
+    [{ pattern_type: 'TIMES_PER_WEEK' as const, times_per_week: 1 }, 'once a week'],
+    [{ pattern_type: 'TIMES_PER_WEEK' as const, times_per_week: 4 }, '4 times a week'],
+    [{ pattern_type: 'TIMES_PER_WEEK' as const, times_per_week: 7 }, 'every day'],
+    [{ pattern_type: 'EVERY_N_WEEKS' as const, every_n_weeks: 1 }, 'every week'],
+    [{ pattern_type: 'EVERY_N_WEEKS' as const, every_n_weeks: 3 }, 'every 3 weeks'],
+  ])('reads %j as "%s"', (pattern, expected) => {
+    expect(describePattern(pattern)).toBe(expected);
+  });
+
+  it('describes every cadence the mapping can produce', () => {
+    // Whatever cadenceToPattern emits must have a sentence for it —
+    // otherwise a reminder ends up described as "undefined".
+    for (let days = 1; days <= 60; days += 1) {
+      expect(describePattern(cadenceToPattern(days))).toMatch(/week|day/);
+    }
   });
 });

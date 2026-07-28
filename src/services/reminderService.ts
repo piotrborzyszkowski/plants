@@ -200,9 +200,11 @@ export function generateOccurrencesForReminders(
     };
 
     if (reminder.pattern_type === 'EVERY_N_WEEKS') {
-      const nWeeks = reminder.every_n_weeks ?? 1;
-      // Guard against 0/negative values that would stall the cursor loop below.
-      const intervalDays = Math.max(1, nWeeks * 7);
+      // Clamp the weeks, not the resulting days: a stored 0 used to
+      // become a one-day interval, turning "every 0 weeks" into a daily
+      // reminder rather than the weekly one it plainly means.
+      const nWeeks = Math.max(1, Math.round(reminder.every_n_weeks ?? 1));
+      const intervalDays = nWeeks * 7;
       let cursor = new Date(today);
       while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
         if (inSeason(cursor)) {
