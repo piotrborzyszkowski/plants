@@ -151,6 +151,21 @@ export function buildEstablishmentReminder(
 
 // ── Plan assembly ──────────────────────────────────────────────────
 
+/**
+ * A record without its on-device photo paths.
+ *
+ * `file:///…` URIs are meaningless to the API and only add weight to a
+ * prompt, so they never leave the device.
+ */
+function withoutLocalUris(
+  record: Plant | Area,
+  profile?: PlantProfile,
+): Record<string, unknown> {
+  const { photoUris: _photos, voiceNoteUris: _audio, photoUri: _photo, ...rest } =
+    record as Plant & Area;
+  return profile ? { ...rest, profile } : { ...rest };
+}
+
 export interface BuildCarePlanArgs {
   plant: Plant;
   area?: Area | null;
@@ -186,8 +201,10 @@ export async function buildCarePlan({
   const response = environment.features.aiAnalysis
     ? await generateCarePlan({
         // The profile goes up inside `plant`, as the contract specifies.
-        plant: { ...plant, profile },
-        area: area ?? null,
+        // Local file URIs are stripped: they mean nothing off this
+        // device and are only weight in the prompt.
+        plant: withoutLocalUris(plant, profile),
+        area: area ? withoutLocalUris(area) : null,
         existingReminders,
         conditions: conditions ?? undefined,
       })

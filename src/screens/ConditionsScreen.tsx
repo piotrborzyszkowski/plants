@@ -15,8 +15,10 @@ import { useConditions } from '../data';
 import { useLocationInterpreter } from '../hooks';
 import type {
   ClimateZone,
+  Drainage,
   HumidityLevel,
   LocalConditions,
+  SoilPhBand,
   SoilTexture,
 } from '../api';
 import type { RootStackScreenProps } from '../navigation/types';
@@ -44,6 +46,22 @@ const SOIL_OPTIONS: Array<{ value: SoilTexture; label: string }> = [
   { value: 'clay', label: 'Clay' },
   { value: 'chalky', label: 'Chalky' },
   { value: 'peaty', label: 'Peaty' },
+];
+
+const PH_OPTIONS: Array<{ value: SoilPhBand | 'unknown'; label: string }> = [
+  { value: 'acidic', label: 'Acidic' },
+  { value: 'neutral', label: 'Neutral' },
+  { value: 'alkaline', label: 'Alkaline' },
+  // A real answer, and the honest one for most people — sending it
+  // beats omitting the field.
+  { value: 'unknown', label: "Don't know" },
+];
+
+const DRAINAGE_OPTIONS: Array<{ value: Drainage; label: string }> = [
+  { value: 'free_draining', label: 'Free-draining' },
+  { value: 'average', label: 'Average' },
+  { value: 'slow', label: 'Slow' },
+  { value: 'waterlogged', label: 'Waterlogged' },
 ];
 
 const ZONE_SYSTEMS: Array<{ value: ClimateZone['system']; label: string }> = [
@@ -96,6 +114,13 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     conditions?.outdoor?.soilTexture ?? null,
   );
   const [regionName, setRegionName] = useState(conditions?.regionName ?? '');
+  const [soilPh, setSoilPh] = useState<SoilPhBand | 'unknown' | null>(
+    conditions?.outdoor?.soilPh ?? null,
+  );
+  const [drainage, setDrainage] = useState<Drainage | null>(
+    conditions?.outdoor?.drainage ?? null,
+  );
+  const [coastal, setCoastal] = useState(conditions?.outdoor?.coastal ?? false);
   const [zoneError, setZoneError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -121,6 +146,11 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
       setZone(resolved.outdoor.climateZone.zone);
       setWind(resolved.outdoor.windExposure);
       setSoil(resolved.outdoor.soilTexture ?? null);
+      // The describe path fills these; the form must not drop them the
+      // moment someone opens it to change the zone.
+      setSoilPh(resolved.outdoor.soilPh ?? null);
+      setDrainage(resolved.outdoor.drainage ?? null);
+      setCoastal(resolved.outdoor.coastal ?? false);
     }
     setStep('confirm');
   }, [interpreter.result, resolved]);
@@ -157,6 +187,17 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
           climateZone: { system: zoneSystem, zone: zone.trim() },
           windExposure: wind,
           ...(soil ? { soilTexture: soil } : {}),
+          ...(soilPh ? { soilPh } : {}),
+          ...(drainage ? { drainage } : {}),
+          ...(coastal ? { coastal: true } : {}),
+          // Carried through from an interpretation: the user cannot
+          // type these, and a guess is worse than the model's.
+          ...(conditions?.outdoor?.winterMinC != null
+            ? { winterMinC: conditions.outdoor.winterMinC }
+            : {}),
+          ...(conditions?.outdoor?.summerMaxC != null
+            ? { summerMaxC: conditions.outdoor.summerMaxC }
+            : {}),
         },
       };
     }
@@ -178,7 +219,11 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     zone,
     wind,
     soil,
+    soilPh,
+    drainage,
+    coastal,
     regionName,
+    conditions,
     setConditions,
     navigation,
   ]);
@@ -387,7 +432,7 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
 
           <Card style={{ marginTop: spacing.md }}>
             <Text style={[typography.h3, { color: colors.text }]}>
-              Soil type (optional)
+              Soil (optional)
             </Text>
             <Text
               style={[
@@ -395,9 +440,38 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
                 { color: colors.textSecondary, marginTop: spacing.xs },
               ]}
             >
-              Skip it if you're not sure.
+              Skip anything you're not sure about.
             </Text>
             {chipRow(SOIL_OPTIONS, soil, setSoil)}
+
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.text, marginTop: spacing.md, fontWeight: '500' },
+              ]}
+            >
+              Acidity
+            </Text>
+            {chipRow(PH_OPTIONS, soilPh, setSoilPh)}
+
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.text, marginTop: spacing.md, fontWeight: '500' },
+              ]}
+            >
+              Drainage
+            </Text>
+            {chipRow(DRAINAGE_OPTIONS, drainage, setDrainage)}
+
+            <View style={{ marginTop: spacing.md }}>
+              <Chip
+                label="Near the coast"
+                icon="water"
+                variant={coastal ? 'ok' : undefined}
+                onPress={() => setCoastal(!coastal)}
+              />
+            </View>
           </Card>
         </>
       )}

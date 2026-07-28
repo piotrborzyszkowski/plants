@@ -17,6 +17,7 @@ import { useReminders } from '../data/RemindersContext';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { CreateReminderInput, Reminder, ReminderOccurrence } from '../models';
 import {
+  areaToPlacement,
   buildCareSnapshot,
   describeCadence,
   describeLightBand,
@@ -87,6 +88,12 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [reloadReminders]);
 
   // ── Care plan ──
+
+  /** The spot this plant lives in, when its area describes one. */
+  const placement = useMemo(
+    () => areaToPlacement(area?.conditions) ?? undefined,
+    [area?.conditions],
+  );
 
   const carePlan = useCarePlan();
   /**
@@ -282,7 +289,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     } finally {
       setRefreshingCare(false);
     }
-  }, [plant, conditions, editPlant]);
+  }, [plant, conditions, placement, editPlant]);
 
   // ── Area assignment modal handlers ──
 
@@ -477,7 +484,7 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             outdoors={isOutdoors(conditions)}
             plantedAt={plant.plantedAt}
             overrides={plant.careOverrides}
-            stale={isSnapshotStale(plant.care, conditions)}
+            stale={isSnapshotStale(plant.care, conditions, placement)}
             onRefresh={handleRefreshCare}
             refreshing={refreshingCare}
           />

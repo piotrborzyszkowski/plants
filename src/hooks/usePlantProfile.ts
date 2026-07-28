@@ -10,7 +10,12 @@ import { useState, useEffect, useRef } from 'react';
 import { fetchPlantProfile } from '../services/plantProfile';
 import { thinkingIndicator } from '../services/thinkingIndicator';
 import { describeSuggestionError } from './aiErrors';
-import type { CandidateSummary, LocalConditions, PlantProfile } from '../api';
+import type {
+  CandidateSummary,
+  LocalConditions,
+  PlantProfile,
+  SuggestPlacement,
+} from '../api';
 
 export interface UsePlantProfileResult {
   profile: PlantProfile | null;
@@ -27,6 +32,8 @@ export interface UsePlantProfileResult {
 export function usePlantProfile(
   candidate: Pick<CandidateSummary, 'identity'> | undefined,
   conditions?: LocalConditions | null,
+  /** The spot this plant is destined for, when one is known. */
+  placement?: SuggestPlacement,
 ): UsePlantProfileResult {
   const [profile, setProfile] = useState<PlantProfile | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -36,6 +43,8 @@ export function usePlantProfile(
 
   const conditionsRef = useRef(conditions);
   conditionsRef.current = conditions;
+  const placementRef = useRef(placement);
+  placementRef.current = placement;
 
   // Keyed on the botanical name: that, plus the conditions, is what the
   // profile actually depends on.
@@ -49,7 +58,13 @@ export function usePlantProfile(
     setError(null);
 
     thinkingIndicator
-      .track(fetchPlantProfile(candidate, conditionsRef.current ?? undefined))
+      .track(
+        fetchPlantProfile(
+          candidate,
+          conditionsRef.current ?? undefined,
+          placementRef.current,
+        ),
+      )
       .then((result) => {
         if (cancelledRef.current) return;
         setProfile(result.profile);

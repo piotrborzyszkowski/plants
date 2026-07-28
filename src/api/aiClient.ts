@@ -148,19 +148,50 @@ export function getPlantProfile(
 }
 
 /**
+ * A placement as a short, stable cache-key fragment.
+ *
+ * Only the fields that change the *advice* — how much sun and from
+ * which side, or how far from a window. Available space and wind do not
+ * alter how a plant is watered or pruned.
+ */
+function placementSignature(placement?: SuggestPlacement): string {
+  if (placement?.outdoor) {
+    const { directSunHours, sunDirection } = placement.outdoor;
+    return `o${directSunHours}${sunDirection ? sunDirection.toLowerCase() : ''}`;
+  }
+  if (placement?.indoor) {
+    const { directSunHours, windowDistance } = placement.indoor;
+    return `i${directSunHours}${windowDistance}`;
+  }
+  return 'any';
+}
+
+/**
  * Cache key for a profile.
  *
- * A profile depends only on (plant, setting, climate zone) — never on
- * the user — so caching on it is both correct and a large saving against
- * the shared daily quota.
+ * A profile depends on the plant and the place — never on the user — so
+ * caching on it is both correct and a large saving against the shared
+ * daily quota.
+ *
+ * The placement is part of the key because a profile fetched *with* one
+ * is more specific than one fetched without: two spots in the same
+ * garden would otherwise share an answer that differs between them. A
+ * miss after an area gains its sun hours is the right outcome, not
+ * waste.
  */
 export function plantProfileCacheKey(
   botanicalName: string,
   conditions?: LocalConditions,
+  placement?: SuggestPlacement,
 ): string {
   const setting = conditions?.setting ?? 'unknown';
   const zone = conditions?.outdoor?.climateZone.zone ?? 'none';
-  return `${botanicalName.trim().toLowerCase()}|${setting}|${zone.toLowerCase()}`;
+  return [
+    botanicalName.trim().toLowerCase(),
+    setting,
+    zone.toLowerCase(),
+    placementSignature(placement),
+  ].join('|');
 }
 
 // ── F5: interpret location ─────────────────────────────────────────

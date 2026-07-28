@@ -12,7 +12,12 @@
 
 import { environment } from '../config';
 import { getPlantProfile, plantProfileCacheKey } from '../api';
-import type { CandidateSummary, LocalConditions, PlantProfile } from '../api';
+import type {
+  CandidateSummary,
+  LocalConditions,
+  PlantProfile,
+  SuggestPlacement,
+} from '../api';
 import type { PlantCareSnapshot } from '../models';
 import { getCachedProfile, putCachedProfile } from '../storage/profileCache';
 
@@ -32,6 +37,7 @@ export interface ProfileResult {
 export async function fetchPlantProfile(
   candidate: Pick<CandidateSummary, 'identity'>,
   conditions?: LocalConditions,
+  placement?: SuggestPlacement,
 ): Promise<ProfileResult> {
   const { botanicalName, commonName, cultivar } = candidate.identity;
 
@@ -39,7 +45,9 @@ export async function fetchPlantProfile(
     return { profile: dummyProfile(candidate), fromCache: false };
   }
 
-  const key = plantProfileCacheKey(botanicalName, conditions);
+  // The placement is part of the key: a profile answered for a
+  // south-facing bed is not the answer for a shaded one.
+  const key = plantProfileCacheKey(botanicalName, conditions, placement);
   const cached = await getCachedProfile(key);
   if (cached) return { profile: cached, fromCache: true };
 
@@ -48,6 +56,7 @@ export async function fetchPlantProfile(
     commonName,
     cultivar: cultivar ?? undefined,
     conditions,
+    ...(placement ? { placement } : {}),
   });
 
   // Best-effort: a cache write failing must not fail the fetch.
@@ -66,6 +75,7 @@ export async function fetchPlantProfile(
 export function buildCareSnapshot(
   profile: PlantProfile,
   conditions?: LocalConditions | null,
+  placement?: SuggestPlacement,
 ): PlantCareSnapshot {
   return {
     schemaVersion: 4,
@@ -74,6 +84,7 @@ export function buildCareSnapshot(
     conditionsKey: plantProfileCacheKey(
       profile.identity.botanicalName,
       conditions ?? undefined,
+      placement,
     ),
   };
 }
@@ -88,10 +99,12 @@ export function buildCareSnapshot(
 export function isSnapshotStale(
   snapshot: PlantCareSnapshot,
   conditions?: LocalConditions | null,
+  placement?: SuggestPlacement,
 ): boolean {
   const current = plantProfileCacheKey(
     snapshot.profile.identity.botanicalName,
     conditions ?? undefined,
+    placement,
   );
   return current !== snapshot.conditionsKey;
 }

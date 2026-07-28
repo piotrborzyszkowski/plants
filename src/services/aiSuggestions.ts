@@ -257,27 +257,37 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
   areaConditions?: AreaConditions | null;
   textNote?: string;
 }> {
-  let photo: PhotoPayload | null = null;
-  if (captureData.photo) {
-    try {
-      photo = await photoUriToPayload(captureData.photo);
-    } catch (err) {
-      // A broken photo shouldn't sink the request when there is other
-      // evidence; with no other evidence the API would 400 anyway.
-      if (!captureData.textNote) throw err;
-      console.warn('[aiSuggestions] Skipping photo, could not encode it:', err);
-    }
-  }
-
   let areaName: string | undefined;
   let areaDescription: string | undefined;
   let areaConditions: AreaConditions | null = null;
+  let areaPhotoUri: string | null = null;
   if (captureData.targetAreaId) {
     const area = await getAreaById(captureData.targetAreaId);
     if (area) {
       areaName = area.name;
       areaDescription = area.description || undefined;
       areaConditions = area.conditions ?? null;
+      areaPhotoUri = area.photoUri;
+    }
+  }
+
+  // A photo taken for this search beats the area's stored one: the user
+  // took it now, for this spot, and the stored one is context.
+  //
+  // In want mode the photo shows the **area**, not a plant — which is
+  // exactly why the area's own photo is a valid substitute.
+  const photoSource =
+    captureData.photo ?? (captureData.mode === 'want' ? areaPhotoUri : null);
+
+  let photo: PhotoPayload | null = null;
+  if (photoSource) {
+    try {
+      photo = await photoUriToPayload(photoSource);
+    } catch (err) {
+      // A broken photo shouldn't sink the request when there is other
+      // evidence; with no other evidence the API would 400 anyway.
+      if (!captureData.textNote) throw err;
+      console.warn('[aiSuggestions] Skipping photo, could not encode it:', err);
     }
   }
 

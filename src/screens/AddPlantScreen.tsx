@@ -32,7 +32,7 @@ import type {
   QuantityMode,
 } from '../models';
 import { environment } from '../config';
-import { buildCareSnapshot, candidateToFormValues } from '../services';
+import { areaToPlacement, buildCareSnapshot, candidateToFormValues } from '../services';
 import { persistPhoto } from '../storage';
 import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
@@ -109,11 +109,19 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   // Phase two — the full care profile for the one plant in play. This is
   // where watering cadence, pruning and container sizing come from; the
   // lean card above has none of it.
+  // The spot this plant is destined for. A profile answered for a
+  // shaded corner is not the answer for a south-facing bed, so the
+  // placement goes up with the request when the area has one.
+  const targetPlacement = useMemo(
+    () => areaToPlacement(areas.find((a) => a.id === areaIdParam)?.conditions) ?? undefined,
+    [areas, areaIdParam],
+  );
+
   const {
     profile,
     isLoading: profileLoading,
     error: profileError,
-  } = usePlantProfile(canUseAi ? candidate : undefined, conditions);
+  } = usePlantProfile(canUseAi ? candidate : undefined, conditions, targetPlacement);
 
   const aiLoading = listLoading || profileLoading;
   const aiError = listError ?? profileError;
@@ -299,7 +307,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           // Keep the structured profile, not just the sentences it was
           // rendered into: the reminder schedule is built from fields
           // (winterFactor, establishmentWeeks) that prose cannot carry.
-          ...(profile ? { care: buildCareSnapshot(profile, conditions) } : {}),
+          ...(profile
+            ? { care: buildCareSnapshot(profile, conditions, targetPlacement) }
+            : {}),
           ...(profile?.identity ?? candidate?.identity
             ? { identity: profile?.identity ?? candidate?.identity }
             : {}),
@@ -319,7 +329,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
       setSaving(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, species, status, areaId, notes, cleanedOverrides, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation, profile, candidate, conditions]);
+  }, [name, species, status, areaId, notes, cleanedOverrides, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation, profile, candidate, conditions, targetPlacement]);
 
   // ── Section: Photo & Name ──
 

@@ -113,9 +113,9 @@ describe('endpoints', () => {
 });
 
 describe('plantProfileCacheKey', () => {
-  it('keys on plant, setting and zone — never on the user', () => {
+  it('keys on plant, setting, zone and spot — never on the user', () => {
     expect(plantProfileCacheKey('Lavandula angustifolia', OUTDOOR)).toBe(
-      'lavandula angustifolia|outdoor|7b',
+      'lavandula angustifolia|outdoor|7b|any',
     );
   });
 
@@ -146,7 +146,7 @@ describe('plantProfileCacheKey', () => {
   });
 
   it('still produces a key with no conditions at all', () => {
-    expect(plantProfileCacheKey('Ficus')).toBe('ficus|unknown|none');
+    expect(plantProfileCacheKey('Ficus')).toBe('ficus|unknown|none|any');
   });
 });
 
@@ -249,5 +249,49 @@ describe('describeSun', () => {
 
   it('is null when neither scale applies', () => {
     expect(describeSun(sun())).toBeNull();
+  });
+});
+
+describe('profile cache key', () => {
+  it('separates two spots in the same garden', () => {
+    // A profile answered for a south-facing bed is not the answer for
+    // a shaded corner, so they must not share a cache entry.
+    const sunny = plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, {
+      outdoor: { directSunHours: 8, sunDirection: 'S' },
+    });
+    const shady = plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, {
+      outdoor: { directSunHours: 2, sunDirection: 'N' },
+    });
+    expect(sunny).not.toBe(shady);
+  });
+
+  it('is stable for the same spot', () => {
+    const placement = { outdoor: { directSunHours: 6, sunDirection: 'SW' as const } };
+    expect(plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, placement)).toBe(
+      plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, placement),
+    );
+  });
+
+  it('distinguishes a request with a placement from one without', () => {
+    // The one with a placement got a more specific answer.
+    expect(plantProfileCacheKey('Lavandula angustifolia', OUTDOOR)).not.toBe(
+      plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, {
+        outdoor: { directSunHours: 6 },
+      }),
+    );
+  });
+
+  it('ignores detail that does not change the care advice', () => {
+    // Available space matters to what you plant, not to how it is
+    // watered — keying on it would just cost cache hits.
+    expect(
+      plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, {
+        outdoor: { directSunHours: 6, sunDirection: 'SW', availableWidthCm: 100 },
+      }),
+    ).toBe(
+      plantProfileCacheKey('Lavandula angustifolia', OUTDOOR, {
+        outdoor: { directSunHours: 6, sunDirection: 'SW', availableWidthCm: 300 },
+      }),
+    );
   });
 });
