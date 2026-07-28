@@ -112,7 +112,10 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const hasPhoto = photoUri !== null;
   const hasAudio = audio.state === 'recorded';
   const hasText = textNote.trim().length > 0;
-  const canProceed = hasPhoto || hasAudio || hasText;
+  // In want mode the spot is the subject, so a chosen area is enough on
+  // its own — requiring a photo would contradict the screen's own copy.
+  const canProceed =
+    hasPhoto || hasAudio || hasText || (mode === 'want' && !!targetAreaId);
 
   // ── Handlers ──
 
@@ -177,7 +180,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   }, [audio]);
 
   const shutterLabel =
-    mode === 'have' ? 'Take a photo of the plant' : 'Take a photo of the place';
+    mode === 'have' ? 'Take a photo of the plant' : 'Take a photo of the place (optional)';
 
   // ── Render: Camera Preview ──
 
@@ -476,7 +479,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
     return (
       <View style={{ paddingHorizontal: spacing.screenPadding, marginTop: spacing.sm, marginBottom: spacing.ms }}>
         <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.xs }]}>
-          Area
+          Where is this for?
         </Text>
         <TouchableOpacity
           style={[
@@ -509,8 +512,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           ]}
         >
           {hasAreas
-            ? "Choose where you'd like this plant. 'Any' is fine if you're not sure yet."
-            : "You can create Areas later in My plants. 'Any' is fine for now."}
+            ? 'An area describes a spot better than a photo can. The photo below is optional, and shows the place.'
+            : 'You can create areas in My plants. Otherwise, photograph the spot below.'}
         </Text>
       </View>
     );
@@ -906,7 +909,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           />
         </View>
 
-        {/* Area row — only visible for "Want plant" mode */}
+        {/* Where this is for — the leading question in want mode, since
+            the area describes the spot better than a photo can. */}
         {renderAreaRow()}
 
         {/* Camera preview — fills available space between tabs and note section */}
@@ -926,7 +930,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
               },
             ]}
           >
-            Show or describe your plant
+            {mode === 'have'
+              ? 'Show or describe your plant'
+              : 'Show or describe the spot'}
           </Text>
 
           <View style={[styles.noteRow, { gap: spacing.sm }]}>

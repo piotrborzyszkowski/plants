@@ -18,6 +18,7 @@ import {
   Chip,
   Icon,
   PlantDescriptionInput,
+  SpotPicker,
 } from '../components';
 import { hasCompletePlacement } from '../services';
 import type { AreaConditions } from '../models';
@@ -55,14 +56,17 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
    */
   const [conditionsDraft, setConditionsDraft] = useState<AreaConditions | null>(null);
   const [savingConditions, setSavingConditions] = useState(false);
+  /** A photo of the place, taken for this search. */
+  const [spotPhoto, setSpotPhoto] = useState<string | null>(null);
+  /** On by default: it is what the user almost always wants, and the
+      area screen can undo it in a tap. */
+  const [saveSpotPhoto, setSaveSpotPhoto] = useState(true);
 
   const selectedArea = useMemo(
     () =>
       selectedAreaId ? areas.find((a) => a.id === selectedAreaId) ?? null : null,
     [areas, selectedAreaId],
   );
-
-  const areaDisplayName = selectedArea?.name ?? preselectedAreaName ?? 'Any';
 
   /**
    * The spot's facts are what make a suggestion fit, so when the chosen
@@ -101,16 +105,36 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
       }
     }
 
+    // Offered, and on by default — a photo of a spot is worth keeping.
+    if (spotPhoto && saveSpotPhoto && selectedAreaId && !selectedArea?.photoUri) {
+      try {
+        await editArea(selectedAreaId, { photoUri: spotPhoto });
+      } catch (err) {
+        console.warn('[SuggestPlant] Could not save the spot photo:', err);
+      }
+    }
+
     navigation.navigate('PlantSuggestions', {
       captureData: {
         mode: 'want' as const,
-        photo: null,
+        // Shows the **place**, not a plant — which is what the suggest
+        // endpoint reads it as.
+        photo: spotPhoto,
         audioNote: null,
         textNote: trimmed,
         targetAreaId: selectedAreaId,
       },
     });
-  }, [description, selectedAreaId, conditionsDraft, editArea, navigation]);
+  }, [
+    description,
+    selectedAreaId,
+    selectedArea?.photoUri,
+    conditionsDraft,
+    spotPhoto,
+    saveSpotPhoto,
+    editArea,
+    navigation,
+  ]);
 
   const handleBack = useCallback(() => {
     navigation.goBack();
@@ -137,61 +161,19 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Area context — from Area details */}
-        {fromArea && preselectedAreaName && (
-          <View style={{ marginBottom: spacing.md }}>
-            <Text
-              style={[
-                typography.caption,
-                { color: colors.textSecondary, marginBottom: spacing.xs },
-              ]}
-            >
-              From area
-            </Text>
-            <Chip label={areaDisplayName} icon="area" variant="primary" />
-          </View>
-        )}
-
-        {/* Area selector — from bottom tab */}
-        {!fromArea && (
-          <View style={{ marginBottom: spacing.md }}>
-            <TouchableOpacity
-              style={[
-                styles.areaRow,
-                {
-                  backgroundColor: colors.surface,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  borderRadius: radii.lg,
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.ms,
-                },
-              ]}
-              onPress={() => setShowAreaPicker(!showAreaPicker)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Select area"
-            >
-              <Icon name="area" size={20} color={colors.textSecondary} />
-              <Text
-                style={[
-                  typography.body,
-                  {
-                    color: colors.text,
-                    flex: 1,
-                    marginLeft: spacing.sm,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                Area: {areaDisplayName}
-              </Text>
-              <Icon
-                name={showAreaPicker ? 'back' : 'chevronRight'}
-                size={18}
-                color={colors.textMuted}
-              />
-            </TouchableOpacity>
+        {/* Where this is for — the area if there is one, a photo of the
+            place if there is not. */}
+        <View style={{ marginBottom: spacing.md }}>
+          <SpotPicker
+            areas={areas}
+            selectedAreaId={selectedAreaId}
+            onSelectArea={setSelectedAreaId}
+            photoUri={spotPhoto}
+            onChangePhoto={setSpotPhoto}
+            saveToArea={saveSpotPhoto}
+            onChangeSaveToArea={setSaveSpotPhoto}
+            onPressArea={() => setShowAreaPicker(!showAreaPicker)}
+          />
 
             {showAreaPicker && (
               <View
@@ -292,17 +274,10 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
                 )}
               </View>
             )}
-          </View>
-        )}
+        </View>
 
-        {/* What we already know about the spot — or the few answers we
-            still need. Either way, asked once and remembered. */}
-        {selectedArea && !needsConditions && (
-          <View style={{ marginBottom: spacing.md }}>
-            <AreaConditionsSummary conditions={selectedArea.conditions} />
-          </View>
-        )}
-
+        {/* The few answers the API needs and this area is still
+            missing. Asked once, remembered on the area. */}
         {selectedArea && conditionsDraft && (
           <Card style={{ marginBottom: spacing.md }}>
             <Text

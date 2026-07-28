@@ -16,6 +16,7 @@ export { RefinementQuestions } from './RefinementQuestions';
 export { CareOverridesForm } from './CareOverridesForm';
 export { PhotoPickerField } from './PhotoPickerField';
 export { CompassRose } from './CompassRose';
+export { SpotPicker } from './SpotPicker';
 export { PlantDescriptionInput } from './PlantDescriptionInput';
 export { SplashOverlay } from './SplashOverlay';
 export { ReminderListItem } from './ReminderListItem';
