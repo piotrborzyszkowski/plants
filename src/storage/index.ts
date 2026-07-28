@@ -34,3 +34,11 @@ export {
   resetSchemaGuardForTests,
 } from './schemaVersion';
 
+export {
+  persistPhoto,
+  persistPhotos,
+  deletePhoto,
+  isStoredPhoto,
+  resetPhotoStoreForTests,
+} from './photoStore';
+

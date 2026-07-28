@@ -19,6 +19,7 @@ import {
   TextField,
   AddPlantMethodSheet,
   AreaConditionsForm,
+  PhotoPickerField,
 } from '../components';
 import type { AddPlantMethod } from '../components';
 import { usePlants, useAreas, useData } from '../data';
@@ -87,6 +88,9 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const [newAreaConditions, setNewAreaConditions] = useState<AreaConditions>({
     setting: 'outdoor',
   });
+  /** Optional, and worth having: it becomes the photo we send with
+      suggestions for this spot. */
+  const [newAreaPhoto, setNewAreaPhoto] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Build a quick lookup for area names (O(1) per plant).
@@ -170,6 +174,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setNewAreaName('');
     setNewAreaDescription('');
     setNewAreaConditions({ setting: 'outdoor' });
+    setNewAreaPhoto(null);
     setShowAddAreaModal(true);
   }, []);
 
@@ -178,6 +183,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setNewAreaName('');
     setNewAreaDescription('');
     setNewAreaConditions({ setting: 'outdoor' });
+    setNewAreaPhoto(null);
   }, []);
 
   const handleSaveArea = useCallback(async () => {
@@ -189,7 +195,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
       await addArea({
         name: trimmedName,
         description: newAreaDescription.trim(),
-        photoUri: null,
+        photoUri: newAreaPhoto,
         conditions: newAreaConditions,
       });
       handleCloseAddArea();
@@ -198,7 +204,14 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setSaving(false);
     }
-  }, [newAreaName, newAreaDescription, newAreaConditions, addArea, handleCloseAddArea]);
+  }, [
+    newAreaName,
+    newAreaDescription,
+    newAreaConditions,
+    newAreaPhoto,
+    addArea,
+    handleCloseAddArea,
+  ]);
 
   // ── Render: Existing plant card (with health chip) ──
 
@@ -537,6 +550,15 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
               onChangeText={setNewAreaDescription}
               multiline
               numberOfLines={2}
+            />
+
+            <View style={{ height: spacing.md }} />
+
+            <PhotoPickerField
+              value={newAreaPhoto}
+              onChange={setNewAreaPhoto}
+              label="Add a photo of the spot"
+              hint="Optional — we can use it when suggesting plants."
             />
 
             <View style={{ height: spacing.md }} />

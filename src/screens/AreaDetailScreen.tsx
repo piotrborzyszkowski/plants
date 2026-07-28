@@ -6,6 +6,7 @@ import {
   Modal,
   ScrollView,
   ActivityIndicator,
+  TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
@@ -18,12 +19,14 @@ import {
   Icon,
   AreaConditionsForm,
   AreaConditionsSummary,
+  PhotoPickerField,
   RefinementQuestions,
   TextField,
 } from '../components';
 import { useArea, usePlantsByArea, useData, useConditions } from '../data';
-import { useLocationInterpreter } from '../hooks';
+import { useLocationInterpreter, usePhotoPicker } from '../hooks';
 import { placementToAreaConditions } from '../services';
+import { deletePhoto } from '../storage';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { AreaConditions, Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
@@ -63,12 +66,31 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const interpreter = useLocationInterpreter('area', generalConditions);
   const [spotDescription, setSpotDescription] = useState('');
 
+  const photoPicker = usePhotoPicker();
+
   const loading = areaLoading || plantsLoading;
 
   // ── Editing the spot's conditions ──
 
   const [draftConditions, setDraftConditions] = useState<AreaConditions | null>(null);
   const [savingConditions, setSavingConditions] = useState(false);
+
+  /**
+   * Set, replace or remove the area's photo.
+   *
+   * The previous copy is deleted so a replaced photo does not sit in
+   * the document directory forever — `deletePhoto` only ever removes
+   * our own copies, never anything from the user's library.
+   */
+  const handlePhotoChange = useCallback(
+    async (uri: string | null) => {
+      if (!areaId) return;
+      const previous = area?.photoUri ?? null;
+      await editArea(areaId, { photoUri: uri });
+      if (previous && previous !== uri) await deletePhoto(previous);
+    },
+    [areaId, area?.photoUri, editArea],
+  );
 
   const handleEditConditions = useCallback(() => {
     setDraftConditions(area?.conditions ?? { setting: 'outdoor' });
@@ -180,14 +202,52 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       ]}
     >
       {area.photoUri ? (
-        <Image
-          source={{ uri: area.photoUri }}
-          style={styles.heroImage}
-          resizeMode="cover"
-        />
+        <>
+          <Image
+            source={{ uri: area.photoUri }}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+          {/* Discreet, over the image — the photo is the subject here,
+              so its controls should not compete with it. */}
+          <View style={[styles.heroActions, { gap: spacing.xs, margin: spacing.sm }]}>
+            <TouchableOpacity
+              style={[
+                styles.heroAction,
+                { backgroundColor: colors.overlay, borderRadius: radii.md, padding: spacing.xs },
+              ]}
+              onPress={async () => {
+                const uri = await photoPicker.pickPhoto();
+                if (uri) handlePhotoChange(uri);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Change area photo"
+            >
+              <Icon name="edit" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.heroAction,
+                { backgroundColor: colors.overlay, borderRadius: radii.md, padding: spacing.xs },
+              ]}
+              onPress={() => handlePhotoChange(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Remove area photo"
+            >
+              <Icon name="delete" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        </>
       ) : (
-        <View style={styles.heroPlaceholder}>
-          <Icon name="area" size={64} color={colors.textMuted} />
+        <View style={[styles.heroPlaceholder, { padding: spacing.lg }]}>
+          <Icon name="area" size={48} color={colors.textMuted} />
+          <View style={{ marginTop: spacing.sm, alignSelf: 'stretch' }}>
+            <PhotoPickerField
+              value={null}
+              onChange={handlePhotoChange}
+              label="Add a photo of this spot"
+            />
+          </View>
         </View>
       )}
     </View>
@@ -543,6 +603,17 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+  },
+
+  heroActions: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    flexDirection: 'row',
+  },
+  heroAction: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Conditions sheet

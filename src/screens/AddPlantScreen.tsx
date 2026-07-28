@@ -20,6 +20,7 @@ import {
   Icon,
   AuthGate,
   CareOverridesForm,
+  PhotoPickerField,
 } from '../components';
 import { useData, useAreas, usePlant, useAuth, useSubscription, useConditions } from '../data';
 import { usePlantCandidates, usePlantProfile } from '../hooks';
@@ -32,6 +33,7 @@ import type {
 } from '../models';
 import { environment } from '../config';
 import { buildCareSnapshot, candidateToFormValues } from '../services';
+import { persistPhoto } from '../storage';
 import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
@@ -128,6 +130,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   // The user's own care, structured. Empty until they set something —
   // a fetched profile covers the rest.
   const [careOverrides, setCareOverrides] = useState<CareOverrides>({});
+  /** Set on this screen; falls back to the capture flow's photo below. */
+  const [pickedPhoto, setPickedPhoto] = useState<string | null>(null);
+  const [showPhotoSheet, setShowPhotoSheet] = useState(false);
   const [showAreaPicker, setShowAreaPicker] = useState(false);
   const [quantityMode, setQuantityMode] = useState<QuantityMode>('single');
   const [quantityText, setQuantityText] = useState('');
@@ -194,7 +199,8 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // ── Derived ──
 
-  const photoUri = captureData?.photo
+  const photoUri = pickedPhoto
+    ?? captureData?.photo
     ?? (existingPlant?.photoUris?.length ? existingPlant.photoUris[0] : null);
   const audioUri = captureData?.audioNote
     ?? (existingPlant?.voiceNoteUris?.length ? existingPlant.voiceNoteUris[0] : null);
@@ -258,6 +264,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setSaving(true);
 
     try {
+      // Camera and picker URIs point into the OS cache, which either
+      // platform may purge — copy anything we are about to store.
+      const durablePhoto = photoUri ? await persistPhoto(photoUri) : null;
       if (isEditMode && plantIdParam) {
         // ── Edit existing plant ──
         const changes: UpdatePlantInput = {
@@ -283,7 +292,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           notes: notes.trim(),
           careOverrides: cleanedOverrides,
           plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
-          photoUris: photoUri ? [photoUri] : [],
+          photoUris: durablePhoto ? [durablePhoto] : [],
           voiceNoteUris: audioUri ? [audioUri] : [],
           quantityMode,
           quantity: resolvedQuantity,
@@ -316,7 +325,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const renderPhotoSection = () => (
     <View style={[styles.photoRow, { gap: spacing.md }]}>
-      <View
+      {/* Tappable, so a plant added by hand can still have a photo —
+          the capture flow is not the only way in. */}
+      <TouchableOpacity
         style={[
           styles.photoContainer,
           {
@@ -324,8 +335,13 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
             backgroundColor: colors.surfaceVariant,
             borderWidth: 1,
             borderColor: colors.border,
+            borderStyle: photoUri ? 'solid' : 'dashed',
           },
         ]}
+        onPress={() => setShowPhotoSheet(true)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={photoUri ? 'Change plant photo' : 'Add a plant photo'}
       >
         {photoUri ? (
           <Image
@@ -334,9 +350,16 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
             resizeMode="cover"
           />
         ) : (
-          <Icon name="plant" size={36} color={colors.textMuted} />
+          <>
+            <Icon name="camera" size={28} color={colors.primary} />
+            <Text
+              style={[typography.caption, { color: colors.primary, marginTop: 2 }]}
+            >
+              Photo
+            </Text>
+          </>
         )}
-      </View>
+      </TouchableOpacity>
 
       <View style={styles.nameColumn}>
         <TextField
@@ -723,6 +746,21 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         )}
 
         {renderPhotoSection()}
+
+        {/* Opened by the square above; renders nothing of its own until
+            asked, so the form keeps its compact header row. */}
+        {showPhotoSheet && (
+          <PhotoPickerField
+            value={null}
+            onChange={(uri) => {
+              setShowPhotoSheet(false);
+              if (uri) setPickedPhoto(uri);
+            }}
+            label="Photo"
+            autoOpen
+            onDismiss={() => setShowPhotoSheet(false)}
+          />
+        )}
 
         {renderStatusSection()}
 

@@ -8,6 +8,8 @@ export { usePlantCandidates } from './usePlantCandidates';
 export type { UsePlantCandidatesResult } from './usePlantCandidates';
 export { usePlantProfile } from './usePlantProfile';
 export type { UsePlantProfileResult } from './usePlantProfile';
+export { usePhotoPicker } from './usePhotoPicker';
+export type { UsePhotoPickerResult } from './usePhotoPicker';
 export { useLocationInterpreter } from './useLocationInterpreter';
 export type { UseLocationInterpreterResult } from './useLocationInterpreter';
 export { useCarePlan } from './useCarePlan';
