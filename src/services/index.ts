@@ -32,6 +32,9 @@ export {
 } from './plantCare';
 export type { WateringSchedule, WateringPhase } from './wateringSchedule';
 
+export { analyzePlant } from './plantAnalysis';
+export type { PlantAnalysis } from './plantAnalysis';
+
 export {
   startInterpretation,
   continueInterpretation,

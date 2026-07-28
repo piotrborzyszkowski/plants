@@ -10,10 +10,21 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Button, Icon, Chip } from '../components';
-import { usePlant, useData } from '../data';
+import { Screen, AppBar, Card, Button, Icon, Chip, AuthGate } from '../components';
+import { usePlant, useData, useArea, useConditions, useAuth, useSubscription } from '../data';
 import type { CareOverrides, Plant } from '../models';
-import { effectiveCadence, effectiveLight } from '../services';
+import {
+  analyzePlant,
+  areaToPlacement,
+  buildCareSnapshot,
+  effectiveCadence,
+  effectiveLight,
+  fetchPlantProfile,
+} from '../services';
+import type { PlantAnalysis } from '../services';
+import { describeSuggestionError, usePhotoPicker } from '../hooks';
+import { persistPhoto } from '../storage';
+import { environment } from '../config';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Analysis'>;
@@ -52,54 +63,32 @@ interface AnalysisResult {
   suggestedCare: CareOverrides;
 }
 
+/** Local copy of what the AI returned, plus the notes line to store. */
+interface AnalysisState {
+  ai: PlantAnalysis;
+  suggestedNotes: string;
+}
+
 // ── Mock data generator ──────────────────────────────────────────
 
-function generateMockAnalysis(plant: Plant): AnalysisResult {
-  const name = plant.name || 'This plant';
-  const species = plant.species || 'Unknown species';
-
-  // Build contextual observations
-  const observations: string[] = [];
-  observations.push(
-    `Leaf color appears healthy — ${name} shows consistent green pigmentation.`,
-  );
+/**
+ * What to store from a check: the notes line, and the care fields the
+ * plant is still missing.
+ *
+ * The analysis only ever *fills gaps* — it must not overwrite a cadence
+ * the owner or a profile already established, which is what makes it
+ * safe to accept without reviewing every field.
+ */
+function buildResult(plant: Plant, ai: PlantAnalysis): AnalysisResult {
   const cadence = effectiveCadence(plant);
-  if (cadence) {
-    observations.push(
-      `Soil moisture looks adequate based on current watering schedule.`,
-    );
-  } else {
-    observations.push(
-      `Soil appears slightly dry — consider establishing a watering routine.`,
-    );
-  }
-  observations.push(
-    `Overall growth pattern is normal for ${species !== 'Unknown species' ? species : 'this type of plant'}.`,
-  );
+  const light = effectiveLight(plant);
 
-  // Build contextual suggestions
-  const suggestions: string[] = [];
-  if (!cadence) {
-    suggestions.push(`Set up a watering schedule — every 5–7 days for most indoor plants.`);
-  } else {
-    suggestions.push(`Continue current watering routine — it's working well.`);
-  }
-  if (!effectiveLight(plant)) {
-    suggestions.push(`Move to a spot with bright indirect light if possible.`);
-  } else {
-    suggestions.push(`Light conditions look good — keep the current placement.`);
-  }
-  suggestions.push(`Consider rotating the pot quarterly for even growth.`);
-
-  // Care the analysis would set where the plant has none. Structured,
-  // and only ever filling a gap — this stub must not overwrite a
-  // cadence the owner or a profile already established.
   const suggestedCare: CareOverrides = {
     ...(plant.careOverrides ?? {}),
     ...(cadence
       ? {}
       : { watering: { patternType: 'EVERY_N_DAYS' as const, everyNDays: 7 } }),
-    ...(effectiveLight(plant) ? {} : { light: 'bright_indirect' as const }),
+    ...(light ? {} : { light: 'bright_indirect' as const }),
   };
 
   const timestamp = new Date().toLocaleDateString(undefined, {
@@ -107,20 +96,19 @@ function generateMockAnalysis(plant: Plant): AnalysisResult {
     day: 'numeric',
     year: 'numeric',
   });
-  const summaryLine = `[Analysis ${timestamp}] Plant looks healthy. ${suggestions[0]}`;
+  const headline = ai.observations[0] ?? 'Checked against a photo.';
+  const summaryLine = `[Checked ${timestamp}] ${headline}`;
   const suggestedNotes = plant.notes.trim()
     ? `${plant.notes}\n\n${summaryLine}`
     : summaryLine;
 
   return {
-    observations,
-    suggestions,
+    observations: ai.observations,
+    suggestions: ai.suggestions,
     suggestedNotes,
     suggestedCare,
   };
 }
-
-// ── Main screen ──────────────────────────────────────────────────
 
 export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
@@ -138,10 +126,16 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   const [cameraPermission, requestCameraPermission] = usePermissions();
   const cameraRef = useRef<any>(null);
 
-  const analysis = useMemo(
-    () => (plant ? generateMockAnalysis(plant) : null),
-    [plant],
-  );
+  const { area } = useArea(plant?.areaId ?? undefined);
+  const { conditions } = useConditions();
+  const photoPicker = usePhotoPicker();
+
+  /** Result of the real call; the mock fills it when AI is off. */
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [aiResult, setAiResult] = useState<PlantAnalysis | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  /** Set while the corrected identity is being applied. */
+  const [applyingIdentity, setApplyingIdentity] = useState(false);
 
   // ── Request permission on mount ──
 
@@ -151,16 +145,33 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, []);
 
-  // ── Simulated processing ──
+  // ── The real check ──
 
   useEffect(() => {
-    if (flowState !== 'processing') return;
+    if (flowState !== 'processing' || !plant) return;
 
-    const timer = setTimeout(() => {
-      setFlowState('results');
-    }, 2000);
+    let cancelled = false;
+    setAnalysisError(null);
 
-    return () => clearTimeout(timer);
+    analyzePlant({ plant, photoUri, area, conditions })
+      .then((result) => {
+        if (cancelled) return;
+        setAiResult(result);
+        setAnalysis(buildResult(plant, result));
+        setFlowState('results');
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setAnalysisError(
+          describeSuggestionError(error, "Couldn't check this plant just now."),
+        );
+        setFlowState('results');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowState]);
 
   // ── Handlers ──
@@ -189,6 +200,14 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, []);
 
+  const handlePickFromGallery = useCallback(async () => {
+    const uri = await photoPicker.pickPhoto();
+    if (uri) {
+      setPhotoUri(uri);
+      setFlowState('preview');
+    }
+  }, [photoPicker]);
+
   const handleUsePhoto = useCallback(() => {
     setFlowState('processing');
   }, []);
@@ -202,6 +221,43 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     requestCameraPermission();
   }, [requestCameraPermission]);
 
+  /**
+   * Take the model's identity over the stored one.
+   *
+   * Always asked, never automatic — even at very high certainty. The
+   * profile is refetched for the new identity, because care for the
+   * wrong plant is the whole problem this catches. The user's own
+   * overrides are untouched: those were their decisions, not the
+   * model's.
+   */
+  const handleAcceptIdentity = useCallback(async () => {
+    if (!plant || !aiResult?.candidate) return;
+    setApplyingIdentity(true);
+    try {
+      const candidate = aiResult.candidate;
+      const placement = areaToPlacement(area?.conditions) ?? undefined;
+      const { profile } = await fetchPlantProfile(
+        { identity: candidate.identity },
+        conditions ?? undefined,
+        placement,
+      );
+
+      await editPlant(plant.id, {
+        name: candidate.identity.commonName,
+        species: candidate.identity.botanicalName,
+        identity: candidate.identity,
+        care: buildCareSnapshot(profile, conditions, placement),
+      });
+      setAiResult({ ...aiResult, identityAgrees: true });
+    } catch (error) {
+      setAnalysisError(
+        describeSuggestionError(error, "Couldn't update this plant's details."),
+      );
+    } finally {
+      setApplyingIdentity(false);
+    }
+  }, [plant, aiResult, area?.conditions, conditions, editPlant]);
+
   const handleSave = useCallback(async () => {
     if (!plant || !analysis) return;
     setSaving(true);
@@ -211,9 +267,10 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
         careOverrides: analysis.suggestedCare,
       };
 
-      // Append photo if we captured one
+      // Camera URIs live in the OS cache, which gets purged.
       if (photoUri) {
-        updates.photoUris = [...(plant.photoUris || []), photoUri];
+        const durable = await persistPhoto(photoUri);
+        updates.photoUris = [...(plant.photoUris || []), durable];
       }
 
       await editPlant(plant.id, updates);
@@ -227,6 +284,10 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleCancel = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
+
+  const { isAuthenticated } = useAuth();
+  const { isSubscribed } = useSubscription();
+  const needsAccount = environment.features.aiAnalysis && !(isAuthenticated && isSubscribed);
 
   // ── Loading state ──
 
@@ -283,6 +344,22 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     </TouchableOpacity>
   );
 
+  // Checking a plant is an AI call, so it needs an account and a
+  // subscription — the same gate as identify and suggest.
+  if (needsAccount) {
+    return (
+      <Screen>
+        <AppBar title="Check this plant" onBack={handleBack} />
+        <AuthGate
+          reason="Checking a plant against a photo is part of Plantera Premium."
+          onCancel={handleBack}
+        >
+          <View />
+        </AuthGate>
+      </Screen>
+    );
+  }
+
   // ── Camera state — live camera preview (card-based layout) ──
 
   if (flowState === 'camera') {
@@ -333,7 +410,16 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
                   ? 'Camera requires a development build. Use a dev build to enable camera.'
                   : 'Allow camera access in your device settings to take a photo of your plant.'}
               </Text>
-              <View style={{ marginTop: spacing.xl }}>
+              <View style={{ marginTop: spacing.xl, gap: spacing.sm }}>
+                {/* Denying the camera must not close off the flow —
+                    a photo from the library works just as well. */}
+                <Button
+                  variant="primary"
+                  label="Choose from library"
+                  icon="image"
+                  onPress={handlePickFromGallery}
+                  disabled={photoPicker.isBusy}
+                />
                 <Button
                   variant="secondary"
                   label="Try again"
@@ -431,9 +517,10 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
             },
           ]}
         >
-          {/* Left: Gallery button */}
+          {/* Left: Gallery button — same affordance as the home
+              capture screen, and previously a dead icon here. */}
           <View style={styles.bottomSlot}>
-            <View
+            <TouchableOpacity
               style={[
                 styles.thumbnailContainer,
                 {
@@ -443,9 +530,13 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
                   borderColor: colors.border,
                 },
               ]}
+              onPress={handlePickFromGallery}
+              disabled={photoPicker.isBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Choose a photo from your library"
             >
-              <Icon name="image" size={20} color={colors.textMuted} />
-            </View>
+              <Icon name="image" size={20} color={colors.primary} />
+            </TouchableOpacity>
           </View>
 
           {/* Center: Shutter button + helper text */}
@@ -527,6 +618,16 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
             label="Use photo"
             onPress={handleUsePhoto}
           />
+          {/* Every AI call costs one of the shared daily checks; say so
+              before spending it, as the other flows do. */}
+          <Text
+            style={[
+              typography.caption,
+              { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xs },
+            ]}
+          >
+            Uses 1 AI check
+          </Text>
           <TouchableOpacity
             onPress={handleRetake}
             style={[styles.retakeButton, { marginTop: spacing.sm }]}
@@ -630,8 +731,89 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
         {/* Plant name chip */}
         <View style={[styles.chipRow, { marginTop: spacing.md, gap: spacing.sm }]}>
           <Chip label={plant.name} icon="plant" variant="primary" />
-          <Chip label="Local analysis" icon="info" variant="default" />
+          {!!aiResult?.candidate?.certainty && (
+            <Chip
+              label={`${aiResult.candidate.certainty.band.replace(/_/g, ' ')} certainty`}
+              icon="info"
+              variant={aiResult.identityAgrees === false ? 'warn' : 'ok'}
+            />
+          )}
         </View>
+
+        {/* The call failed — say so plainly, and let them retry. */}
+        {!!analysisError && (
+          <Card style={{ marginTop: spacing.md }}>
+            <View style={[styles.sectionHeader, { gap: spacing.sm }]}>
+              <Icon name="alert" size={20} color={colors.statusError} />
+              <Text style={[typography.body, { color: colors.statusError, flex: 1 }]}>
+                {analysisError}
+              </Text>
+            </View>
+            <View style={{ marginTop: spacing.md }}>
+              <Button variant="secondary" label="Try again" onPress={handleRetake} />
+            </View>
+          </Card>
+        )}
+
+        {/* The headline finding: this is not the plant we thought.
+            Wrong identity means wrong care from here on, and a photo of
+            the real thing is the moment to catch it. */}
+        {aiResult?.identityAgrees === false && !!aiResult.candidate && (
+          <Card style={{ marginTop: spacing.md }}>
+            <View style={[styles.sectionHeader, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+              <Icon name="alert" size={20} color={colors.statusWarn} />
+              <Text style={[typography.h3, { color: colors.text, flex: 1 }]}>
+                This looks like something else
+              </Text>
+            </View>
+            <Text style={[typography.body, { color: colors.text, lineHeight: 22 }]}>
+              We have it saved as {plant.name}, but this looks like{' '}
+              {aiResult.candidate.identity.commonName} (
+              {aiResult.candidate.identity.botanicalName}).
+            </Text>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.sm },
+              ]}
+            >
+              Accepting refetches its care details. Anything you set yourself stays.
+            </Text>
+            <View style={{ marginTop: spacing.md }}>
+              <Button
+                variant="primary"
+                label={
+                  applyingIdentity
+                    ? 'Updating…'
+                    : `Yes, it's ${aiResult.candidate.identity.commonName}`
+                }
+                icon="check"
+                onPress={handleAcceptIdentity}
+                disabled={applyingIdentity}
+              />
+            </View>
+          </Card>
+        )}
+
+        {/* Not an error: a 200 with an empty list and advice. */}
+        {!!aiResult && aiResult.outcome !== 'identified' && !!aiResult.guidance && (
+          <Card style={{ marginTop: spacing.md }}>
+            <View style={[styles.sectionHeader, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+              <Icon name="info" size={20} color={colors.primary} />
+              <Text style={[typography.h3, { color: colors.text, flex: 1 }]}>
+                {aiResult.outcome === 'no_plant_detected'
+                  ? "Couldn't see a plant"
+                  : 'Not sure from this photo'}
+              </Text>
+            </View>
+            <Text style={[typography.body, { color: colors.text, lineHeight: 22 }]}>
+              {aiResult.guidance}
+            </Text>
+            <View style={{ marginTop: spacing.md }}>
+              <Button variant="secondary" label="Take another photo" onPress={handleRetake} />
+            </View>
+          </Card>
+        )}
 
         {/* What we see */}
         <Card style={{ marginTop: spacing.lg }}>
@@ -707,7 +889,9 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               { color: colors.textSecondary, textAlign: 'center' },
             ]}
           >
-            Local-only analysis • No AI or backend calls • Plantera
+            {environment.features.aiAnalysis
+              ? 'Checked against your photo • Uses 1 AI check'
+              : 'Local-only analysis • No AI or backend calls'}
           </Text>
         </View>
 

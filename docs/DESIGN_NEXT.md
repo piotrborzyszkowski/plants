@@ -1,8 +1,10 @@
-# Design: compass rose, photos everywhere, real analysis, and the unsent fields
+# Compass rose, photos everywhere, real analysis, and the unsent fields
 
-Four features, planned together because three of them feed the fourth:
-an area's photo and aspect are exactly the request fields the API is not
-receiving today. Design only — nothing here is implemented yet.
+Five features, planned together because three of them feed the fourth:
+an area's photo and aspect are exactly the request fields the API was
+not receiving.
+
+**Status: implemented.** Notes from the build are at the end.
 
 | # | Feature | Depends on |
 |---|---|---|
@@ -371,6 +373,22 @@ each other).
   profile request carries placement iff the area's conditions are
   complete; cache key differs with vs. without placement; care-plan
   `area` payload contains no `file://` URI.
+
+## Notes from the build
+
+- **The gallery was unreachable when the camera was.** Denying camera
+  access left the analyze screen with only "Try again" — no way to pick
+  an existing photo, though the flow works just as well with one. The
+  permission-denied state now leads with "Choose from library".
+- **`expo install` cannot reach Expo's API through the proxy**, so
+  `expo-file-system` and `react-native-svg` were added with pnpm at the
+  versions matching SDK 55 (`~55.0.24` and `^15.15.5`).
+- **The compass rose collided with itself.** A sun marker outside the
+  ring landed on top of the selected point's letter. The sun now
+  *replaces* that letter — the centre cap already states the value, so
+  nothing is lost.
+- **The results footer lied.** It claimed "no AI or backend calls" on a
+  screen that now makes one; it reads the feature flag.
 
 ## Open decisions
 
