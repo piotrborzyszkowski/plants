@@ -10,6 +10,7 @@ receiving today. Design only — nothing here is implemented yet.
 | 2 | Photos on areas (and durable photo storage) | — |
 | 3 | Analyze-with-camera wired to the AI | 2 (storage), 4 (request assembly) |
 | 4 | Send everything the API consumes | 2 (area photo) |
+| 5 | "Where is this for?" — area *or* a photo of the spot | 2, 4 |
 
 ---
 
@@ -176,7 +177,7 @@ do with each:
 
 | Field | Endpoint(s) | Today | Plan |
 |---|---|---|---|
-| `photoBase64` (area photo) | suggest | never sent | With a `targetAreaId`, attach the **area's photo** — the contract says a suggest photo shows the *area*, and after §2 we have one. Downsized through the existing pipeline. |
+| `photoBase64` (area photo) | suggest | never sent | Attach a photo **of the spot** — one taken in the flow, else the selected area's stored photo. See §5 for which wins. Downsized through the existing pipeline. |
 | `placement` | plant-profile | never sent | When the plant has an area with complete conditions, send `areaToPlacement(area.conditions)` — the profile then describes the plant *in that spot*. Cache key gains a placement signature (below). |
 | `areaName` / `areaDescription` | identify (analyze path) | only capture flow | The analyze flow (§3) passes the plant's area context. |
 | `area` | care-plan | ✅ sent | Now carries `conditions` and (after §2) the photo URI — strip the local URI before sending; the API has no use for a `file://` path. |
@@ -214,6 +215,130 @@ in this wave — it deserves its own design rather than riding along.
 
 ---
 
+## 5. "Where is this for?" — area *or* a photo of the spot
+
+### The principle
+
+For a suggestion, **the area is the best description of the place** — it
+carries a name, a description, structured `placement` (sun hours,
+aspect, shelter) and the plants already growing there. A photo is a
+distant second: rich, but unstructured, and the model has to infer from
+it what the area already states.
+
+So the two are not equal options presented side by side. The area is the
+recommended answer; the photo is the **fallback for a spot that isn't an
+area yet** — a corner of the garden the user hasn't named, a friend's
+balcony, a shop aisle. And it is *always* a photo of the **place**,
+never of a plant. Every label, placeholder and empty state says "spot"
+or "place"; the word "plant" does not appear near this control.
+
+### The pattern: progressive disclosure with adaptive prominence
+
+Market standard for an optional attachment is a collapsed row that opens
+an action sheet — not a camera taking up the screen. That is the shape,
+with one addition: **which channel is emphasised depends on how much the
+app already knows**, because the emphasis should follow the information.
+
+Both suggest entry points get the same block, `SpotPicker`:
+
+```
+Where is this for?
+┌─────────────────────────────────────────┐
+│ ⬛ South balcony                      ›  │   ← area select row
+│    Outdoors · 6 h sun · SW-facing       │   ← its conditions, as proof
+└─────────────────────────────────────────┘
+  📷  Add a photo of the spot                ← collapsed, low emphasis
+```
+
+**State A — an area is selected (the good case).**
+The area row shows the name plus its conditions chips, which is the
+app quietly showing its work. The photo row stays **collapsed and
+secondary**: one line, muted, `+ Add a photo of the spot`. Sub-label
+only when the area has no stored photo: *"Optional — helps if this
+corner differs from the rest."*
+
+**State B — no area ("Any", or none created yet).**
+The photo row is **expanded and promoted**: a dashed-border tile with a
+camera glyph and *"Take a photo of the spot"*, plus the line *"No area
+picked — a photo tells us what it looks like."* It is now the only
+signal about the place, so it earns the space. Still skippable: the
+description field alone is a valid request.
+
+**Transition.** Selecting an area collapses the photo tile (animated
+height, ~200 ms) rather than removing it — the control doesn't vanish
+under the user's finger, and a photo already taken is *kept*, shown as a
+thumbnail on the collapsed row. Clearing back to "Any" re-expands it.
+
+### The action sheet
+
+Tapping the photo row opens the standard three-option sheet — **Take
+photo / Choose from library / Cancel** — via `expo-image-picker`, the
+same component as §2 (`PhotoPickerField`). No bespoke camera screen for
+this: it is an optional attachment, and the OS picker is what people
+expect.
+
+With a photo attached, the row becomes a thumbnail + filename-free
+caption *"Photo of the spot"* with **Replace** and **Remove**.
+
+### Offer to keep it
+
+A photo taken for a *selected* area that has none is worth keeping. On
+send, one unobtrusive checkbox on the row — *"Also save to South
+balcony"*, **on by default** — persists it via `photoStore` (§2). No
+modal, no second screen; a checkbox is the right weight for something
+this small and this reversible.
+
+For "Any", nothing is offered — there is no area to save it to.
+
+### Which photo the request uses
+
+Precedence, one rule: **a photo taken in this flow beats the area's
+stored photo.** The user took it *now*, for *this* search; the stored
+one is context. When neither exists, no `photoBase64` is sent and the
+request is exactly what it is today.
+
+### Where it lands
+
+**`SuggestPlantScreen`** (the tab) — has an area picker and a
+description box today, and *no way to attach a photo at all*. It gains
+the `SpotPicker` block above the description field, absorbing the
+existing area row. This is the bigger win of the two: the screen
+currently cannot send a photo even though the endpoint accepts one.
+
+**`CameraCaptureScreen`, want mode** — the inverse problem: the camera
+viewfinder dominates, implying a photo is required, and the shared
+helper still reads *"Show or describe your plant"* even in want mode
+(the shutter caption correctly says "the place" — the two contradict
+each other).
+
+- Want mode leads with the **area row**, not the viewfinder.
+- The viewfinder collapses to the same photo row; tapping opens the live
+  camera as today (this screen has one, so it uses it rather than the
+  OS picker).
+- Copy fixed throughout: *"Show or describe the spot"*, *"Take a photo
+  of the place"*, and the mode tab keeps "Want plant" — that one is
+  about intent, not subject.
+- **Next stays enabled with no photo**, provided an area or a
+  description exists. Today the screen is built around a capture; want
+  mode must not require one.
+
+### Accessibility and edge cases
+
+- The photo row is one button with a clear label ("Add a photo of the
+  spot"), and the collapsed/expanded state does not change what it does.
+- Collapse is animated but the row is never removed from the tree, so
+  focus order is stable for a screen reader.
+- An undecodable photo does not sink the search: the existing
+  `buildRequestContext` behaviour already drops a photo it cannot encode
+  and proceeds, and that stays — with a quiet inline note rather than a
+  silent drop.
+- No area, no photo, no description → the search button stays disabled
+  with the existing "describe what you're looking for" hint. Sending an
+  empty request is allowed by the contract but produces generic results
+  nobody wants.
+
+---
+
 ## Sequencing
 
 1. **§2 photoStore** first — smallest, fixes a real bug, and §2/§3 both
@@ -221,7 +346,10 @@ in this wave — it deserves its own design rather than riding along.
 2. **§1 compass rose** — independent, purely visual, no data changes.
 3. **§4 request assembly** — placement-to-profile, area photo to
    suggest, conditions form additions.
-4. **§3 analysis** last — it consumes §2 (persist the photo) and §4 (the
+4. **§5 spot picker** — needs §2's picker component and §4's request
+   assembly, and is the highest-value UI change of the wave: the suggest
+   tab currently cannot send a photo at all.
+5. **§3 analysis** last — it consumes §2 (persist the photo) and §4 (the
    request context builder).
 
 ## Testing (the load-bearing cases)
@@ -235,6 +363,10 @@ in this wave — it deserves its own design rather than riding along.
   accepting it refetches the profile; `no_plant_detected` renders
   guidance with retake, never an error; nothing is written on cancel;
   mock path still runs with `aiAnalysis=false`.
+- **Spot picker**: a photo taken in the flow wins over the area's stored
+  one; selecting an area collapses the tile without discarding an
+  attached photo; "also save to area" writes through `photoStore` and is
+  absent for "Any"; want-mode Next is enabled with an area and no photo.
 - **Request assembly**: suggest with a target area attaches its photo;
   profile request carries placement iff the area's conditions are
   complete; cache key differs with vs. without placement; care-plan
@@ -250,3 +382,6 @@ in this wave — it deserves its own design rather than riding along.
    automatic". Cheap to flip later.
 3. **`react-native-svg` dependency** — assumed acceptable. If not, the
    rose can be built from rotated Views at some cost in prettiness.
+4. **"Also save to area" default** — proposed **on**. It is what the
+   user almost always wants, it is visible, and it is trivially undone
+   from AreaDetail. Flip to off if silent-ish writes are unwelcome.
