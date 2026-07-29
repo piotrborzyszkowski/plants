@@ -9,6 +9,7 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import {
   Screen,
@@ -89,6 +90,8 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
 
   // ── Add Area modal state ──
   const [showAddAreaModal, setShowAddAreaModal] = useState(false);
+  /** The sheet stepped aside to describe a place, and is owed a return. */
+  const [resumeAddArea, setResumeAddArea] = useState(false);
   const [newAreaName, setNewAreaName] = useState('');
   const [newAreaDescription, setNewAreaDescription] = useState('');
   /**
@@ -205,6 +208,32 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setNewAreaConditions({ setting: 'outdoor' });
     setNewAreaPhoto(null);
   }, []);
+
+  /**
+   * Leave to describe the place, and come back to the half-filled sheet.
+   *
+   * The sheet has to be dismissed rather than merely covered: a native
+   * `Modal` renders above the navigator, so a screen pushed underneath
+   * one is invisible. The draft is deliberately *not* cleared — the user
+   * is stepping out to answer a question this form asked, and coming
+   * back to an empty form would be a punishment for doing so.
+   */
+  const handleDescribePlace = useCallback(() => {
+    setShowAddAreaModal(false);
+    setResumeAddArea(true);
+    navigation.navigate('Conditions', { kind: newAreaKind });
+  }, [navigation, newAreaKind]);
+
+  // Reopen on the way back. Focus is the signal rather than a navigation
+  // callback, because the user may also leave the conditions screen with
+  // the system back gesture.
+  useFocusEffect(
+    useCallback(() => {
+      if (!resumeAddArea) return;
+      setResumeAddArea(false);
+      setShowAddAreaModal(true);
+    }, [resumeAddArea]),
+  );
 
   /**
    * Choosing the place sets the area's setting with it, and clears the
@@ -640,9 +669,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
                     variant="secondary"
                     size="sm"
                     label={`Describe my ${LOCATION_LABELS[newAreaKind].toLowerCase()}`}
-                    onPress={() =>
-                      navigation.navigate('Conditions', { kind: newAreaKind })
-                    }
+                    onPress={handleDescribePlace}
                   />
                 </View>
               </View>
