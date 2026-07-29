@@ -22,12 +22,12 @@ const INDOOR_COMPLETE: AreaConditions = {
 
 describe('completeness', () => {
   it('names the fields an outdoor spot is still missing', () => {
-    // Aspect is not required — the contract made it optional, and most
-    // people cannot say which way a bed faces.
+    // Sun direction is not required — the contract made it optional,
+    // and plenty of people cannot say where their light comes from.
     expect(missingPlacementFields({ setting: 'outdoor' })).toEqual(['directSunHours']);
   });
 
-  it('does not hold a request back for a missing aspect', () => {
+  it('does not hold a request back for a missing sun direction', () => {
     expect(hasCompletePlacement({ setting: 'outdoor', directSunHours: 6 })).toBe(true);
   });
 
@@ -67,7 +67,7 @@ describe('areaToPlacement', () => {
     expect(areaToPlacement({ setting: 'indoor', directSunHours: 2 })).toBeNull();
   });
 
-  it('omits an unknown aspect rather than withholding the placement', () => {
+  it('omits an unknown sun direction rather than withholding the placement', () => {
     expect(areaToPlacement({ setting: 'outdoor', directSunHours: 6 })).toEqual({
       outdoor: { directSunHours: 6 },
     });
@@ -163,8 +163,8 @@ describe('placementToAreaConditions', () => {
     expect(placementToAreaConditions(areaToPlacement(full)!)).toEqual(full);
   });
 
-  it('leaves an absent aspect absent rather than defaulting it', () => {
-    // An unknown aspect is unknown — inventing "N" would be a fact the
+  it('leaves an absent sun direction absent rather than defaulting it', () => {
+    // An unknown direction is unknown — inventing "N" would be a fact the
     // user never gave us, driving suggestions from then on.
     expect(
       placementToAreaConditions({ outdoor: { directSunHours: 4 } }),

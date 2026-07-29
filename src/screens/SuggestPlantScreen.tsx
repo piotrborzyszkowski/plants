@@ -291,7 +291,7 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
                 { color: colors.textSecondary, marginTop: spacing.xs, marginBottom: spacing.md },
               ]}
             >
-              Sun and aspect are what decide whether a plant will thrive here.
+              Sun hours and direction are what decide whether a plant will thrive here.
               We'll remember them for this area.
             </Text>
             <AreaConditionsForm

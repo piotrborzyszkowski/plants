@@ -390,6 +390,15 @@ each other).
   nothing is lost.
 - **The results footer lied.** It claimed "no AI or backend calls" on a
   screen that now makes one; it reads the feature flag.
+- **The rose asked the wrong question.** "Which way does it face? Stand
+  in the spot — which way are you looking?" collects the *aspect*, and
+  what the model needs is where the light comes from. They diverge
+  exactly where it matters: a south-facing bed screened by tall trees is
+  lit from the east or west, and indoors the answer is the nearest
+  window's direction, not the room's. Outdoors now asks "Where does its
+  sun come from?" and names the obstruction case in the hint; indoors
+  asks for the nearest window. The stored `CompassPoint` and everything
+  downstream are unchanged — only the question is.
 
 ## Open decisions
 

@@ -6,23 +6,28 @@ import { Icon } from './Icon';
 import type { CompassPoint } from '../api';
 
 /**
- * Which way a spot faces.
+ * Which direction a spot's sunlight comes from.
  *
- * A row of eight chips answers the question but reads like a settings
- * form. A rose reads like the question itself — stand in the spot, which
- * way are you looking — and aspect is the field people are least sure
- * about, so the affordance matters more here than elsewhere.
+ * Not the same as which way it faces, and the callers ask for the light:
+ * a south-facing bed shaded by tall trees is lit from the east or west,
+ * and indoors the answer is the nearest window's aspect rather than the
+ * room's. The rose only records the point — the copy around it says
+ * which point to pick.
  *
- * Aspect is optional in the contract, so clearing has to stay reachable:
- * tapping the selected point deselects it, and a "Not sure" button says
- * so for anyone who would not think to try.
+ * A row of eight chips answers that but reads like a settings form; a
+ * rose reads like the question, and this is the field people are least
+ * sure about, so the affordance matters more here than elsewhere.
+ *
+ * The direction is optional in the contract, so clearing has to stay
+ * reachable: tapping the selected point deselects it, and a "Not sure"
+ * button says so for anyone who would not think to try.
  */
 interface Props {
   value?: CompassPoint;
   onChange: (next: CompassPoint | undefined) => void;
   /** Diameter in points. */
   size?: number;
-  /** Shows the sun marker at the selection — outdoor aspect only. */
+  /** Shows the sun marker at the selection — outdoor sun direction only. */
   showSun?: boolean;
 }
 
@@ -168,8 +173,8 @@ export const CompassRose: React.FC<Props> = ({
                   top: centre + label.y - 14,
                 },
               ]}
-              // Tapping the selection clears it — aspect is optional,
-              // and "I don't know" must stay reachable.
+              // Tapping the selection clears it — the direction is
+              // optional, and "I don't know" must stay reachable.
               onPress={() => onChange(selected ? undefined : point)}
               accessibilityRole="button"
               accessibilityState={{ selected }}
