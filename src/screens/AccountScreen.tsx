@@ -4,7 +4,12 @@ import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
 import { useAuth, useSubscription, useConditions } from '../data';
 import { PLAN_INFO } from '../services';
+import { LOCATION_LABELS } from '../models';
+import type { LocationKind } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
+
+/** The places the app can hold, in the order they are offered. */
+const PLACES: LocationKind[] = ['garden', 'home'];
 
 /** "March 4, 2027" from an ISO date string. */
 function formatDate(iso: string): string {
@@ -26,7 +31,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
   const { colors, typography, spacing, radii } = useTheme();
   const { user, isAuthenticated, signOut } = useAuth();
   const { subscription, isSubscribed, cancelSubscription } = useSubscription();
-  const { hasConditions } = useConditions();
+  const { locationFor } = useConditions();
   const [signingOut, setSigningOut] = useState(false);
   const [canceling, setCanceling] = useState(false);
 
@@ -269,7 +274,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
         )}
 
         <Card style={{ marginTop: spacing.md }}>
-          <Text style={[typography.h3, { color: colors.text }]}>Your conditions</Text>
+          <Text style={[typography.h3, { color: colors.text }]}>Your places</Text>
           <Text
             style={[
               typography.bodySmall,
@@ -277,17 +282,52 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
             ]}
           >
             Where your plants live — this is what lets us tell you whether
-            something will survive your winter.
+            something will survive your winter. Set up either, or both.
           </Text>
-          <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={hasConditions ? 'Edit conditions' : 'Set up conditions'}
-              icon="settings"
-              onPress={() => navigation.navigate('Conditions')}
-            />
-          </View>
+
+          {/* One row per place. Both are always offered: a set-up garden
+              says nothing about whether the home has been described, and
+              the two answer for different areas. */}
+          {PLACES.map((kind) => {
+            const location = locationFor(kind);
+            return (
+              <View
+                key={kind}
+                style={{
+                  marginTop: spacing.md,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.sm,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.body, { color: colors.text }]}>
+                    {LOCATION_LABELS[kind]}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      { color: colors.textSecondary, marginTop: 2 },
+                    ]}
+                  >
+                    {location
+                      ? location.conditions.regionName ??
+                        location.interpretation ??
+                        'Set up'
+                      : 'Not set up yet'}
+                  </Text>
+                </View>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={location ? 'Edit' : 'Set up'}
+                  icon="settings"
+                  onPress={() => navigation.navigate('Conditions', { kind })}
+                />
+              </View>
+            );
+          })}
         </Card>
 
         <Card style={{ marginTop: spacing.md }}>

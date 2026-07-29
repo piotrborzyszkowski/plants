@@ -28,7 +28,9 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
   const { colors, typography, spacing, radii } = useTheme();
   const { isAuthenticated } = useAuth();
   const { isSubscribed } = useSubscription();
-  const { conditions } = useConditions();
+  // No area in hand here. When the capture names one, `aiSuggestions`
+  // resolves that area's own climate and overrides this value.
+  const { defaultConditions } = useConditions();
   const { captureData } = route.params;
 
   // Candidates are an API-backed (premium) operation — only fetch once
@@ -44,7 +46,7 @@ export const PlantSuggestionsScreen: React.FC<Props> = ({ navigation, route }) =
     loadMore,
   } = usePlantCandidates(
     isAuthenticated && isSubscribed ? captureData : undefined,
-    conditions,
+    defaultConditions,
   );
 
   const handleSelectCandidate = useCallback(

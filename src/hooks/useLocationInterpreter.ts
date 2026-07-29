@@ -40,6 +40,10 @@ export function useLocationInterpreter(
   const [result, setResult] = useState<InterpretLocationResponse | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The hint given on the first round, resent on every later one: the
+  // endpoint is stateless, so a setting dropped at the refinement step
+  // is a setting the model never sees again.
+  const [settingHint, setSettingHint] = useState<'indoor' | 'outdoor'>();
 
   const describe = useCallback(
     async (description: string, setting?: 'indoor' | 'outdoor') => {
@@ -48,6 +52,7 @@ export function useLocationInterpreter(
 
       setIsWorking(true);
       setError(null);
+      setSettingHint(setting);
       try {
         const next = await startInterpretation({
           description: trimmed,
@@ -74,7 +79,7 @@ export function useLocationInterpreter(
       setIsWorking(true);
       setError(null);
       try {
-        const next = await continueInterpretation(session, answers);
+        const next = await continueInterpretation(session, answers, settingHint);
         setSession(next.session);
         setResult(next.response);
       } catch (err) {
@@ -83,13 +88,14 @@ export function useLocationInterpreter(
         setIsWorking(false);
       }
     },
-    [session],
+    [session, settingHint],
   );
 
   const reset = useCallback(() => {
     setSession(null);
     setResult(null);
     setError(null);
+    setSettingHint(undefined);
   }, []);
 
   return {

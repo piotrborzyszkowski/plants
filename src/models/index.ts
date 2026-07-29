@@ -3,10 +3,12 @@ export {
   PlantHealth,
   derivePlantHealth,
   SCHEMA_VERSION,
-  DEFAULT_LOCATION_NAME,
+  LOCATION_LABELS,
+  LOCATION_SETTINGS,
 } from './types';
 export type {
   Location,
+  LocationKind,
   CreateLocationInput,
   UpdateLocationInput,
   Area,

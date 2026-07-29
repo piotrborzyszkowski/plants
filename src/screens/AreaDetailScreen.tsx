@@ -25,7 +25,7 @@ import {
 } from '../components';
 import { useArea, usePlantsByArea, useData, useConditions } from '../data';
 import { useLocationInterpreter, usePhotoPicker } from '../hooks';
-import { placementToAreaConditions } from '../services';
+import { placementToAreaConditions, kindForSetting } from '../services';
 import { deletePhoto } from '../storage';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
 import type { AreaConditions, Plant } from '../models';
@@ -57,7 +57,11 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { area, loading: areaLoading } = useArea(areaId);
   const { plants, loading: plantsLoading } = usePlantsByArea(areaId ?? '');
   const { editArea } = useData();
-  const { conditions: generalConditions } = useConditions();
+  // The climate this spot sits in — its own location, or the one whose
+  // kind matches its setting. Sent as `generalConditions` so the model
+  // describes only the difference and inherits the rest.
+  const { conditionsForArea, locationFor } = useConditions();
+  const generalConditions = conditionsForArea(area);
 
   // The spot described in a sentence, rather than tapped out chip by
   // chip — "shady corner behind the shed, less wind than the rest".
@@ -111,14 +115,20 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!areaId || !draftConditions) return;
     setSavingConditions(true);
     try {
-      await editArea(areaId, { conditions: draftConditions });
+      // Moving a spot indoors or outdoors moves it between the user's
+      // places. Leaving the old `locationId` behind would keep a
+      // windowsill answering to the garden's climate zone, so it is
+      // re-pointed — or dropped, letting the setting match decide.
+      const kind = kindForSetting(draftConditions.setting);
+      const locationId = locationFor(kind)?.id;
+      await editArea(areaId, { conditions: draftConditions, locationId });
       setDraftConditions(null);
     } catch (error) {
       console.error('[AreaDetail] Failed to save conditions:', error);
     } finally {
       setSavingConditions(false);
     }
-  }, [areaId, draftConditions, editArea]);
+  }, [areaId, draftConditions, locationFor, editArea]);
 
   // ── Handlers ──
 
