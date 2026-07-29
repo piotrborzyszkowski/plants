@@ -3,7 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { CandidateSummary } from '../api';
-import type { Reminder } from '../models';
+import type { LocationKind, Reminder } from '../models';
 
 // ──────────────────────────── Capture Types ─────────────────────
 
@@ -66,7 +66,11 @@ export type RootStackParamList = {
   ReminderForm: { plantId?: string; reminder?: Reminder } | undefined;
   Auth: { mode?: 'signIn' | 'signUp'; reason?: string } | undefined;
   Account: undefined;
-  Conditions: undefined;
+  /**
+   * Which place is being described. The kind fixes the setting, so the
+   * screen never has to ask indoor-or-outdoor.
+   */
+  Conditions: { kind: LocationKind };
   Subscription: { reason?: string } | undefined;
 };
 

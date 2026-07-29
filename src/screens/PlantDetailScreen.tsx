@@ -59,7 +59,10 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { area } = useArea(plant?.areaId ?? undefined);
   const { areas } = useAreas();
   const { editPlant } = useData();
-  const { conditions } = useConditions();
+  // The plant's own spot decides which climate answers for it: a
+  // windowsill against the home, a bed against the garden.
+  const { conditionsForArea } = useConditions();
+  const conditions = conditionsForArea(area);
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [marking, setMarking] = useState(false);

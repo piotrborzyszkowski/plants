@@ -127,7 +127,8 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   const cameraRef = useRef<any>(null);
 
   const { area } = useArea(plant?.areaId ?? undefined);
-  const { conditions } = useConditions();
+  const { conditionsForArea } = useConditions();
+  const conditions = conditionsForArea(area);
   const photoPicker = usePhotoPicker();
 
   /** Result of the real call; the mock fills it when AI is off. */

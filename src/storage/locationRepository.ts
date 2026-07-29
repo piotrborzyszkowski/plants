@@ -1,19 +1,30 @@
 /**
  * Persistence for the places whose climate the app knows about.
  *
- * Stored as a **list** even though the interface offers one, because
- * the alternative is discovering the need for a second location after
- * there is user data to migrate. Everything here already works for
- * several; `ConditionsContext` is what currently narrows it to one.
+ * Stored as a **list** holding at most one location per kind. The cap
+ * is a rule here rather than a shape — two records, not a
+ * `{ garden, home }` pair — so admitting an allotment later is deleting
+ * a check, not migrating user data.
+ *
+ * Two invariants are enforced on every write, because both produce a
+ * 400 from the API rather than a silent ignore:
+ *
+ * - **The branch matches the setting** ({@link isValidConditions}).
+ * - **The setting matches the kind** — a garden holds outdoor
+ *   conditions, a home holds indoor ones. Without this a "garden"
+ *   could carry indoor humidity and every hardiness answer for it
+ *   would be drawn from the wrong branch.
  *
  * The active location is remembered separately: which place the user is
  * currently working in is a session preference, not a property of any
  * location.
  */
 import * as Crypto from 'expo-crypto';
+import { LOCATION_SETTINGS } from '../models';
 import type {
   CreateLocationInput,
   Location,
+  LocationKind,
   UpdateLocationInput,
 } from '../models';
 import { getItem, setItem, removeItem } from './asyncStorageClient';
@@ -23,13 +34,26 @@ import { isValidConditions } from './conditionsRepository';
 const LOCATIONS_KEY = 'locations';
 const ACTIVE_KEY = 'locations/active';
 
+/** True when the conditions are valid *and* belong to this kind. */
+export function matchesKind(
+  kind: LocationKind,
+  conditions: unknown,
+): conditions is Location['conditions'] {
+  return (
+    isValidConditions(conditions) && conditions.setting === LOCATION_SETTINGS[kind]
+  );
+}
+
 async function readAll(): Promise<Location[]> {
   await ensureCurrentSchema();
   const stored = (await getItem<Location[]>(LOCATIONS_KEY)) ?? [];
-  // The API rejects a mismatched conditions branch with a 400 rather
-  // than ignoring it, so a location that cannot be sent is not a
-  // location — same guard the single-value store applied.
-  return stored.filter((location) => isValidConditions(location?.conditions));
+  // A record that disagrees with itself cannot be sent, so it is not a
+  // location. Checked on the way out because a half-finished edit or an
+  // older build is easier to drop here than to defend against at every
+  // call site.
+  return stored.filter(
+    (location) => !!location && matchesKind(location.kind, location.conditions),
+  );
 }
 
 async function writeAll(locations: Location[]): Promise<void> {
@@ -47,10 +71,26 @@ export async function getLocationById(id: string): Promise<Location | null> {
   return locations.find((l) => l.id === id) ?? null;
 }
 
+/** The user's garden, or their home. At most one of each exists. */
+export async function getLocationByKind(kind: LocationKind): Promise<Location | null> {
+  const locations = await readAll();
+  return locations.find((l) => l.kind === kind) ?? null;
+}
+
 export async function createLocation(input: CreateLocationInput): Promise<Location> {
-  if (!isValidConditions(input.conditions)) {
-    throw new Error('Conditions must have exactly the branch matching their setting.');
+  if (!matchesKind(input.kind, input.conditions)) {
+    throw new Error(
+      `A ${input.kind} must hold ${LOCATION_SETTINGS[input.kind]} conditions with exactly that branch.`,
+    );
   }
+  const locations = await readAll();
+  // One per kind. The caller wanting to change a garden should update
+  // the one that exists — a second would make "the garden" ambiguous
+  // for every area that resolves by kind.
+  if (locations.some((l) => l.kind === input.kind)) {
+    throw new Error(`A ${input.kind} already exists.`);
+  }
+
   const now = new Date().toISOString();
   const location: Location = {
     id: Crypto.randomUUID(),
@@ -58,7 +98,6 @@ export async function createLocation(input: CreateLocationInput): Promise<Locati
     createdAt: now,
     updatedAt: now,
   };
-  const locations = await readAll();
   await writeAll([...locations, location]);
   return location;
 }
@@ -67,9 +106,6 @@ export async function updateLocation(
   id: string,
   changes: UpdateLocationInput,
 ): Promise<Location | null> {
-  if (changes.conditions && !isValidConditions(changes.conditions)) {
-    throw new Error('Conditions must have exactly the branch matching their setting.');
-  }
   const locations = await readAll();
   const index = locations.findIndex((l) => l.id === id);
   if (index === -1) return null;
@@ -79,6 +115,17 @@ export async function updateLocation(
     ...changes,
     updatedAt: new Date().toISOString(),
   };
+  // Checked against the merged record: a change to either half can
+  // break the pairing, and only the result of the merge is the truth.
+  if (!matchesKind(updated.kind, updated.conditions)) {
+    throw new Error(
+      `A ${updated.kind} must hold ${LOCATION_SETTINGS[updated.kind]} conditions with exactly that branch.`,
+    );
+  }
+  if (locations.some((l) => l.kind === updated.kind && l.id !== id)) {
+    throw new Error(`A ${updated.kind} already exists.`);
+  }
+
   locations[index] = updated;
   await writeAll(locations);
   return updated;
@@ -117,9 +164,9 @@ export async function setActiveLocationId(id: string | null): Promise<void> {
  * The location an unqualified question refers to: the chosen one, or
  * the first, or none at all.
  *
- * This is what keeps a one-location UI honest on a many-location model
- * — every caller that has no location in hand lands here rather than
- * inventing its own rule.
+ * The last resort, for a question with no area and no kind behind it —
+ * "identify this photo". Anything that knows which spot it is asking
+ * about should resolve by kind instead (`services/locations`).
  */
 export async function getDefaultLocation(): Promise<Location | null> {
   const locations = await readAll();

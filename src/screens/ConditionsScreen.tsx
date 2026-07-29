@@ -13,6 +13,8 @@ import {
 } from '../components';
 import { useConditions } from '../data';
 import { useLocationInterpreter } from '../hooks';
+import { LOCATION_LABELS, LOCATION_SETTINGS } from '../models';
+import type { LocationKind } from '../models';
 import type {
   ClimateZone,
   Drainage,
@@ -20,6 +22,7 @@ import type {
   LocalConditions,
   SoilPhBand,
   SoilTexture,
+  TemperatureRegime,
 } from '../api';
 import type { RootStackScreenProps } from '../navigation/types';
 
@@ -29,6 +32,17 @@ const HUMIDITY_OPTIONS: Array<{ value: HumidityLevel; label: string }> = [
   { value: 'dry', label: 'Dry (under 40%)' },
   { value: 'average', label: 'Average (40–60%)' },
   { value: 'humid', label: 'Humid (over 60%)' },
+];
+
+/**
+ * How warm the place is kept. `unheated` is the one that matters most:
+ * a conservatory, porch or garage is indoors and still gets cold enough
+ * in winter to kill things a heated room would keep alive.
+ */
+const REGIME_OPTIONS: Array<{ value: TemperatureRegime; label: string }> = [
+  { value: 'heated', label: 'Heated' },
+  { value: 'cool', label: 'Cool' },
+  { value: 'unheated', label: 'Unheated' },
 ];
 
 const WIND_OPTIONS: Array<{
@@ -70,40 +84,72 @@ const ZONE_SYSTEMS: Array<{ value: ClimateZone['system']; label: string }> = [
   { value: 'other', label: 'Other' },
 ];
 
+/** The words each place is described in. */
+const COPY: Record<
+  LocationKind,
+  { title: string; prompt: string; hint: string; placeholder: string; banner: string }
+> = {
+  garden: {
+    title: 'Your garden',
+    prompt: 'Tell us about your garden',
+    hint: 'Where do you live? A region or the nearest town is enough — please don’t give your address or anything personal.',
+    placeholder: 'e.g. coastal California — a windy south-facing slope',
+    banner:
+      'Your region is what decides whether a plant survives your winter — it is the single most useful thing you can tell us.',
+  },
+  home: {
+    title: 'Your home',
+    prompt: 'Tell us about your home',
+    hint: 'How warm and how humid is it, and roughly where do you live? A region is enough — please don’t give your address or anything personal.',
+    placeholder: 'e.g. a warm, dry flat in coastal California',
+    banner:
+      'Indoors, humidity and warmth decide what thrives — and your region still sets day length and when the seasons turn.',
+  },
+};
+
 /** Which part of the conversation the screen is showing. */
 type Step = 'describe' | 'questions' | 'confirm' | 'edit';
 
 /**
- * Where the user's plants live.
+ * Where one of the user's places is, and what it is like.
  *
- * Asked once, then attached to every AI call. It is the difference
- * between the model guessing and the model knowing: without it the
- * hardiness verdict is withheld entirely, because a wrong one kills a
- * plant (AI contract §5.1).
+ * Opened *for* a place — the garden or the home — so the indoor/outdoor
+ * question never has to be asked: the kind fixes the setting, and with
+ * it which branch of `LocalConditions` this screen can produce. That is
+ * what makes branch exclusivity structural here rather than a rule the
+ * form has to remember.
  *
  * Collected as **one sentence**, not a form. `interpret-location` turns
- * "Kaszuby" into a climate zone, winter minimum, wind exposure and soil
- * — a form asking for those directly is the onboarding nobody finishes,
- * and a zone the user has to look up is one they will guess wrong. The
- * form still exists behind "Adjust details", because an inferred zone
- * drives hardiness advice and the user must be able to correct it.
+ * "coastal California" into a climate zone, winter minimum, wind
+ * exposure and soil — a form asking for those directly is the
+ * onboarding nobody finishes, and a zone the user has to look up is one
+ * they will guess wrong. The form still exists behind "Adjust details",
+ * because an inferred zone drives hardiness advice and the user must be
+ * able to correct it.
  */
-export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
+export const ConditionsScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii } = useTheme();
-  const { conditions, setConditions } = useConditions();
+  const kind = route.params?.kind ?? 'garden';
+  const setting = LOCATION_SETTINGS[kind];
+  const copy = COPY[kind];
+
+  const { locationFor, setConditionsFor } = useConditions();
+  const existing = locationFor(kind);
+  const conditions = existing?.conditions ?? null;
   const interpreter = useLocationInterpreter('general');
 
-  // Someone who already has conditions is here to change them, so start
-  // on the description field either way — but keep what they had, so
-  // "Adjust details" opens on their real values rather than defaults.
+  // Someone who already described this place is here to change it, so
+  // start on the description field either way — seeded with what they
+  // wrote last time, since re-editing means re-running the interpreter
+  // on the original sentence rather than on a blank one.
   const [step, setStep] = useState<Step>('describe');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(existing?.description ?? '');
 
-  const [setting, setSetting] = useState<'indoor' | 'outdoor'>(
-    conditions?.setting ?? 'outdoor',
-  );
   const [humidity, setHumidity] = useState<HumidityLevel>(
     conditions?.indoor?.humidity.level ?? 'average',
+  );
+  const [regime, setRegime] = useState<TemperatureRegime | null>(
+    conditions?.indoor?.temperatureRegime ?? null,
   );
   const [zoneSystem, setZoneSystem] = useState<ClimateZone['system']>(
     conditions?.outdoor?.climateZone.system ?? 'USDA',
@@ -125,6 +171,17 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
   const [saving, setSaving] = useState(false);
 
   const resolved = interpreter.result?.conditions ?? null;
+  /**
+   * The model read this as the other kind of place.
+   *
+   * `setting` is a hint, not an instruction, and the model is allowed to
+   * override it — someone describing a windowsill while setting up their
+   * garden gets indoor conditions back. Saving those under "garden"
+   * would put indoor humidity where every outdoor answer looks for a
+   * climate zone, so the mismatch is surfaced instead.
+   */
+  const mismatched = !!resolved && resolved.setting !== setting;
+  const otherKind: LocationKind = kind === 'garden' ? 'home' : 'garden';
 
   // Move the screen along with the conversation, and mirror a resolved
   // answer into the form fields so "Adjust details" starts from what the
@@ -138,9 +195,11 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     }
     if (!resolved) return;
 
-    setSetting(resolved.setting);
     setRegionName(resolved.regionName ?? '');
-    if (resolved.indoor) setHumidity(resolved.indoor.humidity.level);
+    if (resolved.indoor) {
+      setHumidity(resolved.indoor.humidity.level);
+      setRegime(resolved.indoor.temperatureRegime ?? null);
+    }
     if (resolved.outdoor) {
       setZoneSystem(resolved.outdoor.climateZone.system);
       setZone(resolved.outdoor.climateZone.zone);
@@ -155,27 +214,44 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     setStep('confirm');
   }, [interpreter.result, resolved]);
 
+  /** What the interpreter produced, kept for re-editing and display. */
+  const notes = useCallback(
+    () => ({
+      description: description.trim() || existing?.description,
+      interpretation: interpreter.result?.interpretation ?? existing?.interpretation,
+      assumptions: interpreter.result?.assumptions ?? existing?.assumptions,
+      confidence: interpreter.result?.confidence ?? existing?.confidence,
+    }),
+    [description, existing, interpreter.result],
+  );
+
   /** Save what the interpreter resolved, untouched. */
   const handleAcceptResolved = useCallback(async () => {
-    if (!resolved) return;
+    if (!resolved || mismatched) return;
     setSaving(true);
     try {
       // A resolved result has already been through the server's own
       // validator, so it needs no further checking here.
-      await setConditions(resolved);
+      await setConditionsFor(kind, resolved, notes());
       navigation.goBack();
     } finally {
       setSaving(false);
     }
-  }, [resolved, setConditions, navigation]);
+  }, [resolved, mismatched, setConditionsFor, kind, notes, navigation]);
 
   /** Save the form — the corrected, or entirely manual, path. */
   const handleSaveForm = useCallback(async () => {
-    // Exactly one branch, matching the setting — the API rejects a
-    // mismatch with a 400 rather than ignoring it.
+    // Exactly one branch, and which one is settled by the kind — the
+    // API rejects a mismatch with a 400 rather than ignoring it.
     let next: LocalConditions;
     if (setting === 'indoor') {
-      next = { setting: 'indoor', indoor: { humidity: { level: humidity } } };
+      next = {
+        setting: 'indoor',
+        indoor: {
+          humidity: { level: humidity },
+          ...(regime ? { temperatureRegime: regime } : {}),
+        },
+      };
     } else {
       if (!zone.trim()) {
         setZoneError('Enter your climate zone, e.g. 7b.');
@@ -207,7 +283,7 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
 
     setSaving(true);
     try {
-      await setConditions(next);
+      await setConditionsFor(kind, next, notes());
       navigation.goBack();
     } finally {
       setSaving(false);
@@ -215,6 +291,7 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
   }, [
     setting,
     humidity,
+    regime,
     zoneSystem,
     zone,
     wind,
@@ -224,7 +301,9 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     coastal,
     regionName,
     conditions,
-    setConditions,
+    setConditionsFor,
+    kind,
+    notes,
     navigation,
   ]);
 
@@ -250,20 +329,18 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
   const renderDescribe = () => (
     <>
       <Card style={{ marginTop: spacing.lg }}>
-        <Text style={[typography.h3, { color: colors.text }]}>
-          Describe where your plants live
-        </Text>
+        <Text style={[typography.h3, { color: colors.text }]}>{copy.prompt}</Text>
         <Text
           style={[
             typography.caption,
             { color: colors.textSecondary, marginTop: spacing.xs },
           ]}
         >
-          A region or the nearest town is enough — we'll work out the rest.
+          {copy.hint}
         </Text>
         <View style={{ marginTop: spacing.md }}>
           <TextField
-            placeholder="e.g. Kaszuby — a windy garden on a south-facing slope"
+            placeholder={copy.placeholder}
             value={description}
             onChangeText={setDescription}
             multiline
@@ -275,7 +352,9 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
           <Button
             variant="primary"
             label={interpreter.isWorking ? 'Working…' : 'Continue'}
-            onPress={() => interpreter.describe(description)}
+            // The kind goes up as the setting hint, so "a sunny corner"
+            // is read as a garden corner rather than a windowsill.
+            onPress={() => interpreter.describe(description, setting)}
             disabled={!description.trim() || interpreter.isWorking}
           />
         </View>
@@ -301,102 +380,182 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
     </Card>
   );
 
-  const renderConfirm = () => (
+  const renderMismatch = () => (
     <>
       <Card style={{ marginTop: spacing.lg }}>
-        <Text style={[typography.h3, { color: colors.text }]}>Does this look right?</Text>
+        <Text style={[typography.h3, { color: colors.text }]}>
+          That sounds like your {LOCATION_LABELS[otherKind].toLowerCase()}
+        </Text>
         <Text
-          style={[typography.body, { color: colors.text, marginTop: spacing.sm, lineHeight: 22 }]}
+          style={[
+            typography.body,
+            { color: colors.text, marginTop: spacing.sm, lineHeight: 22 },
+          ]}
         >
           {interpreter.result?.interpretation}
         </Text>
-
-        {/* What was guessed rather than said. An inferred climate zone
-            drives hardiness advice, so a wrong guess is worth catching
-            here rather than three screens later. */}
-        {!!interpreter.result?.assumptions.length && (
-          <View style={{ marginTop: spacing.md }}>
-            <Text
-              style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}
-            >
-              We assumed
-            </Text>
-            {interpreter.result.assumptions.map((assumption) => (
-              <Text
-                key={assumption}
-                style={[
-                  typography.caption,
-                  { color: colors.textSecondary, marginTop: spacing.xs },
-                ]}
-              >
-                • {assumption}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        <View style={[styles.chipRow, { gap: spacing.xs, marginTop: spacing.md }]}>
-          <Chip label={resolved?.setting === 'outdoor' ? 'Outdoors' : 'Indoors'} variant="primary" />
-          {!!resolved?.outdoor && (
-            <Chip
-              label={`Zone ${resolved.outdoor.climateZone.zone}`}
-              variant="primary"
-            />
-          )}
-          {!!resolved?.outdoor?.winterMinC && (
-            <Chip label={`Winters to ${resolved.outdoor.winterMinC}°C`} variant="primary" />
-          )}
-          {!!resolved?.indoor && (
-            <Chip label={`${resolved.indoor.humidity.level} air`} variant="primary" />
-          )}
-        </View>
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginTop: spacing.md },
+          ]}
+        >
+          We read that as {resolved?.setting === 'indoor' ? 'indoors' : 'outdoors'},
+          and this is your {copy.title.replace('Your ', '')}. Set up your{' '}
+          {LOCATION_LABELS[otherKind].toLowerCase()} instead, or describe it again.
+        </Text>
       </Card>
 
       <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
         <Button
           variant="primary"
-          label={saving ? 'Saving…' : 'Looks right'}
-          icon="check"
-          onPress={handleAcceptResolved}
-          disabled={saving}
+          label={`Set up my ${LOCATION_LABELS[otherKind].toLowerCase()} instead`}
+          onPress={() => navigation.replace('Conditions', { kind: otherKind })}
         />
-        <Button variant="secondary" label="Adjust details" onPress={() => setStep('edit')} />
+        <Button
+          variant="secondary"
+          label="Describe it again"
+          onPress={() => {
+            interpreter.reset();
+            setStep('describe');
+          }}
+        />
       </View>
     </>
   );
 
-  const renderForm = () => (
-    <>
-      <Card style={{ marginTop: spacing.lg }}>
-        <Text style={[typography.h3, { color: colors.text }]}>
-          Where do your plants live?
-        </Text>
-        {chipRow(
-          [
-            { value: 'indoor' as const, label: 'Indoors' },
-            { value: 'outdoor' as const, label: 'Outdoors' },
-          ],
-          setting,
-          setSetting,
-        )}
-      </Card>
+  const renderConfirm = () => {
+    if (mismatched) return renderMismatch();
 
-      {setting === 'indoor' ? (
-        <Card style={{ marginTop: spacing.md }}>
-          <Text style={[typography.h3, { color: colors.text }]}>How humid is it?</Text>
+    // A low-confidence reading is a guess the user should look at
+    // twice: an inferred zone drives hardiness advice, and a wrong one
+    // kills plants.
+    const unsure = interpreter.result?.confidence !== 'high';
+
+    return (
+      <>
+        <Card style={{ marginTop: spacing.lg }}>
+          <Text style={[typography.h3, { color: colors.text }]}>
+            {unsure ? 'Have we got this right?' : 'Does this look right?'}
+          </Text>
           <Text
             style={[
-              typography.caption,
-              { color: colors.textSecondary, marginTop: spacing.xs },
+              typography.body,
+              { color: colors.text, marginTop: spacing.sm, lineHeight: 22 },
             ]}
           >
-            A rough guess is fine.
+            {interpreter.result?.interpretation}
           </Text>
-          {chipRow(HUMIDITY_OPTIONS, humidity, setHumidity)}
+
+          {/* What was guessed rather than said. An inferred climate zone
+              drives hardiness advice, so a wrong guess is worth catching
+              here rather than three screens later. */}
+          {!!interpreter.result?.assumptions.length && (
+            <View style={{ marginTop: spacing.md }}>
+              <Text
+                style={[
+                  typography.caption,
+                  { color: colors.textSecondary, fontWeight: '600' },
+                ]}
+              >
+                We assumed
+              </Text>
+              {interpreter.result.assumptions.map((assumption) => (
+                <Text
+                  key={assumption}
+                  style={[
+                    typography.caption,
+                    { color: colors.textSecondary, marginTop: spacing.xs },
+                  ]}
+                >
+                  • {assumption}
+                </Text>
+              ))}
+            </View>
+          )}
+
+          <View style={[styles.chipRow, { gap: spacing.xs, marginTop: spacing.md }]}>
+            <Chip label={LOCATION_LABELS[kind]} variant="primary" />
+            {!!resolved?.outdoor && (
+              <Chip label={`Zone ${resolved.outdoor.climateZone.zone}`} variant="primary" />
+            )}
+            {!!resolved?.outdoor?.winterMinC && (
+              <Chip label={`Winters to ${resolved.outdoor.winterMinC}°C`} variant="primary" />
+            )}
+            {!!resolved?.indoor && (
+              <Chip label={`${resolved.indoor.humidity.level} air`} variant="primary" />
+            )}
+            {!!resolved?.indoor?.temperatureRegime && (
+              <Chip label={resolved.indoor.temperatureRegime} variant="primary" />
+            )}
+          </View>
+
+          {unsure && (
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.md },
+              ]}
+            >
+              We weren't certain about this one — worth a look before you save it.
+            </Text>
+          )}
         </Card>
+
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Button
+            variant={unsure ? 'secondary' : 'primary'}
+            label={saving ? 'Saving…' : 'Looks right'}
+            icon="check"
+            onPress={handleAcceptResolved}
+            disabled={saving}
+          />
+          <Button
+            variant={unsure ? 'primary' : 'secondary'}
+            label="Adjust details"
+            onPress={() => setStep('edit')}
+          />
+        </View>
+      </>
+    );
+  };
+
+  const renderForm = () => (
+    <>
+      {setting === 'indoor' ? (
+        <>
+          <Card style={{ marginTop: spacing.lg }}>
+            <Text style={[typography.h3, { color: colors.text }]}>How humid is it?</Text>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
+            >
+              A rough guess is fine.
+            </Text>
+            {chipRow(HUMIDITY_OPTIONS, humidity, setHumidity)}
+          </Card>
+
+          <Card style={{ marginTop: spacing.md }}>
+            <Text style={[typography.h3, { color: colors.text }]}>
+              How warm is it kept? (optional)
+            </Text>
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
+            >
+              Pick "unheated" for a conservatory, porch or garage — indoors,
+              but still cold in winter.
+            </Text>
+            {chipRow(REGIME_OPTIONS, regime, setRegime)}
+          </Card>
+        </>
       ) : (
         <>
-          <Card style={{ marginTop: spacing.md }}>
+          <Card style={{ marginTop: spacing.lg }}>
             <Text style={[typography.h3, { color: colors.text }]}>Climate zone</Text>
             <Text
               style={[
@@ -431,9 +590,7 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
           </Card>
 
           <Card style={{ marginTop: spacing.md }}>
-            <Text style={[typography.h3, { color: colors.text }]}>
-              Soil (optional)
-            </Text>
+            <Text style={[typography.h3, { color: colors.text }]}>Soil (optional)</Text>
             <Text
               style={[
                 typography.caption,
@@ -484,11 +641,13 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
             { color: colors.textSecondary, marginTop: spacing.xs },
           ]}
         >
-          Worth more than the zone on its own — it carries rainfall and season timing.
+          {setting === 'indoor'
+            ? 'Kept indoors too — it sets day length and when the seasons turn.'
+            : 'Worth more than the zone on its own — it carries rainfall and season timing.'}
         </Text>
         <View style={{ marginTop: spacing.sm }}>
           <TextField
-            placeholder="e.g. Kaszuby, northern Poland"
+            placeholder="e.g. coastal California"
             value={regionName}
             onChangeText={setRegionName}
             editable={!saving}
@@ -509,7 +668,7 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <Screen padding={0}>
-      <AppBar title="Your conditions" onBack={() => navigation.goBack()} />
+      <AppBar title={copy.title} onBack={() => navigation.goBack()} />
 
       <ScrollView
         contentContainerStyle={{
@@ -531,8 +690,7 @@ export const ConditionsScreen: React.FC<Props> = ({ navigation }) => {
         >
           <Icon name="info" size={20} color={colors.primary} />
           <Text style={[typography.bodySmall, { color: colors.text, flex: 1 }]}>
-            Telling us where your plants live makes every suggestion better —
-            especially whether something will survive your winter.
+            {copy.banner}
           </Text>
         </View>
 

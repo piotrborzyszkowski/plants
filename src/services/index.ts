@@ -34,10 +34,13 @@ export type { WateringSchedule, WateringPhase } from './wateringSchedule';
 
 export {
   conditionsForArea,
+  locationForArea,
   defaultConditions,
-  saveConditionsForLocation,
+  saveConditionsForKind,
+  kindForSetting,
   listLocations,
 } from './locations';
+export type { LocationNotes } from './locations';
 
 export { analyzePlant } from './plantAnalysis';
 export type { PlantAnalysis } from './plantAnalysis';

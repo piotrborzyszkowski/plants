@@ -37,6 +37,7 @@ export {
 export {
   getAllLocations,
   getLocationById,
+  getLocationByKind,
   createLocation,
   updateLocation,
   deleteLocation,

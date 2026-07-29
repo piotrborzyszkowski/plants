@@ -23,10 +23,19 @@ import {
   PhotoPickerField,
 } from '../components';
 import type { AddPlantMethod } from '../components';
-import { usePlants, useAreas, useData } from '../data';
-import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
-import type { AreaConditions, Plant } from '../models';
+import { usePlants, useAreas, useData, useConditions } from '../data';
+import {
+  PlantHealth,
+  PlantStatus,
+  derivePlantHealth,
+  LOCATION_LABELS,
+  LOCATION_SETTINGS,
+} from '../models';
+import type { AreaConditions, LocationKind, Plant } from '../models';
 import type { MainTabScreenProps } from '../navigation/types';
+
+/** The places an area can belong to, in the order they are offered. */
+const PLACES: LocationKind[] = ['garden', 'home'];
 
 type Props = MainTabScreenProps<'MyPlants'>;
 
@@ -72,6 +81,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const { plants, loading } = usePlants();
   const { areas } = useAreas();
   const { addArea } = useData();
+  const { locationFor } = useConditions();
   const [activeTab, setActiveTab] = useState<'plants' | 'areas'>('plants');
 
   // ── Add Plant method sheet state ──
@@ -82,9 +92,16 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const [newAreaName, setNewAreaName] = useState('');
   const [newAreaDescription, setNewAreaDescription] = useState('');
   /**
-   * Structured facts about the spot. Outdoors is the default because a
-   * named area is more often a bed or a balcony than a windowsill; the
-   * setting is the one field that must be right, so it is asked first.
+   * Which of the user's places this area is in — the first thing asked,
+   * because it settles the setting *and* which climate every suggestion
+   * for the area will be answered against.
+   */
+  const [newAreaKind, setNewAreaKind] = useState<LocationKind>('garden');
+  /**
+   * Structured facts about the spot. Its `setting` is owned by the place
+   * chosen above rather than by a toggle of its own — a garden area is
+   * outdoors by definition, and two controls saying the same thing is
+   * two controls that can disagree.
    */
   const [newAreaConditions, setNewAreaConditions] = useState<AreaConditions>({
     setting: 'outdoor',
@@ -174,6 +191,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const handleOpenAddArea = useCallback(() => {
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaKind('garden');
     setNewAreaConditions({ setting: 'outdoor' });
     setNewAreaPhoto(null);
     setShowAddAreaModal(true);
@@ -183,8 +201,25 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setShowAddAreaModal(false);
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaKind('garden');
     setNewAreaConditions({ setting: 'outdoor' });
     setNewAreaPhoto(null);
+  }, []);
+
+  /**
+   * Choosing the place sets the area's setting with it, and clears the
+   * answers that belonged to the other one — aspect means nothing on a
+   * windowsill, and window distance means nothing in a border.
+   */
+  const handleSelectPlace = useCallback((kind: LocationKind) => {
+    setNewAreaKind(kind);
+    setNewAreaConditions((prev) => {
+      const setting = LOCATION_SETTINGS[kind];
+      if (prev.setting === setting) return prev;
+      return { setting, ...(prev.directSunHours != null
+        ? { directSunHours: prev.directSunHours }
+        : {}) };
+    });
   }, []);
 
   const handleSaveArea = useCallback(async () => {
@@ -198,6 +233,12 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         description: newAreaDescription.trim(),
         photoUri: newAreaPhoto,
         conditions: newAreaConditions,
+        // Only when the place exists. An area saved before its place is
+        // described is not broken — it resolves by matching its setting
+        // once the garden or home is set up.
+        ...(locationFor(newAreaKind)
+          ? { locationId: locationFor(newAreaKind)!.id }
+          : {}),
       });
       handleCloseAddArea();
     } catch (error) {
@@ -209,7 +250,9 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     newAreaName,
     newAreaDescription,
     newAreaConditions,
+    newAreaKind,
     newAreaPhoto,
+    locationFor,
     addArea,
     handleCloseAddArea,
   ]);
@@ -546,9 +589,72 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
               New area
             </Text>
 
+            {/* Asked first, because it settles the setting and the
+                climate the area is judged against. */}
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.text, fontWeight: '500', marginBottom: spacing.sm },
+              ]}
+            >
+              Which place is it in?
+            </Text>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                gap: spacing.sm,
+              }}
+            >
+              {PLACES.map((kind) => (
+                <Chip
+                  key={kind}
+                  label={LOCATION_LABELS[kind]}
+                  icon={kind === 'garden' ? 'sun' : 'area'}
+                  selected={newAreaKind === kind}
+                  onPress={() => handleSelectPlace(kind)}
+                />
+              ))}
+            </View>
+
+            {/* The place has never been described. The area can still be
+                saved — it will resolve by its setting later — but the
+                offer to describe it now is what makes hardiness advice
+                possible at all. */}
+            {!locationFor(newAreaKind) && (
+              <View
+                style={{
+                  marginTop: spacing.sm,
+                  padding: spacing.md,
+                  borderRadius: radii.lg,
+                  backgroundColor: colors.primarySoft,
+                }}
+              >
+                <Text style={[typography.caption, { color: colors.text }]}>
+                  We don't know your {LOCATION_LABELS[newAreaKind].toLowerCase()} yet
+                  — telling us where it is makes every suggestion for this area
+                  better.
+                </Text>
+                <View style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={`Describe my ${LOCATION_LABELS[newAreaKind].toLowerCase()}`}
+                    onPress={() =>
+                      navigation.navigate('Conditions', { kind: newAreaKind })
+                    }
+                  />
+                </View>
+              </View>
+            )}
+
+            <View style={{ height: spacing.md }} />
+
             <TextField
               label="Name"
-              placeholder="e.g. Living Room, Balcony"
+              placeholder={
+                newAreaKind === 'garden' ? 'e.g. Front border' : 'e.g. Living room'
+              }
               value={newAreaName}
               onChangeText={setNewAreaName}
               autoFocus
@@ -577,10 +683,12 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
             <View style={{ height: spacing.md }} />
 
             {/* Facts about the spot, not about this search — collected
-                once here and sent with every suggestion for the area. */}
+                once here and sent with every suggestion for the area.
+                The setting is already settled by the place above. */}
             <AreaConditionsForm
               value={newAreaConditions}
               onChange={setNewAreaConditions}
+              hideSetting
             />
 
             <View style={{ height: spacing.lg }} />

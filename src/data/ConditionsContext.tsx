@@ -6,11 +6,10 @@
  * knowing: without it `hardiness` is always `null` and the outdoor-only
  * blocks come back empty (AI contract §5.1).
  *
- * **One value on the surface, a list underneath.** `conditions` is the
- * active location's, which is all the interface offers today. The
- * locations themselves are here too, so a switcher — or an allotment
- * whose beds carry their own climate — is a UI change rather than a
- * data migration.
+ * **Keyed by kind.** The app knows a garden and a home; either, both or
+ * neither may be set up. Screens ask for the one they mean rather than
+ * for "the" conditions, which is what stops an indoor area being
+ * answered against the garden's climate zone.
  *
  * Kept local-only and on-device, like the rest of the app's data.
  */
@@ -23,25 +22,39 @@ import React, {
   useState,
 } from 'react';
 import * as LocationRepo from '../storage/locationRepository';
-import { saveConditionsForLocation } from '../services/locations';
-import type { Location } from '../models';
+import { resolveLocation, saveConditionsForKind } from '../services/locations';
+import type { AreaRef, LocationNotes } from '../services/locations';
+import type { Location, LocationKind } from '../models';
 import type { LocalConditions } from '../api';
 
 export interface ConditionsContextValue {
-  /** The active location's conditions, or `null` when never set. */
-  conditions: LocalConditions | null;
-  /** Every known location. One today; the model allows more. */
+  /** Every location the user has set up. At most one per kind. */
   locations: Location[];
-  /** The location `conditions` came from, when there is one. */
-  activeLocation: Location | null;
   /** True while reading from storage on launch. */
   isLoading: boolean;
-  /** True once the user has answered — drives the onboarding prompt. */
+  /** True once *any* place is described — drives the onboarding prompt. */
   hasConditions: boolean;
-  /** Save (and validate) the active location's conditions. */
-  setConditions: (conditions: LocalConditions) => Promise<void>;
-  /** Work in a different location. No UI reaches this yet. */
-  setActiveLocation: (locationId: string) => Promise<void>;
+  /** The garden, or the home, when it has been set up. */
+  locationFor: (kind: LocationKind) => Location | null;
+  /**
+   * The conditions to send for an area: its own location, or the one
+   * whose kind matches its setting. This is what screens with an area
+   * in hand should use — never the unqualified value below.
+   */
+  conditionsForArea: (area?: AreaRef | null) => LocalConditions | null;
+  /** Save one place's conditions, creating it the first time. */
+  setConditionsFor: (
+    kind: LocationKind,
+    conditions: LocalConditions,
+    notes?: LocationNotes,
+  ) => Promise<void>;
+  /**
+   * The conditions for an unqualified question — no area in hand.
+   *
+   * Anything that knows which area it is asking about should use
+   * `conditionsForArea` instead, which resolves by the area's setting.
+   */
+  defaultConditions: LocalConditions | null;
   /** Forget them all, so the prompt returns. */
   clearConditions: () => Promise<void>;
 }
@@ -78,29 +91,31 @@ export const ConditionsProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [load]);
 
-  // The chosen location, or the first — the same rule the storage layer
-  // applies, so a caller reading either gets the same answer.
-  const activeLocation = useMemo(
+  const locationFor = useCallback(
+    (kind: LocationKind) => locations.find((l) => l.kind === kind) ?? null,
+    [locations],
+  );
+
+  const conditionsForArea = useCallback(
+    (area?: AreaRef | null) => resolveLocation(locations, area)?.conditions ?? null,
+    [locations],
+  );
+
+  // The same rule the storage layer applies, so a caller reading either
+  // gets the same answer.
+  const fallback = useMemo(
     () => locations.find((l) => l.id === activeId) ?? locations[0] ?? null,
     [locations, activeId],
   );
 
-  const setConditions = useCallback(
-    async (next: LocalConditions) => {
+  const setConditionsFor = useCallback(
+    async (kind: LocationKind, next: LocalConditions, notes?: LocationNotes) => {
       // Persist first: reporting conditions the app failed to store
       // would silently revert on the next launch.
-      await saveConditionsForLocation(next, activeLocation?.id);
+      await saveConditionsForKind(kind, next, notes);
       await load();
     },
-    [activeLocation?.id, load],
-  );
-
-  const setActiveLocation = useCallback(
-    async (locationId: string) => {
-      await LocationRepo.setActiveLocationId(locationId);
-      setActiveId(locationId);
-    },
-    [],
+    [load],
   );
 
   const clearConditions = useCallback(async () => {
@@ -111,21 +126,22 @@ export const ConditionsProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const value = useMemo<ConditionsContextValue>(
     () => ({
-      conditions: activeLocation?.conditions ?? null,
       locations,
-      activeLocation,
       isLoading,
-      hasConditions: !!activeLocation,
-      setConditions,
-      setActiveLocation,
+      hasConditions: locations.length > 0,
+      locationFor,
+      conditionsForArea,
+      setConditionsFor,
+      defaultConditions: fallback?.conditions ?? null,
       clearConditions,
     }),
     [
-      activeLocation,
       locations,
       isLoading,
-      setConditions,
-      setActiveLocation,
+      locationFor,
+      conditionsForArea,
+      setConditionsFor,
+      fallback,
       clearConditions,
     ],
   );

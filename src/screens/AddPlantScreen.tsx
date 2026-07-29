@@ -90,9 +90,18 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const { isAuthenticated } = useAuth();
   const { isSubscribed } = useSubscription();
-  const { conditions } = useConditions();
+  const { conditionsForArea } = useConditions();
   const canUseAi = isAuthenticated && isSubscribed;
   const needsAiFetch = !candidateParam && !!captureData && !plantIdParam;
+
+  // The spot this plant is destined for, and the climate around it —
+  // both go up with every AI call on this screen, so they are resolved
+  // before the first of them.
+  const targetArea = useMemo(
+    () => areas.find((a) => a.id === areaIdParam) ?? null,
+    [areas, areaIdParam],
+  );
+  const conditions = conditionsForArea(targetArea);
 
   // Phase one — only when the user arrived without having picked a card.
   const {
@@ -109,12 +118,12 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   // Phase two — the full care profile for the one plant in play. This is
   // where watering cadence, pruning and container sizing come from; the
   // lean card above has none of it.
-  // The spot this plant is destined for. A profile answered for a
-  // shaded corner is not the answer for a south-facing bed, so the
-  // placement goes up with the request when the area has one.
+  // A profile answered for a shaded corner is not the answer for a
+  // south-facing bed, so the placement goes up with the request when
+  // the area has one.
   const targetPlacement = useMemo(
-    () => areaToPlacement(areas.find((a) => a.id === areaIdParam)?.conditions) ?? undefined,
-    [areas, areaIdParam],
+    () => areaToPlacement(targetArea?.conditions) ?? undefined,
+    [targetArea],
   );
 
   const {

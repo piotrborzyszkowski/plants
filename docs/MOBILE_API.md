@@ -295,26 +295,36 @@ is always shown for confirmation — an inferred zone drives hardiness
 advice, so a wrong guess is worth catching before it reaches a
 recommendation.
 
-### Locations: one on screen, many in the model
+### Locations: two on screen, a list in the model
 
-Conditions belong to a `Location` — a home, an allotment, a second
-house — and the app stores a **list** of them. The interface shows a
-single set and creates exactly one location, which is the right UI for
-almost everyone; the list exists because the alternative is discovering
-the need for a second after there is user data to migrate, which is the
-contract's own advice.
+Conditions belong to a `Location`, and the app stores a **list** of
+them holding at most one per `kind` — `'garden'` (outdoors) and
+`'home'` (indoors). Those two cover a house with a garden, which is
+what almost everyone has; the list exists because the alternative is
+discovering the need for an allotment after there is user data to
+migrate, which is the contract's own advice. Admitting a third kind is
+adding a value to the union plus a label, and deleting the
+one-per-kind check.
 
-`Area.locationId` says which place a spot is in, and
-`services/locations.ts` is the one door: `conditionsForArea` resolves
-the climate an AI call should be answered against, falling back to the
-default location for an area that names none (every area today). An
-allotment bed therefore gets the allotment's zone rather than the
-home's — the case that makes hardiness verdicts wrong when a client
-assumes one climate.
+The kind *is* the setting, named the way a person would name it. Two
+invariants hold on every write, both because the API answers a
+mismatch with a 400 rather than ignoring it: the conditions carry
+exactly the branch their setting names, and that setting matches the
+kind. A record that disagrees with itself is dropped on read.
 
-Adding a switcher is a UI change: the storage, the resolver and
-`ConditionsContext` (which exposes `locations` and `activeLocation`
-alongside the single `conditions`) already handle several.
+`services/locations.ts` is the one door. Resolution runs most-specific
+first: the area's own `locationId`, then the location whose kind
+matches the area's `setting`, then nothing. The middle step is what
+covers an area created before its place was described, and it is the
+contract's own advice — hold profiles by setting, pick the one
+matching the area. There is deliberately **no** fallback across kinds:
+a windowsill answered against the garden's climate zone is worse than
+one answered against nothing.
+
+The rule itself is `resolveLocation`, a pure function over locations
+already in hand, so React can apply it during render
+(`useConditions().conditionsForArea`) while the async wrappers serve
+callers that must read storage first. One rule, one implementation.
 
 ### Care is stored structured
 
@@ -362,8 +372,9 @@ cheap. The backend has no profile cache yet, so this is the only one.
 - **Photos are downsized to 2048 px on device** (`src/api/photo.ts`) —
   roughly 10 MB down to 1.2 MB for a stock phone photo. The server
   downsizes anyway; the saving is the user's upload time and data.
-- **`conditions` is attached to every call** from `ConditionsContext`.
-  Without it the model cannot judge hardiness and returns `null` for it.
+- **`conditions` is attached to every call**, resolved for the area in
+  hand via `useConditions().conditionsForArea`. Without it the model
+  cannot judge hardiness and returns `null` for it.
 
 ### Watering semantics
 

@@ -68,25 +68,59 @@ export function derivePlantHealth(plant: Plant): PlantHealth {
 // ────────────────────────── Location ─────────────────────────────
 
 /**
- * One place whose climate is its own: a home, an allotment, a second
- * house.
+ * Which of the user's places this is.
  *
- * The app shows a single set of conditions today, and that is the right
- * UI for almost everyone — but a *list* is the right model, because the
- * alternative is discovering the need after there is user data to
- * migrate. The contract's own guidance is to store N locations × N
- * areas from the start (`docs/MOBILE_API.md` §5).
+ * Two today, and they are the two that cover a house with a garden. The
+ * type is a union rather than a boolean because the third — an
+ * allotment, a second home — is a value added here plus a label, not a
+ * reshaping of everything that reads it.
  *
- * Nothing in the interface exposes more than one yet. Everything below
- * it — storage, the areas that belong to a location, the conditions
- * resolved for an AI call — already handles several.
+ * The kind *is* the setting, named the way a person would name it: a
+ * garden is outdoors and a home is indoors, and the pairing is enforced
+ * rather than assumed (see `locationRepository`).
+ */
+export type LocationKind = 'garden' | 'home';
+
+/** What each kind is called on screen. Predefined — never user-typed. */
+export const LOCATION_LABELS: Record<LocationKind, string> = {
+  garden: 'Garden',
+  home: 'Home',
+};
+
+/** The setting a kind's conditions must carry. */
+export const LOCATION_SETTINGS: Record<LocationKind, 'indoor' | 'outdoor'> = {
+  garden: 'outdoor',
+  home: 'indoor',
+};
+
+/**
+ * One place whose climate is its own: the garden, the house, later an
+ * allotment.
+ *
+ * The app offers two, which is what a house with a garden needs — but a
+ * *list* is the right model, because the alternative is discovering the
+ * need for a third after there is user data to migrate. The contract's
+ * own guidance is to store N locations × N areas from the start
+ * (`docs/MOBILE_API.md` §5).
+ *
+ * Everything past `conditions` is what the describe-it flow produced.
+ * It is kept so re-editing can re-run the interpreter on the original
+ * sentence rather than reverse-engineering prose from the struct.
  */
 export interface Location {
   id: string;
-  /** "Home", "Allotment". Shown only once a second one exists. */
-  name: string;
+  /** Which place this is. Its label comes from {@link LOCATION_LABELS}. */
+  kind: LocationKind;
   /** What the AI calls need: setting, zone, wind, soil. */
   conditions: LocalConditions;
+  /** The sentence the user typed, for re-editing. */
+  description?: string;
+  /** The model's readback, for display. */
+  interpretation?: string;
+  /** What the model guessed rather than was told. */
+  assumptions?: string[];
+  /** How sure the model was — sets the tone of the confirm screen. */
+  confidence?: 'high' | 'medium' | 'low';
   /** ISO-8601 timestamp. */
   createdAt: string;
   /** ISO-8601 timestamp. */
@@ -97,9 +131,6 @@ export type CreateLocationInput = Omit<Location, 'id' | 'createdAt' | 'updatedAt
 export type UpdateLocationInput = Partial<
   Omit<Location, 'id' | 'createdAt' | 'updatedAt'>
 >;
-
-/** The name a first, unnamed location gets. */
-export const DEFAULT_LOCATION_NAME = 'Home';
 
 // ──────────────────────────── Area ───────────────────────────────
 
@@ -143,9 +174,11 @@ export interface Area {
   /**
    * Which location this area belongs to.
    *
-   * Absent means the default one — which is every area today, since the
-   * UI creates only one location. It exists so an allotment bed can
-   * carry the allotment's climate rather than the home's.
+   * Set when the area was created against a location that already
+   * existed. Absent is not an error: an area created before its
+   * location was set up resolves by matching its own `setting` against
+   * the locations' kinds, which lands a balcony on the garden and a
+   * windowsill on the home (see `services/locations`).
    */
   locationId?: string;
   /** Free-text description of conditions (light, temperature, etc.). */
@@ -380,5 +413,7 @@ export type UpdateReminderInput = Partial<
  *     structured `Plant.careOverrides`.
  * 4 — conditions moved from one stored value to a list of `Location`s,
  *     and `Area` gained `locationId`.
+ * 5 — `Location.name` became `Location.kind` ('garden' | 'home'), with
+ *     the describe-it flow's output kept alongside the conditions.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
