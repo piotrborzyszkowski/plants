@@ -32,6 +32,13 @@ export {
 } from './plantCare';
 export type { WateringSchedule, WateringPhase } from './wateringSchedule';
 
+export {
+  conditionsForArea,
+  defaultConditions,
+  saveConditionsForLocation,
+  listLocations,
+} from './locations';
+
 export { analyzePlant } from './plantAnalysis';
 export type { PlantAnalysis } from './plantAnalysis';
 

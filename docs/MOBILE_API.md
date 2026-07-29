@@ -295,6 +295,27 @@ is always shown for confirmation — an inferred zone drives hardiness
 advice, so a wrong guess is worth catching before it reaches a
 recommendation.
 
+### Locations: one on screen, many in the model
+
+Conditions belong to a `Location` — a home, an allotment, a second
+house — and the app stores a **list** of them. The interface shows a
+single set and creates exactly one location, which is the right UI for
+almost everyone; the list exists because the alternative is discovering
+the need for a second after there is user data to migrate, which is the
+contract's own advice.
+
+`Area.locationId` says which place a spot is in, and
+`services/locations.ts` is the one door: `conditionsForArea` resolves
+the climate an AI call should be answered against, falling back to the
+default location for an area that names none (every area today). An
+allotment bed therefore gets the allotment's zone rather than the
+home's — the case that makes hardiness verdicts wrong when a client
+assumes one climate.
+
+Adding a switcher is a UI change: the storage, the resolver and
+`ConditionsContext` (which exposes `locations` and `activeLocation`
+alongside the single `conditions`) already handle several.
+
 ### Care is stored structured
 
 `Plant` has no prose care fields. The profile is kept whole in
@@ -363,18 +384,14 @@ what should actually be scheduled:
 1. **`constraints` are plumbed but not collected.** The client sends
    them when given; no screen gathers a "pet-safe only" filter yet.
    `placement` *is* collected — see `Area.conditions`.
-2. **One set of conditions, not a list.** The contract recommends
-   modelling N locations × N areas from the start. Areas already carry
-   their own conditions; a second *location* (an allotment, a second
-   home) has nowhere to go.
-3. **Areas/plants are not yet used by the app.** The typed clients exist
+2. **Areas/plants are not yet used by the app.** The typed clients exist
    and are tested; local storage is still the source of truth. Wiring
    them up needs the sync-strategy decision (remote-as-backup vs
    remote-first) — see the plan.
-4. **Billing.** `environment.api.baseUrl` is still the placeholder
+3. **Billing.** `environment.api.baseUrl` is still the placeholder
    `https://api.plantera.example` and `backendSync` is `false`, so
    subscriptions are simulated on-device.
-5. **No OpenAPI spec**, so no codegen and no automated contract check.
+4. **No OpenAPI spec**, so no codegen and no automated contract check.
 
 ---
 

@@ -89,8 +89,12 @@ export function identifyPlant(
 // ── F2: suggest ────────────────────────────────────────────────────
 
 export interface SuggestPlantsRequest extends PhotoFields, SharedRequestFields {
-  areaName?: string;
-  areaDescription?: string;
+  /**
+   * No `areaName` / `areaDescription`: the endpoint no longer accepts
+   * them. What the spot *is* now travels as `placement` (structured)
+   * and a photo of the place; what the user *wants* travels as
+   * `textNote`.
+   */
   /** Avoids recommending what is already there. */
   existingPlants?: string[];
   textNote?: string;

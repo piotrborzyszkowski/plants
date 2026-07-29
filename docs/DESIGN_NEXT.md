@@ -181,7 +181,7 @@ do with each:
 |---|---|---|---|
 | `photoBase64` (area photo) | suggest | never sent | Attach a photo **of the spot** — one taken in the flow, else the selected area's stored photo. See §5 for which wins. Downsized through the existing pipeline. |
 | `placement` | plant-profile | never sent | When the plant has an area with complete conditions, send `areaToPlacement(area.conditions)` — the profile then describes the plant *in that spot*. Cache key gains a placement signature (below). |
-| `areaName` / `areaDescription` | identify (analyze path) | only capture flow | The analyze flow (§3) passes the plant's area context. |
+| `areaName` / `areaDescription` | identify only | capture + analyze | **Removed from suggest** — the endpoint no longer accepts them. The spot now travels as `placement` and a photo of the place. |
 | `area` | care-plan | ✅ sent | Now carries `conditions` and (after §2) the photo URI — strip the local URI before sending; the API has no use for a `file://` path. |
 | `soilPh`, `drainage`, `coastal` | conditions | only via interpret | Three optional chip rows on the manual conditions form ("Adjust details"). The describe-it path already fills them; the form shouldn't silently drop them on a manual edit — prefill from the interpreted result, as the zone already does. |
 | `winterMinC` / `summerMaxC` | conditions | only via interpret | Display + edit on the confirm step; no new form row (interpret fills them, and a wrong manual value is worse than none). |
@@ -209,11 +209,12 @@ Both exist, and they are different fields:
 - The backend `AreaItem.location` field belongs to the (unused) remote
   areas API, not the AI contract — nothing to do until the sync work.
 
-The one genuinely missing structure is **multiple locations** (home +
-allotment): the app holds a single `LocalConditions`. That is the
-handoff's "model it as a list from the start" recommendation and a
-schema change with UI (a location switcher); it is deliberately **not**
-in this wave — it deserves its own design rather than riding along.
+**Multiple locations** (home + allotment) are now modelled: conditions
+live on a `Location`, storage holds a list, `Area.locationId` says which
+place a spot is in, and `services/locations.ts` resolves the climate an
+AI call is answered against. No UI exposes a second location — that is
+deliberately still a UI question — but the data no longer has to be
+migrated to answer it.
 
 ---
 

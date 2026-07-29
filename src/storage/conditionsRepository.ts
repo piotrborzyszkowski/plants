@@ -1,16 +1,11 @@
 /**
- * Persistence for the user's growing conditions.
+ * Validation for a set of growing conditions.
  *
- * Collected once and attached to every AI call. Without it the model
- * cannot judge hardiness — `hardiness` comes back `null` and the
- * outdoor-only blocks are empty — so this is the single biggest quality
- * lever the client controls (AI contract §5.1).
+ * The conditions themselves live on a `Location` now
+ * (`locationRepository`); what remains here is the branch check every
+ * writer needs, kept where it has always been so the rule has one home.
  */
-import { getItem, setItem, removeItem } from './asyncStorageClient';
-import { ensureCurrentSchema } from './schemaVersion';
 import type { LocalConditions } from '../api';
-
-const CONDITIONS_KEY = 'conditions/local';
 
 /**
  * The API rejects a mismatched branch with a 400 rather than ignoring
@@ -37,25 +32,4 @@ export function isValidConditions(value: unknown): value is LocalConditions {
     );
   }
   return false;
-}
-
-/** Load the stored conditions, or `null` when unset or unusable. */
-export async function getStoredConditions(): Promise<LocalConditions | null> {
-  await ensureCurrentSchema();
-  const stored = await getItem<LocalConditions>(CONDITIONS_KEY);
-  return isValidConditions(stored) ? stored : null;
-}
-
-/** Persist the conditions. Rejects a value the API would refuse. */
-export async function saveConditions(conditions: LocalConditions): Promise<void> {
-  if (!isValidConditions(conditions)) {
-    throw new Error('Conditions must have exactly the branch matching their setting.');
-  }
-  await ensureCurrentSchema();
-  await setItem(CONDITIONS_KEY, conditions);
-}
-
-/** Forget the stored conditions. */
-export async function clearConditions(): Promise<void> {
-  await removeItem(CONDITIONS_KEY);
 }

@@ -1,10 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  getStoredConditions,
-  saveConditions,
-  clearConditions,
-  isValidConditions,
-} from '../conditionsRepository';
+import { isValidConditions } from '../conditionsRepository';
 import type { LocalConditions } from '../../api';
 
 const INDOOR: LocalConditions = {
@@ -20,11 +14,6 @@ const OUTDOOR: LocalConditions = {
     soilTexture: 'clay',
   },
 };
-
-beforeEach(async () => {
-  await AsyncStorage.clear();
-  jest.clearAllMocks();
-});
 
 describe('isValidConditions', () => {
   it('accepts each setting with its matching branch', () => {
@@ -60,43 +49,5 @@ describe('isValidConditions', () => {
     expect(isValidConditions(null)).toBe(false);
     expect(isValidConditions('outdoor')).toBe(false);
     expect(isValidConditions({ setting: 'greenhouse' })).toBe(false);
-  });
-});
-
-describe('persistence', () => {
-  it('round-trips indoor conditions', async () => {
-    await saveConditions(INDOOR);
-    await expect(getStoredConditions()).resolves.toEqual(INDOOR);
-  });
-
-  it('round-trips outdoor conditions with their optional fields', async () => {
-    await saveConditions(OUTDOOR);
-    await expect(getStoredConditions()).resolves.toEqual(OUTDOOR);
-  });
-
-  it('is null when nothing has been set', async () => {
-    await expect(getStoredConditions()).resolves.toBeNull();
-  });
-
-  it('refuses to store a mismatched branch', async () => {
-    await expect(
-      saveConditions({ ...INDOOR, outdoor: OUTDOOR.outdoor } as LocalConditions),
-    ).rejects.toThrow(/branch/i);
-    await expect(getStoredConditions()).resolves.toBeNull();
-  });
-
-  it('ignores a stored value that has since become invalid', async () => {
-    // e.g. written by an older build, or a half-finished edit.
-    await AsyncStorage.setItem(
-      '@plantera/conditions/local',
-      JSON.stringify({ setting: 'outdoor' }),
-    );
-    await expect(getStoredConditions()).resolves.toBeNull();
-  });
-
-  it('forgets the conditions on clear', async () => {
-    await saveConditions(OUTDOOR);
-    await clearConditions();
-    await expect(getStoredConditions()).resolves.toBeNull();
   });
 });

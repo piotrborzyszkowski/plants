@@ -61,6 +61,28 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
+// ── expo-crypto ────────────────────────────────────────────────────
+
+/**
+ * Real, distinct ids.
+ *
+ * The native module returns `undefined` under Jest, which quietly gives
+ * every record the same id — so anything keyed on one (a plant, an
+ * area, a location) collapses into a single entry and lookups return
+ * the wrong row.
+ */
+jest.mock('expo-crypto', () => {
+  const globals = globalThis as unknown as { __uuidCounter?: number };
+  globals.__uuidCounter ??= 0;
+  return {
+    __esModule: true,
+    randomUUID: jest.fn(() => {
+      globals.__uuidCounter = (globals.__uuidCounter ?? 0) + 1;
+      return `test-uuid-${globals.__uuidCounter}`;
+    }),
+  };
+});
+
 // ── expo-constants ─────────────────────────────────────────────────
 
 jest.mock('expo-constants', () => ({

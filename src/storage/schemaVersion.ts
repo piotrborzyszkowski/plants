@@ -32,6 +32,10 @@ const DOMAIN_KEYS = [
   'areas',
   'reminders',
   'reminder_occurrences',
+  'locations',
+  'locations/active',
+  // Written by builds before locations existed; still dropped so the
+  // value cannot linger unread.
   'conditions/local',
   'ai/profileCache',
 ];

@@ -13,7 +13,12 @@
 // `aiTypes` is a pure type module with no imports of its own, so reusing
 // its vocabulary here costs nothing at runtime and keeps one definition
 // of a compass point / a care profile rather than two that can drift.
-import type { CompassPoint, PlantIdentity, PlantProfile } from '../api/aiTypes';
+import type {
+  CompassPoint,
+  LocalConditions,
+  PlantIdentity,
+  PlantProfile,
+} from '../api/aiTypes';
 
 // ──────────────────────────── Enums ──────────────────────────────
 
@@ -60,6 +65,42 @@ export function derivePlantHealth(plant: Plant): PlantHealth {
   return PlantHealth.HEALTHY;
 }
 
+// ────────────────────────── Location ─────────────────────────────
+
+/**
+ * One place whose climate is its own: a home, an allotment, a second
+ * house.
+ *
+ * The app shows a single set of conditions today, and that is the right
+ * UI for almost everyone — but a *list* is the right model, because the
+ * alternative is discovering the need after there is user data to
+ * migrate. The contract's own guidance is to store N locations × N
+ * areas from the start (`docs/MOBILE_API.md` §5).
+ *
+ * Nothing in the interface exposes more than one yet. Everything below
+ * it — storage, the areas that belong to a location, the conditions
+ * resolved for an AI call — already handles several.
+ */
+export interface Location {
+  id: string;
+  /** "Home", "Allotment". Shown only once a second one exists. */
+  name: string;
+  /** What the AI calls need: setting, zone, wind, soil. */
+  conditions: LocalConditions;
+  /** ISO-8601 timestamp. */
+  createdAt: string;
+  /** ISO-8601 timestamp. */
+  updatedAt: string;
+}
+
+export type CreateLocationInput = Omit<Location, 'id' | 'createdAt' | 'updatedAt'>;
+export type UpdateLocationInput = Partial<
+  Omit<Location, 'id' | 'createdAt' | 'updatedAt'>
+>;
+
+/** The name a first, unnamed location gets. */
+export const DEFAULT_LOCATION_NAME = 'Home';
+
 // ──────────────────────────── Area ───────────────────────────────
 
 /**
@@ -99,6 +140,14 @@ export interface AreaConditions {
 export interface Area {
   id: string;
   name: string;
+  /**
+   * Which location this area belongs to.
+   *
+   * Absent means the default one — which is every area today, since the
+   * UI creates only one location. It exists so an allotment bed can
+   * carry the allotment's climate rather than the home's.
+   */
+  locationId?: string;
   /** Free-text description of conditions (light, temperature, etc.). */
   description: string;
   /** Local URI to a photo of the area, if any. */
@@ -329,5 +378,7 @@ export type UpdateReminderInput = Partial<
  * 2 — added `Plant.care` / `Plant.identity` and `Area.conditions`.
  * 3 — replaced the prose `watering` / `light` / `otherCare` fields with
  *     structured `Plant.careOverrides`.
+ * 4 — conditions moved from one stored value to a list of `Location`s,
+ *     and `Area` gained `locationId`.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;

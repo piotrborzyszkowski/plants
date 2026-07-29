@@ -32,6 +32,7 @@ import { getAreaById } from '../storage/areaRepository';
 import { getPlantsByAreaId } from '../storage/plantRepository';
 import type { AreaConditions } from '../models';
 import { areaToPlacement, settingsConflict } from './areaPlacement';
+import { conditionsForArea } from './locations';
 import type { CaptureData } from '../navigation/types';
 
 /** What either list endpoint produced, in one shape the UI can switch on. */
@@ -255,12 +256,15 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
   areaName?: string;
   areaDescription?: string;
   areaConditions?: AreaConditions | null;
+  /** The climate of the location this area belongs to. */
+  locationConditions?: LocalConditions | null;
   textNote?: string;
 }> {
   let areaName: string | undefined;
   let areaDescription: string | undefined;
   let areaConditions: AreaConditions | null = null;
   let areaPhotoUri: string | null = null;
+  let locationConditions: LocalConditions | null = null;
   if (captureData.targetAreaId) {
     const area = await getAreaById(captureData.targetAreaId);
     if (area) {
@@ -268,6 +272,10 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
       areaDescription = area.description || undefined;
       areaConditions = area.conditions ?? null;
       areaPhotoUri = area.photoUri;
+      // An allotment bed must be judged against the allotment's zone,
+      // not the home's — otherwise every hardiness verdict for it is
+      // wrong. With one location this resolves to the same value.
+      locationConditions = await conditionsForArea(area);
     }
   }
 
@@ -296,6 +304,7 @@ async function buildRequestContext(captureData: CaptureData): Promise<{
     areaName,
     areaDescription,
     areaConditions,
+    locationConditions,
     textNote: captureData.textNote || undefined,
   };
 }
@@ -310,6 +319,10 @@ async function fetchFromApi(
     ? { photoBase64: context.photo.photoBase64, mediaType: context.photo.mediaType }
     : {};
 
+  // The area's own location wins over whatever the caller passed: it
+  // knows which place this spot is in.
+  const effectiveConditions = context.locationConditions ?? conditions;
+
   if (captureData.mode === 'want') {
     const existingPlants = captureData.targetAreaId
       ? (await getPlantsByAreaId(captureData.targetAreaId)).map((p) => p.name)
@@ -321,15 +334,13 @@ async function fetchFromApi(
     // Both branches together is a 400, so when the spot disagrees with
     // the user's general setting the spot wins — it is the one being
     // planted.
-    const dropConditions = settingsConflict(context.areaConditions, conditions);
+    const dropConditions = settingsConflict(context.areaConditions, effectiveConditions);
 
     const response = await suggestPlantsForArea({
       ...photoFields,
-      areaName: context.areaName,
-      areaDescription: context.areaDescription,
       existingPlants: existingPlants?.length ? existingPlants : undefined,
       textNote: context.textNote,
-      conditions: dropConditions ? undefined : conditions,
+      conditions: dropConditions ? undefined : effectiveConditions ?? undefined,
       constraints,
       ...(placement ? { placement } : {}),
     });
@@ -345,7 +356,7 @@ async function fetchFromApi(
     textNote: context.textNote,
     areaName: context.areaName,
     areaDescription: context.areaDescription,
-    conditions,
+    conditions: effectiveConditions ?? undefined,
   });
   return {
     candidates: response.candidates,
