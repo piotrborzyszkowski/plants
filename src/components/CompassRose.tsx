@@ -9,10 +9,10 @@ import type { CompassPoint } from '../api';
  * Which direction a spot's sunlight comes from.
  *
  * Not the same as which way it faces, and the callers ask for the light:
- * a south-facing bed shaded by tall trees is lit from the east or west,
- * and indoors the answer is the nearest window's aspect rather than the
- * room's. The rose only records the point — the copy around it says
- * which point to pick.
+ * a bed with tall trees across its south side takes its sun from
+ * whichever way the sky is open, and indoors the answer is the nearest
+ * window's aspect rather than the room's. The rose only records the
+ * point — the copy around it says which point to pick.
  *
  * A row of eight chips answers that but reads like a settings form; a
  * rose reads like the question, and this is the field people are least

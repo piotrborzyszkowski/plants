@@ -132,13 +132,16 @@ export const AreaConditionsForm: React.FC<Props> = ({
 
       {value.setting === 'outdoor' && shows('sunDirection') && (
         <View style={{ marginBottom: spacing.md }}>
-          {/* Not "which way does it face": a spot's aspect and the
-              direction its sun actually arrives from often differ. A
-              south-facing bed under tall trees is lit from the east or
-              west, and the light is what the model needs. */}
+          {/* Not "which way does it face": aspect and the direction the
+              light arrives from part company wherever something tall
+              stands in the way, and the light is what the model needs.
+              The hint gives the test rather than a rule about trees —
+              how much a tree matters depends on where it stands and how
+              far off it is, which only the person standing there can
+              see. */}
           {label(
             'Where does its sun come from?',
-            'The direction the brightest light arrives from. Tall trees or a wall on one side push the answer round to east or west.',
+            'Look up from the spot: which way is the sky most open? That is where its light comes from.',
           )}
           <CompassRose
             value={value.sunDirection}

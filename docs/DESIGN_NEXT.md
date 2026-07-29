@@ -393,12 +393,16 @@ each other).
 - **The rose asked the wrong question.** "Which way does it face? Stand
   in the spot — which way are you looking?" collects the *aspect*, and
   what the model needs is where the light comes from. They diverge
-  exactly where it matters: a south-facing bed screened by tall trees is
-  lit from the east or west, and indoors the answer is the nearest
-  window's direction, not the room's. Outdoors now asks "Where does its
-  sun come from?" and names the obstruction case in the hint; indoors
-  asks for the nearest window. The stored `CompassPoint` and everything
-  downstream are unchanged — only the question is.
+  wherever something tall stands in the way, and indoors the answer is
+  the nearest window's direction, not the room's. Outdoors now asks
+  "Where does its sun come from?", hinted with the test rather than a
+  rule — *look up from the spot: which way is the sky most open?* Naming
+  obstructions instead ("tall trees push the answer to east or west")
+  read as an instruction to answer E or W whenever a tree exists
+  anywhere, which is wrong: it depends entirely on where the tree stands
+  and how far off it is, and only the person standing there can see
+  that. Indoors asks for the nearest window. The stored `CompassPoint`
+  and everything downstream are unchanged — only the question is.
 
 ## Open decisions
 
