@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { Icon } from './Icon';
 
@@ -12,8 +13,18 @@ interface AppBarProps {
   rightAction?: React.ReactNode;
 }
 
+/**
+ * The bar owns the status bar area.
+ *
+ * It sits at the very top of a screen, so it — not the screen around it —
+ * pays for the top inset: the title and the back chevron clear the clock
+ * and the notch, and the bar's surface colour fills the strip behind
+ * them. Containers must therefore *not* add `insets.top` of their own
+ * above an AppBar, or the bar is pushed down by twice the inset.
+ */
 export const AppBar: React.FC<AppBarProps> = ({ title, onBack, rightAction }) => {
   const { colors, typography, spacing } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <View
@@ -21,7 +32,8 @@ export const AppBar: React.FC<AppBarProps> = ({ title, onBack, rightAction }) =>
         styles.container,
         {
           paddingHorizontal: spacing.screenPadding,
-          paddingVertical: spacing.ms,
+          paddingTop: insets.top + spacing.ms,
+          paddingBottom: spacing.ms,
           borderBottomWidth: 1,
           borderBottomColor: colors.border,
           backgroundColor: colors.surface,
