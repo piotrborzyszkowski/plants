@@ -875,7 +875,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   // ── Main Render ──
 
   return (
-    <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+    <View style={[styles.screenContainer, { backgroundColor: colors.bg }]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

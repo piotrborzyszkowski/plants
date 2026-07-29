@@ -74,7 +74,9 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="VoiceCapture"
         component={VoiceCaptureScreen}
-        options={{ title: 'Voice Note' }}
+        // Draws its own <AppBar>: with the native header on as well, the
+        // screen showed two stacked title bars.
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="SuggestPlant"

@@ -141,26 +141,29 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   return (
-    <Screen scroll>
-      {/* ── Header ── */}
-      <AppBar
-        title="Plantera"
-        rightAction={
-          <TouchableOpacity
-            onPress={handleAccount}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel={isAuthenticated ? 'Your account' : 'Sign in'}
-          >
-            <Icon
-              name="account"
-              size={28}
-              color={isAuthenticated ? colors.primary : colors.textSecondary}
-            />
-          </TouchableOpacity>
-        }
-      />
-
+    <Screen
+      scroll
+      /* Pinned: a bar that scrolls away with the content is not a bar. */
+      header={
+        <AppBar
+          title="Plantera"
+          rightAction={
+            <TouchableOpacity
+              onPress={handleAccount}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={isAuthenticated ? 'Your account' : 'Sign in'}
+            >
+              <Icon
+                name="account"
+                size={28}
+                color={isAuthenticated ? colors.primary : colors.textSecondary}
+              />
+            </TouchableOpacity>
+          }
+        />
+      }
+    >
       {/* ── Hero capture card ── */}
       <Card
         padding={spacing.xl}
