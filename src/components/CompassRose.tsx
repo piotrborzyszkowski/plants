@@ -116,26 +116,32 @@ export const CompassRose: React.FC<Props> = ({
             stroke={colors.border}
             strokeWidth={1}
           />
+          {/* Cardinals first, then the short ordinal points over
+              them: the star reads as light spokes laid on the long
+              green arms, which is how a printed rose is drawn. Painting
+              them in compass order let each arm cover its neighbour. */}
           <G>
-            {petals.map(({ point, d, cardinal }) => {
-              const selected = value === point;
-              return (
-                <Path
-                  key={point}
-                  d={d}
-                  fill={
-                    selected
-                      ? colors.primary
-                      : cardinal
-                        ? colors.primarySoft
-                        : colors.surface
-                  }
-                  stroke={selected ? colors.primary : colors.border}
-                  strokeWidth={1}
-                  strokeLinejoin="round"
-                />
-              );
-            })}
+            {[...petals]
+              .sort((a, b) => Number(b.cardinal) - Number(a.cardinal))
+              .map(({ point, d, cardinal }) => {
+                const selected = value === point;
+                return (
+                  <Path
+                    key={point}
+                    d={d}
+                    fill={
+                      selected
+                        ? colors.primary
+                        : cardinal
+                          ? colors.primarySoft
+                          : colors.surface
+                    }
+                    stroke={selected ? colors.primary : colors.border}
+                    strokeWidth={1}
+                    strokeLinejoin="round"
+                  />
+                );
+              })}
           </G>
           {/* Centre cap, over the petal points. */}
           <Circle

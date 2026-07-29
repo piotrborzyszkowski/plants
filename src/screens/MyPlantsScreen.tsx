@@ -6,6 +6,7 @@ import {
   Modal,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
@@ -507,9 +508,10 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
               backgroundColor: colors.surface,
               borderTopLeftRadius: radii.xl,
               borderTopRightRadius: radii.xl,
-              paddingHorizontal: spacing.lg,
               paddingTop: spacing.lg,
-              paddingBottom: spacing.xxl,
+              // Tall enough to be worth opening, short enough that the
+              // sheet still reads as a sheet.
+              maxHeight: '90%',
             }}
           >
             {/* Handle indicator */}
@@ -523,6 +525,17 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
                 marginBottom: spacing.lg,
               }}
             />
+
+            {/* The body scrolls: with a photo row and a compass rose in
+                it, the form is taller than a phone screen. */}
+            <ScrollView
+              contentContainerStyle={{
+                paddingHorizontal: spacing.lg,
+                paddingBottom: spacing.xxl,
+              }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
 
             <Text
               style={[
@@ -592,6 +605,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
                 disabled={newAreaName.trim().length === 0 || saving}
               />
             </View>
+            </ScrollView>
           </TouchableOpacity>
         </TouchableOpacity>
       </KeyboardAvoidingView>
