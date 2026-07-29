@@ -1,10 +1,10 @@
 /**
  * An area's own conditions, as the suggest endpoint's `placement`.
  *
- * A spot's facts — how much sun it gets, which way it faces, how far it
- * is from the window — belong to the *place*, so they are asked once on
- * the area and sent with every suggestion for it. Free text still says
- * what the user wants; this says what the spot is.
+ * A spot's facts — how much sun it gets, which direction that sun comes
+ * from, how far it is from the window — belong to the *place*, so they
+ * are asked once on the area and sent with every suggestion for it. Free
+ * text still says what the user wants; this says what the spot is.
  *
  * Two contract rules shape everything here (AI contract §5.2):
  *
@@ -24,10 +24,10 @@ import type { LocalConditions, SuggestPlacement } from '../api';
 /**
  * Fields the contract requires before a branch can be sent.
  *
- * Aspect is **not** among them: `sunDirection` is optional, because most
- * people don't know which way a bed faces and the sun hours carry most
- * of the signal anyway. It is still worth asking for — it just must not
- * block a request.
+ * Direction is **not** among them: `sunDirection` is optional, because
+ * plenty of people can't say where their light comes from and the sun
+ * hours carry most of the signal anyway. It is still worth asking for —
+ * it just must not block a request.
  */
 const REQUIRED_FIELDS: Record<AreaConditions['setting'], Array<keyof AreaConditions>> = {
   outdoor: ['directSunHours'],
@@ -37,7 +37,7 @@ const REQUIRED_FIELDS: Record<AreaConditions['setting'], Array<keyof AreaConditi
 /** Short labels for the fields, for prompting the user. */
 export const PLACEMENT_FIELD_LABEL: Record<string, string> = {
   directSunHours: 'hours of direct sun',
-  sunDirection: 'which way it faces',
+  sunDirection: 'which direction its sun comes from',
   windowDistance: 'distance from the window',
 };
 
@@ -105,7 +105,7 @@ export function areaToPlacement(
  * The inverse of {@link areaToPlacement}, for the describe-this-spot
  * flow: `interpret-location` answers in the contract's shape, and the
  * area keeps its own. Fields the placement doesn't carry are left out
- * rather than defaulted — an absent aspect is unknown, not north.
+ * rather than defaulted — an absent direction is unknown, not north.
  */
 export function placementToAreaConditions(
   placement: SuggestPlacement,
