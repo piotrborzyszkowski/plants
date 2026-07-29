@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { ThemeProvider } from './src/theme';
-import { AuthProvider, SubscriptionProvider, DataProvider, ThinkingIndicatorProvider } from './src/data';
+import { AuthProvider, SubscriptionProvider, DataProvider, ThinkingIndicatorProvider, ConditionsProvider } from './src/data';
 import { RemindersProvider, useReminders } from './src/data/RemindersContext';
 import { RootNavigator } from './src/navigation';
 import { SplashOverlay, ThinkingBar } from './src/components';
@@ -21,17 +21,23 @@ function AppInner({
   navigationRef: React.RefObject<NavigationContainerRef<RootStackParamList> | null>;
   splashDone: boolean;
 }) {
-  const { hasActiveReminders } = useReminders();
+  const { hasActiveReminders, loading } = useReminders();
   const [initialRouteHandled, setInitialRouteHandled] = useState(false);
 
-  // Navigate to Reminders tab on first load if user has active reminders
+  // Land on the Reminders tab when the user already has reminders.
+  //
+  // The decision is taken once, as soon as the first load resolves, and
+  // latched either way — otherwise the effect stays armed for a user who
+  // launched with none, and the first reminder they create later (say,
+  // by accepting a care plan) teleports them out of whatever screen they
+  // were on.
   useEffect(() => {
-    if (!splashDone || initialRouteHandled) return;
+    if (!splashDone || initialRouteHandled || loading) return;
+    setInitialRouteHandled(true);
     if (hasActiveReminders && navigationRef.current) {
-      setInitialRouteHandled(true);
       navigationRef.current.navigate('MainTabs', { screen: 'Reminders' });
     }
-  }, [splashDone, hasActiveReminders, initialRouteHandled, navigationRef]);
+  }, [splashDone, loading, hasActiveReminders, initialRouteHandled, navigationRef]);
 
   // Handle notification taps → deep-link to plant reminders
   useEffect(() => {
@@ -56,6 +62,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <SubscriptionProvider>
+          <ConditionsProvider>
           <DataProvider>
             <ThinkingIndicatorProvider>
               <RemindersProvider>
@@ -70,6 +77,7 @@ export default function App() {
               </RemindersProvider>
             </ThinkingIndicatorProvider>
           </DataProvider>
+          </ConditionsProvider>
         </SubscriptionProvider>
       </AuthProvider>
     </ThemeProvider>

@@ -10,12 +10,25 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
+import { Screen, AppBar, Card, Chip, Button, Icon, PlantCareProfile } from '../components';
 import { ReminderListItem } from '../components/ReminderListItem';
-import { usePlant, useArea, useAreas, useData } from '../data';
+import { usePlant, useArea, useAreas, useData, useConditions } from '../data';
 import { useReminders } from '../data/RemindersContext';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
-import type { Reminder, ReminderOccurrence } from '../models';
+import type { CreateReminderInput, Reminder, ReminderOccurrence } from '../models';
+import {
+  areaToPlacement,
+  buildCareSnapshot,
+  describeCadence,
+  describeLightBand,
+  effectiveCadence,
+  effectiveLight,
+  fetchPlantProfile,
+  isOutdoors,
+  isSnapshotStale,
+} from '../services';
+import { describeSuggestionError, useCarePlan } from '../hooks';
+import { buildEstablishmentReminder } from '../services/carePlan';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'PlantDetail'>;
@@ -46,24 +59,74 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { area } = useArea(plant?.areaId ?? undefined);
   const { areas } = useAreas();
   const { editPlant } = useData();
+  const { conditions } = useConditions();
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [marking, setMarking] = useState(false);
 
   // ── Reminders state ──
-  const { fetchPlantOccurrences, markDone, markSkipped, snoozeToTomorrow, snoozeToNextWeek } =
-    useReminders();
+  const {
+    fetchPlantOccurrences,
+    markDone,
+    markSkipped,
+    snoozeToTomorrow,
+    snoozeToNextWeek,
+    createReminder,
+  } = useReminders();
   const [plantOccurrences, setPlantOccurrences] = useState<ReminderOccurrence[]>([]);
   const [plantReminders, setPlantReminders] = useState<Reminder[]>([]);
 
-  useEffect(() => {
+  const reloadReminders = useCallback(async () => {
     if (!plant) return;
-    fetchPlantOccurrences(plant.id).then(({ occurrences, reminders: rems }) => {
-      setPlantOccurrences(occurrences);
-      setPlantReminders(rems);
-    });
+    const { occurrences, reminders: rems } = await fetchPlantOccurrences(plant.id);
+    setPlantOccurrences(occurrences);
+    setPlantReminders(rems);
   }, [plant, fetchPlantOccurrences]);
 
+  useEffect(() => {
+    reloadReminders();
+  }, [reloadReminders]);
+
+  // ── Care plan ──
+
+  /** The spot this plant lives in, when its area describes one. */
+  const placement = useMemo(
+    () => areaToPlacement(area?.conditions) ?? undefined,
+    [area?.conditions],
+  );
+
+  const carePlan = useCarePlan();
+  /**
+   * The one-time offer after saving an AI-identified plant. Held in
+   * state so answering it dismisses it for good — re-showing it on every
+   * visit would make it nag.
+   */
+  const [showCarePlanOffer, setShowCarePlanOffer] = useState(
+    route.params?.offerCarePlan ?? false,
+  );
+  /**
+   * The denser first-season watering, offered at the moment the plant
+   * goes in — which is the first moment its planting date is known, and
+   * so the first moment the window can be worked out at all.
+   */
+  const [pendingEstablishment, setPendingEstablishment] =
+    useState<CreateReminderInput | null>(null);
+
+  const handleGenerateCarePlan = useCallback(async () => {
+    if (!plant) return;
+    setShowCarePlanOffer(false);
+    await carePlan.generate({
+      plant,
+      area,
+      existingReminders: plantReminders,
+      conditions,
+    });
+    await reloadReminders();
+  }, [plant, area, plantReminders, conditions, carePlan, reloadReminders]);
+
+  // ── Care profile refresh state ──
+  const [refreshingCare, setRefreshingCare] = useState(false);
+  const [careError, setCareError] = useState<string | null>(null);
   // ── Area assignment modal state ──
   const [showAreaModal, setShowAreaModal] = useState(false);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
@@ -141,32 +204,92 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     setShowConfirmModal(true);
   }, []);
 
+  /** Second half of the mark-planted flow, after any watering offer. */
+  const promptForAreaIfNeeded = useCallback(() => {
+    if (plant && !plant.areaId) {
+      setSelectedAreaId(null);
+      setAreaError(null);
+      setShowAreaModal(true);
+    }
+  }, [plant]);
+
   const handleConfirmMarkAsPlanted = useCallback(async () => {
     if (!plant) return;
     setMarking(true);
     try {
-      await editPlant(plant.id, {
-        status: PlantStatus.EXISTING,
-        plantedAt: new Date().toISOString(),
-      });
+      const plantedAt = new Date().toISOString();
+      await editPlant(plant.id, { status: PlantStatus.EXISTING, plantedAt });
       setShowConfirmModal(false);
 
-      // If no area is assigned, prompt the user to optionally pick one.
-      if (!plant.areaId) {
-        setSelectedAreaId(null);
-        setAreaError(null);
-        setShowAreaModal(true);
+      // Now that there is a planting date, the establishment window can
+      // be worked out. Built locally from the stored profile, so asking
+      // costs nothing.
+      const establishment = plant.care
+        ? buildEstablishmentReminder(
+            { id: plant.id, name: plant.name, plantedAt },
+            plant.care.profile,
+            isOutdoors(conditions),
+          )
+        : null;
+
+      if (establishment) {
+        setPendingEstablishment(establishment);
+      } else {
+        promptForAreaIfNeeded();
       }
     } catch (error) {
       console.error('[PlantDetail] Failed to mark as planted:', error);
     } finally {
       setMarking(false);
     }
-  }, [plant, editPlant]);
+  }, [plant, editPlant, conditions, promptForAreaIfNeeded]);
+
+  const handleAcceptEstablishment = useCallback(async () => {
+    if (!pendingEstablishment) return;
+    await createReminder(pendingEstablishment);
+    setPendingEstablishment(null);
+    await reloadReminders();
+    promptForAreaIfNeeded();
+  }, [pendingEstablishment, createReminder, reloadReminders, promptForAreaIfNeeded]);
+
+  const handleDeclineEstablishment = useCallback(() => {
+    setPendingEstablishment(null);
+    promptForAreaIfNeeded();
+  }, [promptForAreaIfNeeded]);
 
   const handleCancelConfirm = useCallback(() => {
     setShowConfirmModal(false);
   }, []);
+
+  // ── Care profile refresh ──
+
+  /**
+   * Re-fetch the profile for the conditions the user has *now*.
+   *
+   * Cache-first, so this is usually free — the common case is a plant
+   * whose zone changed to one another plant already fetched.
+   */
+  const handleRefreshCare = useCallback(async () => {
+    if (!plant?.care) return;
+    setRefreshingCare(true);
+    setCareError(null);
+    try {
+      const { profile } = await fetchPlantProfile(
+        { identity: plant.care.profile.identity },
+        conditions ?? undefined,
+      );
+      // Only the snapshot is replaced. Anything the user set for
+      // themselves is an override and survives untouched — which is the
+      // whole point of keeping the two apart.
+      await editPlant(plant.id, { care: buildCareSnapshot(profile, conditions) });
+    } catch (error) {
+      setCareError(
+        describeSuggestionError(error, "Couldn't refresh the care profile. Try again."),
+      );
+    } finally {
+      setRefreshingCare(false);
+    }
+  }, [plant, conditions, placement, editPlant]);
 
   // ── Area assignment modal handlers ──
 
@@ -350,10 +473,41 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const renderCareEnvironment = () => {
-    const hasAnyCare =
-      plant.watering.trim() || plant.light.trim() || plant.otherCare.trim();
+    // A stored profile replaces the prose rows entirely — same
+    // information, but with the qualifiers prose cannot carry. Plants
+    // added by hand keep the rows below, unchanged.
+    if (plant.care) {
+      return (
+        <>
+          <PlantCareProfile
+            snapshot={plant.care}
+            outdoors={isOutdoors(conditions)}
+            plantedAt={plant.plantedAt}
+            overrides={plant.careOverrides}
+            stale={isSnapshotStale(plant.care, conditions, placement)}
+            onRefresh={handleRefreshCare}
+            refreshing={refreshingCare}
+          />
+          {careError && (
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.statusError, marginTop: spacing.sm },
+              ]}
+            >
+              {careError}
+            </Text>
+          )}
+        </>
+      );
+    }
 
-    if (!hasAnyCare) return null;
+    // No profile: show what the user set, in the same shape. Nothing
+    // set means nothing is known, and the health chip already says so.
+    const cadence = effectiveCadence(plant);
+    const light = effectiveLight(plant);
+    const note = plant.careOverrides?.note?.trim();
+    if (!cadence && !light && !note) return null;
 
     return (
       <Card style={{ marginTop: spacing.md }}>
@@ -366,9 +520,9 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           Care & Environment
         </Text>
 
-        {renderCareRow('Watering', plant.watering, 'water')}
-        {renderCareRow('Light', plant.light, 'sun')}
-        {renderCareRow('Other Care', plant.otherCare, 'leaf')}
+        {cadence && renderCareRow('Watering', describeCadence(cadence), 'water')}
+        {light && renderCareRow('Light', describeLightBand(light), 'sun')}
+        {!!note && renderCareRow('Notes', note, 'leaf')}
       </Card>
     );
   };
@@ -415,6 +569,71 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       <Text style={[typography.h3, { color: colors.text, marginBottom: spacing.ms }]}>
         Reminders
       </Text>
+
+      {/* The plan takes up to a minute; the user waits here, not on a
+          blocking screen. */}
+      {carePlan.isGenerating && (
+        <View style={[styles.inlineRow, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={[typography.bodySmall, { color: colors.primary, flex: 1 }]}>
+            Planning care… this can take a minute.
+          </Text>
+        </View>
+      )}
+
+      {carePlan.error && (
+        <View
+          style={[
+            styles.inlineRow,
+            {
+              backgroundColor: colors.statusErrorSoft,
+              borderRadius: radii.md,
+              padding: spacing.sm,
+              marginBottom: spacing.ms,
+              gap: spacing.sm,
+            },
+          ]}
+        >
+          <Icon name="alert" size={18} color={colors.statusError} />
+          <Text style={[typography.bodySmall, { color: colors.statusError, flex: 1 }]}>
+            {carePlan.error}
+          </Text>
+          <Button variant="text" label="Retry" onPress={handleGenerateCarePlan} />
+        </View>
+      )}
+
+      {/* What the plan did, after the fact — the contract's summary,
+          shown as a receipt rather than as a gate. */}
+      {carePlan.receipt && (
+        <View
+          style={[
+            {
+              backgroundColor: colors.primarySoft,
+              borderRadius: radii.md,
+              padding: spacing.sm,
+              marginBottom: spacing.ms,
+            },
+          ]}
+        >
+          <Text style={[typography.bodySmall, { color: colors.text }]}>
+            {carePlan.receipt.summary}
+          </Text>
+          {/* A plan with no watering reminder reads as a bug unless it
+              says why. */}
+          {carePlan.receipt.suppressedReason && (
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textSecondary, marginTop: spacing.xs },
+              ]}
+            >
+              No routine watering — {carePlan.receipt.suppressedReason.toLowerCase()}
+            </Text>
+          )}
+          <Button variant="text" label="Got it" onPress={carePlan.dismissReceipt} />
+        </View>
+      )}
+
       {plantOccurrences.length === 0 ? (
         <Text style={[typography.body, { color: colors.textMuted }]}>
           No upcoming reminders for this plant.
@@ -472,12 +691,35 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           })}
         </View>
       )}
-      <Button
-        variant="primary"
-        label="Add reminder"
-        icon="plus"
-        onPress={handleAddReminder}
-      />
+      <View style={[styles.reminderActions, { gap: spacing.sm }]}>
+        <Button
+          variant="primary"
+          label="Add reminder"
+          icon="plus"
+          onPress={handleAddReminder}
+        />
+        {/* Offered only where it can work — a plant with a stored
+            profile — and only while there is nothing to conflict with.
+            Once reminders exist they are managed by hand. */}
+        {plant.care && plantReminders.length === 0 && !carePlan.isGenerating && (
+          <View>
+            <Button
+              variant="secondary"
+              label="Generate care plan"
+              icon="premium"
+              onPress={handleGenerateCarePlan}
+            />
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xs },
+              ]}
+            >
+              Uses 1 AI check
+            </Text>
+          </View>
+        )}
+      </View>
     </Card>
   );
 
@@ -589,6 +831,90 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         </TouchableOpacity>
       </TouchableOpacity>
+    </Modal>
+  );
+
+  /**
+   * A small two-button prompt. Used for the two moments that need a
+   * decision but not a screen: the post-save care plan and the
+   * establishment watering.
+   */
+  const renderPrompt = (options: {
+    visible: boolean;
+    icon: 'premium' | 'water';
+    title: string;
+    body: string;
+    caption?: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+    onDismiss: () => void;
+    dismissLabel: string;
+  }) => (
+    <Modal
+      visible={options.visible}
+      transparent
+      animationType="fade"
+      onRequestClose={options.onDismiss}
+    >
+      <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalContent,
+            {
+              backgroundColor: colors.surface,
+              borderRadius: radii.xl,
+              padding: spacing.xl,
+              ...shadows.md,
+            },
+          ]}
+        >
+          <Icon name={options.icon} size={40} color={colors.primary} />
+          <Text
+            style={[
+              typography.h2,
+              { color: colors.text, marginTop: spacing.md, textAlign: 'center' },
+            ]}
+          >
+            {options.title}
+          </Text>
+          <Text
+            style={[
+              typography.body,
+              {
+                color: colors.textSecondary,
+                marginTop: spacing.sm,
+                textAlign: 'center',
+                lineHeight: 22,
+              },
+            ]}
+          >
+            {options.body}
+          </Text>
+          {options.caption && (
+            <Text
+              style={[
+                typography.caption,
+                { color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
+              ]}
+            >
+              {options.caption}
+            </Text>
+          )}
+          <View style={[styles.modalActions, { gap: spacing.sm, marginTop: spacing.lg }]}>
+            <Button
+              variant="primary"
+              label={options.confirmLabel}
+              icon="check"
+              onPress={options.onConfirm}
+            />
+            <Button
+              variant="secondary"
+              label={options.dismissLabel}
+              onPress={options.onDismiss}
+            />
+          </View>
+        </View>
+      </View>
     </Modal>
   );
 
@@ -850,6 +1176,37 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       </ScrollView>
 
       {renderConfirmModal()}
+
+      {/* Offered once, right after saving — the moment the user is
+          thinking about this plant. */}
+      {renderPrompt({
+        visible: showCarePlanOffer && !!plant.care,
+        icon: 'premium',
+        title: 'Set up care reminders?',
+        body:
+          `We can turn ${plant.name}'s care details into a reminder ` +
+          'schedule — watering, pruning and the seasonal jobs.',
+        caption: 'Uses 1 AI check',
+        confirmLabel: 'Set up',
+        onConfirm: handleGenerateCarePlan,
+        dismissLabel: 'Not now',
+        onDismiss: () => setShowCarePlanOffer(false),
+      })}
+
+      {renderPrompt({
+        visible: !!pendingEstablishment,
+        icon: 'water',
+        title: 'Water more often at first?',
+        body:
+          'A newly planted specimen needs watering more often until its ' +
+          'roots reach out into the soil. We can add that for the first ' +
+          'season only.',
+        confirmLabel: 'Add it',
+        onConfirm: handleAcceptEstablishment,
+        dismissLabel: 'Skip',
+        onDismiss: handleDeclineEstablishment,
+      })}
+
       {renderAreaAssignmentModal()}
     </Screen>
   );
@@ -901,6 +1258,13 @@ const styles = StyleSheet.create({
   // Care rows
   careRow: {
     // padding applied inline
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reminderActions: {
+    // gap applied inline
   },
   careLabel: {
     flexDirection: 'row',

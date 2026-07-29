@@ -8,16 +8,21 @@
 import * as Crypto from 'expo-crypto';
 import type { Area, CreateAreaInput, UpdateAreaInput } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
+import { ensureCurrentSchema } from './schemaVersion';
 
 const STORAGE_KEY = 'areas';
 
 // ──────────────────────── Helpers ────────────────────────────────
 
 async function readAll(): Promise<Area[]> {
+  // Data written at another schema version is dropped rather than read
+  // back at the wrong shape.
+  await ensureCurrentSchema();
   return (await getItem<Area[]>(STORAGE_KEY)) ?? [];
 }
 
 async function writeAll(areas: Area[]): Promise<void> {
+  await ensureCurrentSchema();
   await setItem(STORAGE_KEY, areas);
 }
 

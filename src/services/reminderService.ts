@@ -144,6 +144,22 @@ export async function createReminder(input: CreateReminderInput): Promise<Remind
   return reminder;
 }
 
+/**
+ * Create a whole care plan's worth of reminders at once.
+ *
+ * Nothing is written unless all of it is: the user accepted a schedule,
+ * and half a schedule is a worse outcome than no schedule.
+ */
+export async function createReminders(
+  inputs: CreateReminderInput[],
+): Promise<Reminder[]> {
+  if (!inputs.length) return [];
+  const reminders = await ReminderRepo.createReminders(inputs);
+  const occs = generateOccurrencesForReminders(reminders, 60);
+  await ReminderRepo.upsertOccurrences(occs);
+  return reminders;
+}
+
 export async function editReminder(
   id: string,
   changes: UpdateReminderInput,
@@ -184,9 +200,11 @@ export function generateOccurrencesForReminders(
     };
 
     if (reminder.pattern_type === 'EVERY_N_WEEKS') {
-      const nWeeks = reminder.every_n_weeks ?? 1;
-      // Guard against 0/negative values that would stall the cursor loop below.
-      const intervalDays = Math.max(1, nWeeks * 7);
+      // Clamp the weeks, not the resulting days: a stored 0 used to
+      // become a one-day interval, turning "every 0 weeks" into a daily
+      // reminder rather than the weekly one it plainly means.
+      const nWeeks = Math.max(1, Math.round(reminder.every_n_weeks ?? 1));
+      const intervalDays = nWeeks * 7;
       let cursor = new Date(today);
       while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
         if (inSeason(cursor)) {
@@ -201,22 +219,36 @@ export function generateOccurrencesForReminders(
         cursor.setDate(cursor.getDate() + intervalDays);
       }
     } else if (reminder.pattern_type === 'TIMES_PER_WEEK') {
-      const timesPerWeek = reminder.times_per_week ?? 1;
-      // spread evenly across the week (backend handles this, we approximate).
-      // Clamp to >=1 so timesPerWeek > 7 can't produce a 0-day step (infinite loop).
-      const intervalDays = Math.max(1, Math.floor(7 / timesPerWeek));
-      let cursor = new Date(today);
-      while (cursor <= new Date(today.getTime() + horizonDays * 86400000)) {
-        if (inSeason(cursor)) {
+      // The contract allows 1–7 (AI contract §F3); clamp rather than
+      // trust, since a stored reminder can be edited by hand.
+      const timesPerWeek = Math.min(7, Math.max(1, reminder.times_per_week ?? 1));
+
+      // Place exactly `timesPerWeek` days inside each week, spread as
+      // evenly as seven days allow. Stepping by `floor(7 / n)` instead —
+      // as this did — collapses 4, 5 and 6 times a week into a daily
+      // reminder, so the reminder would keep a cadence its own label
+      // denies.
+      const offsets = Array.from({ length: timesPerWeek }, (_, k) =>
+        Math.round((k * 7) / timesPerWeek),
+      );
+
+      for (let weekStart = 0; weekStart <= horizonDays; weekStart += 7) {
+        for (const offset of offsets) {
+          const dayIndex = weekStart + offset;
+          if (dayIndex > horizonDays) break;
+
+          const date = new Date(today);
+          date.setDate(date.getDate() + dayIndex);
+          if (!inSeason(date)) continue;
+
           occurrences.push({
             id: Crypto.randomUUID(),
             reminder_id: reminder.id,
-            date: cursor.toISOString().slice(0, 10),
+            date: date.toISOString().slice(0, 10),
             time_of_day: timeOfDay,
             status: 'pending',
           });
         }
-        cursor.setDate(cursor.getDate() + intervalDays);
       }
     }
   }

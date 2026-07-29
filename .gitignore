@@ -34,3 +34,6 @@ yarn-error.*
 # TypeScript
 *.tsbuildinfo
 
+# Tests
+coverage/
+

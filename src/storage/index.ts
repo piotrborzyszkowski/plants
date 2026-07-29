@@ -29,3 +29,28 @@ export {
   clearSubscription,
 } from './subscriptionRepository';
 
+export {
+  ensureCurrentSchema,
+  resetSchemaGuardForTests,
+} from './schemaVersion';
+
+export {
+  getAllLocations,
+  getLocationById,
+  createLocation,
+  updateLocation,
+  deleteLocation,
+  getActiveLocationId,
+  setActiveLocationId,
+  getDefaultLocation,
+  clearLocations,
+} from './locationRepository';
+
+export {
+  persistPhoto,
+  persistPhotos,
+  deletePhoto,
+  isStoredPhoto,
+  resetPhotoStoreForTests,
+} from './photoStore';
+

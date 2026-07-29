@@ -2,9 +2,23 @@
  * Domain model types for Plantera Alpha1.
  *
  * Local-only data model for Areas and Plants.
- * Designed to be extensible — free-text maintenance fields can later be
- * replaced with structured enums without rewriting the storage layer.
+ *
+ * Care is **structured**, not prose. The API answers in enums and
+ * numbers; storing that as sentences threw away everything a schedule
+ * is built from and forced a lossy round-trip back out again. The one
+ * remaining free-text care field is `CareOverrides.note`, for what
+ * enums genuinely cannot express.
  */
+
+// `aiTypes` is a pure type module with no imports of its own, so reusing
+// its vocabulary here costs nothing at runtime and keeps one definition
+// of a compass point / a care profile rather than two that can drift.
+import type {
+  CompassPoint,
+  LocalConditions,
+  PlantIdentity,
+  PlantProfile,
+} from '../api/aiTypes';
 
 // ──────────────────────────── Enums ──────────────────────────────
 
@@ -34,27 +48,112 @@ export enum PlantHealth {
  * Derive the health state of a plant from its current data.
  *
  * Heuristic (Alpha1):
- *  – ATTENTION: watering OR light info is missing (empty string).
+ *  – ATTENTION: nothing is known about how to water or light it.
  *  – HEALTHY: everything else.
+ *
+ * Either source counts — a fetched care profile or the user's own
+ * entries — because the question is whether the app knows how to look
+ * after the plant, not where the answer came from.
  *
  * When real health signals (sensors, care logs, diagnostics) are
  * available, only this function needs to change.
  */
 export function derivePlantHealth(plant: Plant): PlantHealth {
-  const missingCareInfo = !plant.watering.trim() || !plant.light.trim();
-  if (missingCareInfo) return PlantHealth.ATTENTION;
+  const knowsWatering = !!plant.care || !!plant.careOverrides?.watering;
+  const knowsLight = !!plant.care || !!plant.careOverrides?.light;
+  if (!knowsWatering || !knowsLight) return PlantHealth.ATTENTION;
   return PlantHealth.HEALTHY;
 }
 
+// ────────────────────────── Location ─────────────────────────────
+
+/**
+ * One place whose climate is its own: a home, an allotment, a second
+ * house.
+ *
+ * The app shows a single set of conditions today, and that is the right
+ * UI for almost everyone — but a *list* is the right model, because the
+ * alternative is discovering the need after there is user data to
+ * migrate. The contract's own guidance is to store N locations × N
+ * areas from the start (`docs/MOBILE_API.md` §5).
+ *
+ * Nothing in the interface exposes more than one yet. Everything below
+ * it — storage, the areas that belong to a location, the conditions
+ * resolved for an AI call — already handles several.
+ */
+export interface Location {
+  id: string;
+  /** "Home", "Allotment". Shown only once a second one exists. */
+  name: string;
+  /** What the AI calls need: setting, zone, wind, soil. */
+  conditions: LocalConditions;
+  /** ISO-8601 timestamp. */
+  createdAt: string;
+  /** ISO-8601 timestamp. */
+  updatedAt: string;
+}
+
+export type CreateLocationInput = Omit<Location, 'id' | 'createdAt' | 'updatedAt'>;
+export type UpdateLocationInput = Partial<
+  Omit<Location, 'id' | 'createdAt' | 'updatedAt'>
+>;
+
+/** The name a first, unnamed location gets. */
+export const DEFAULT_LOCATION_NAME = 'Home';
+
 // ──────────────────────────── Area ───────────────────────────────
+
+/**
+ * Structured facts about one spot: how much sun it gets, which way it
+ * faces, how sheltered it is.
+ *
+ * These are properties of the **place**, so they are asked once and
+ * reused by every AI suggestion for the area — they map onto the
+ * contract's `placement` object (see `areaPlacement`). Free text stays
+ * for intent ("cottage feel, low effort"); this is for facts a model
+ * can act on.
+ *
+ * Everything past `setting` is optional: an area with only a name is
+ * still a valid area, and a half-filled one simply sends no placement.
+ */
+export interface AreaConditions {
+  /**
+   * Per-area, not global — "Balcony" is outdoor while "Living room" is
+   * indoor, whatever the user's own conditions say.
+   */
+  setting: 'indoor' | 'outdoor';
+  /** Hours of direct sun, 0–24. Meaningful in both settings. */
+  directSunHours?: number;
+
+  // ── Outdoor ──
+  /** Which way the spot faces. */
+  sunDirection?: CompassPoint;
+  wind?: 'sheltered' | 'normal' | 'windy';
+  availableWidthCm?: number;
+  availableHeightCm?: number;
+
+  // ── Indoor ──
+  windowDistance?: 'windowsill' | 'within_1m' | '1_to_3m' | 'over_3m';
+  windowDirection?: CompassPoint;
+}
 
 export interface Area {
   id: string;
   name: string;
+  /**
+   * Which location this area belongs to.
+   *
+   * Absent means the default one — which is every area today, since the
+   * UI creates only one location. It exists so an allotment bed can
+   * carry the allotment's climate rather than the home's.
+   */
+  locationId?: string;
   /** Free-text description of conditions (light, temperature, etc.). */
   description: string;
   /** Local URI to a photo of the area, if any. */
   photoUri: string | null;
+  /** Structured conditions, when the user has filled them in. */
+  conditions?: AreaConditions;
   /** ISO-8601 timestamp. */
   createdAt: string;
   /** ISO-8601 timestamp. */
@@ -77,6 +176,69 @@ export type UpdateAreaInput = Partial<Omit<Area, 'id' | 'createdAt' | 'updatedAt
 export type QuantityMode = 'single' | 'multiple';
 
 // ──────────────────────────── Plant ──────────────────────────────
+
+/**
+ * A watering cadence, in the API's own vocabulary.
+ *
+ * Exactly one of the two counts is set, matching `patternType` — the
+ * same guarantee `WateringSpec` makes, so the two can be compared and
+ * merged without normalising first.
+ */
+export interface CareCadence {
+  patternType: 'EVERY_N_DAYS' | 'TIMES_PER_WEEK';
+  /** 1–60, set iff `EVERY_N_DAYS`. */
+  everyNDays?: number;
+  /** 1–7, set iff `TIMES_PER_WEEK`. */
+  timesPerWeek?: number;
+}
+
+/**
+ * The light bands the API uses — outdoor and indoor on one list, since
+ * a plant only ever has one of them.
+ */
+export type LightBand =
+  | 'full_sun'
+  | 'partial_sun'
+  | 'partial_shade'
+  | 'full_shade'
+  | 'bright_indirect'
+  | 'medium_light'
+  | 'low_light';
+
+/**
+ * Care the user set for this specific plant.
+ *
+ * Structured rather than prose, so it can be scheduled, compared and
+ * rendered the same way a fetched profile is. `note` is the one field
+ * left free — it exists for what enums genuinely cannot say ("the cat
+ * chews it, keep it high"), not as a place to write a cadence.
+ */
+export interface CareOverrides {
+  watering?: CareCadence;
+  light?: LightBand;
+  note?: string;
+}
+
+/**
+ * A care profile as it stood when the user accepted this plant.
+ *
+ * A **record, not a cache**: it never expires, the way `notes` never
+ * expires. It documents what the app knew at the time, and is replaced
+ * only when the user explicitly refreshes it.
+ */
+export interface PlantCareSnapshot {
+  /** Version of the AI contract that produced `profile`. */
+  schemaVersion: 4;
+  profile: PlantProfile;
+  /** ISO-8601 timestamp of the fetch. */
+  fetchedAt: string;
+  /**
+   * `plantProfileCacheKey` at fetch time. A profile depends on the
+   * plant *and the place*, so comparing this against the user's current
+   * conditions is what tells us the advice may no longer apply.
+   */
+  conditionsKey: string;
+}
 
 export interface Plant {
   id: string;
@@ -104,16 +266,34 @@ export interface Plant {
    */
   quantity: number | null;
 
-  // ── Maintenance fields (free text for Alpha1) ──
-  /** Watering info, e.g. "Every 3 days, keep soil moist". */
-  watering: string;
-  /** Light requirements, e.g. "Bright indirect". */
-  light: string;
-  /** Any other care notes. */
-  otherCare: string;
+  // ── Maintenance ──
+  /**
+   * What the user set themselves, and what wins over the profile.
+   *
+   * Sparse: only the fields they actually chose. A plant can have
+   * overrides with no profile (added by hand), a profile with no
+   * overrides (accepted the AI's answer), or both.
+   */
+  careOverrides?: CareOverrides;
 
   /** ISO-8601 timestamp — set when a PLANNED plant is marked as planted. */
   plantedAt: string | null;
+
+  // ── AI care data ──
+  /**
+   * The structured profile behind the prose above, kept verbatim.
+   *
+   * Absent on manually added plants. Present, it is what makes correct
+   * scheduling possible: `winterFactor`, `establishmentWeeks` and
+   * `rainfallSufficientWhenEstablished` change *what* to remind about,
+   * and none of them survive the trip through prose.
+   */
+  care?: PlantCareSnapshot;
+  /**
+   * Botanical identity as the AI resolved it. Lifted out of the profile
+   * because it identifies the plant even when no profile was fetched.
+   */
+  identity?: PlantIdentity;
 
   // ── Media references ──
   /** Local URIs of photos associated with the plant. */
@@ -189,7 +369,16 @@ export type UpdateReminderInput = Partial<
 // ──────────────────────────── Schema ─────────────────────────────
 
 /**
- * Bump this when the persisted shape changes so a future migration
- * layer can detect stale data and upgrade it.
+ * Version of the persisted shape.
+ *
+ * Bump this whenever the stored model changes. Data written at any
+ * other version is dropped on first read — see `storage/schemaVersion`
+ * for why that is the right trade until the app ships.
+ *
+ * 2 — added `Plant.care` / `Plant.identity` and `Area.conditions`.
+ * 3 — replaced the prose `watering` / `light` / `otherCare` fields with
+ *     structured `Plant.careOverrides`.
+ * 4 — conditions moved from one stored value to a list of `Location`s,
+ *     and `Area` gained `locationId`.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 4;

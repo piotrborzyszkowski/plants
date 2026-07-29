@@ -11,13 +11,30 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Button, Chip, TextField, Icon, AuthGate } from '../components';
-import { useData, useAreas, usePlant, useAuth, useSubscription } from '../data';
-import { usePlantAISuggestions } from '../hooks';
+import {
+  Screen,
+  Card,
+  Button,
+  Chip,
+  TextField,
+  Icon,
+  AuthGate,
+  CareOverridesForm,
+  PhotoPickerField,
+} from '../components';
+import { useData, useAreas, usePlant, useAuth, useSubscription, useConditions } from '../data';
+import { usePlantCandidates, usePlantProfile } from '../hooks';
 import { PlantStatus } from '../models';
-import type { CreatePlantInput, UpdatePlantInput, QuantityMode } from '../models';
+import type {
+  CareOverrides,
+  CreatePlantInput,
+  UpdatePlantInput,
+  QuantityMode,
+} from '../models';
 import { environment } from '../config';
-import type { PlantAISuggestion } from '../services';
+import { areaToPlacement, buildCareSnapshot, candidateToFormValues } from '../services';
+import { persistPhoto } from '../storage';
+import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AddPlant'>;
@@ -38,7 +55,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const captureData = route.params?.captureData;
   const statusParam = route.params?.status;
   const plantIdParam = route.params?.plantId;
-  const suggestionParam: PlantAISuggestion | undefined = route.params?.suggestion;
+  const candidateParam: CandidateSummary | undefined = route.params?.candidate;
 
   // Area can be supplied explicitly via route param (e.g. from AreaDetail)
   // or derived from the capture flow's targetAreaId (Want-plant prefill).
@@ -73,15 +90,43 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const { isAuthenticated } = useAuth();
   const { isSubscribed } = useSubscription();
-  const needsAiFetch = !suggestionParam && !!captureData && !plantIdParam;
+  const { conditions } = useConditions();
+  const canUseAi = isAuthenticated && isSubscribed;
+  const needsAiFetch = !candidateParam && !!captureData && !plantIdParam;
 
-  const { suggestions: fetchedSuggestions, isLoading: fetchLoading } =
-    usePlantAISuggestions(
-      needsAiFetch && isAuthenticated && isSubscribed ? captureData : undefined,
-    );
-  const suggestions = suggestionParam ?? fetchedSuggestions;
-  const aiLoading = suggestionParam ? false : fetchLoading;
-  const suggestionsApplied = useRef(false);
+  // Phase one — only when the user arrived without having picked a card.
+  const {
+    candidates,
+    isLoading: listLoading,
+    error: listError,
+    guidance,
+  } = usePlantCandidates(
+    needsAiFetch && canUseAi ? captureData : undefined,
+    conditions,
+  );
+  const candidate = candidateParam ?? candidates[0];
+
+  // Phase two — the full care profile for the one plant in play. This is
+  // where watering cadence, pruning and container sizing come from; the
+  // lean card above has none of it.
+  // The spot this plant is destined for. A profile answered for a
+  // shaded corner is not the answer for a south-facing bed, so the
+  // placement goes up with the request when the area has one.
+  const targetPlacement = useMemo(
+    () => areaToPlacement(areas.find((a) => a.id === areaIdParam)?.conditions) ?? undefined,
+    [areas, areaIdParam],
+  );
+
+  const {
+    profile,
+    isLoading: profileLoading,
+    error: profileError,
+  } = usePlantProfile(canUseAi ? candidate : undefined, conditions, targetPlacement);
+
+  const aiLoading = listLoading || profileLoading;
+  const aiError = listError ?? profileError;
+  const candidateApplied = useRef(false);
+  const profileApplied = useRef(false);
 
   // ── Form state ──
 
@@ -90,9 +135,12 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const [status, setStatus] = useState<PlantStatus>(deriveStatus(captureData, statusParam));
   const [areaId, setAreaId] = useState<string | null>(areaIdParam);
   const [notes, setNotes] = useState(captureData?.textNote ?? '');
-  const [watering, setWatering] = useState('');
-  const [light, setLight] = useState('');
-  const [otherCare, setOtherCare] = useState('');
+  // The user's own care, structured. Empty until they set something —
+  // a fetched profile covers the rest.
+  const [careOverrides, setCareOverrides] = useState<CareOverrides>({});
+  /** Set on this screen; falls back to the capture flow's photo below. */
+  const [pickedPhoto, setPickedPhoto] = useState<string | null>(null);
+  const [showPhotoSheet, setShowPhotoSheet] = useState(false);
   const [showAreaPicker, setShowAreaPicker] = useState(false);
   const [quantityMode, setQuantityMode] = useState<QuantityMode>('single');
   const [quantityText, setQuantityText] = useState('');
@@ -109,9 +157,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setStatus(existingPlant.status);
     setAreaId(existingPlant.areaId);
     setNotes(existingPlant.notes);
-    setWatering(existingPlant.watering);
-    setLight(existingPlant.light);
-    setOtherCare(existingPlant.otherCare);
+    setCareOverrides(existingPlant.careOverrides ?? {});
     setQuantityMode(existingPlant.quantityMode ?? 'single');
     setQuantityText(existingPlant.quantity != null ? String(existingPlant.quantity) : '');
   }, [existingPlant]);
@@ -137,22 +183,32 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // ── Apply AI suggestions once they arrive ──
 
+  // Two arrivals, in order: the lean candidate names the plant straight
+  // away, then the profile fills in the care detail when it lands.
   useEffect(() => {
-    if (!suggestions || suggestionsApplied.current) return;
-    suggestionsApplied.current = true;
+    if (!candidate || candidateApplied.current) return;
+    candidateApplied.current = true;
 
-    setName(suggestions.name);
-    setSpecies(suggestions.species);
+    const values = candidateToFormValues(candidate);
+    setName(values.name);
+    setSpecies(values.species);
     // status is NOT overwritten — deriveStatus(captureData) is the single source of truth
-    setNotes(suggestions.notes);
-    setWatering(suggestions.watering);
-    setLight(suggestions.light);
-    setOtherCare(suggestions.otherCare);
-  }, [suggestions]);
+    setNotes(values.notes);
+  }, [candidate]);
+
+  // The profile is stored whole; nothing is copied into the form. Care
+  // fields left blank here mean "use the profile", which is what the
+  // detail screen renders.
+  useEffect(() => {
+    if (!profile || profileApplied.current) return;
+    profileApplied.current = true;
+    setNotes(profile.summary);
+  }, [profile]);
 
   // ── Derived ──
 
-  const photoUri = captureData?.photo
+  const photoUri = pickedPhoto
+    ?? captureData?.photo
     ?? (existingPlant?.photoUris?.length ? existingPlant.photoUris[0] : null);
   const audioUri = captureData?.audioNote
     ?? (existingPlant?.voiceNoteUris?.length ? existingPlant.voiceNoteUris[0] : null);
@@ -161,6 +217,23 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     () => (areaId ? areas.find((a) => a.id === areaId) ?? null : null),
     [areas, areaId],
   );
+
+  /**
+   * The overrides worth storing.
+   *
+   * An empty note is not an override, and an object of nothing but
+   * `undefined`s would make `derivePlantHealth` think care is known.
+   * `undefined` when the user set nothing at all.
+   */
+  const cleanedOverrides = useMemo<CareOverrides | undefined>(() => {
+    const note = careOverrides.note?.trim();
+    const next: CareOverrides = {
+      ...(careOverrides.watering ? { watering: careOverrides.watering } : {}),
+      ...(careOverrides.light ? { light: careOverrides.light } : {}),
+      ...(note ? { note } : {}),
+    };
+    return Object.keys(next).length ? next : undefined;
+  }, [careOverrides]);
 
   // ── Handlers ──
 
@@ -199,6 +272,9 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     setSaving(true);
 
     try {
+      // Camera and picker URIs point into the OS cache, which either
+      // platform may purge — copy anything we are about to store.
+      const durablePhoto = photoUri ? await persistPhoto(photoUri) : null;
       if (isEditMode && plantIdParam) {
         // ── Edit existing plant ──
         const changes: UpdatePlantInput = {
@@ -207,9 +283,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           status,
           areaId,
           notes: notes.trim(),
-          watering: watering.trim(),
-          light: light.trim(),
-          otherCare: otherCare.trim(),
+          careOverrides: cleanedOverrides,
           quantityMode,
           quantity: resolvedQuantity,
         };
@@ -224,31 +298,46 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           status,
           areaId,
           notes: notes.trim(),
-          watering: watering.trim(),
-          light: light.trim(),
-          otherCare: otherCare.trim(),
+          careOverrides: cleanedOverrides,
           plantedAt: status === PlantStatus.EXISTING ? new Date().toISOString() : null,
-          photoUris: photoUri ? [photoUri] : [],
+          photoUris: durablePhoto ? [durablePhoto] : [],
           voiceNoteUris: audioUri ? [audioUri] : [],
           quantityMode,
           quantity: resolvedQuantity,
+          // Keep the structured profile, not just the sentences it was
+          // rendered into: the reminder schedule is built from fields
+          // (winterFactor, establishmentWeeks) that prose cannot carry.
+          ...(profile
+            ? { care: buildCareSnapshot(profile, conditions, targetPlacement) }
+            : {}),
+          ...(profile?.identity ?? candidate?.identity
+            ? { identity: profile?.identity ?? candidate?.identity }
+            : {}),
         };
 
         const plant = await addPlant(input);
-        navigation.replace('PlantDetail', { plantId: plant.id, justAdded: true });
+        navigation.replace('PlantDetail', {
+          plantId: plant.id,
+          justAdded: true,
+          // The care plan needs the profile, so only offer it when one
+          // was actually stored.
+          offerCarePlan: !!profile,
+        });
       }
     } catch (error) {
       console.error(`[AddPlant] ${isEditMode ? 'Update' : 'Save'} failed:`, error);
       setSaving(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, species, status, areaId, notes, watering, light, otherCare, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation]);
+  }, [name, species, status, areaId, notes, cleanedOverrides, quantityMode, quantityText, resolvedQuantity, photoUri, audioUri, addPlant, editPlant, plantIdParam, isEditMode, navigation, profile, candidate, conditions, targetPlacement]);
 
   // ── Section: Photo & Name ──
 
   const renderPhotoSection = () => (
     <View style={[styles.photoRow, { gap: spacing.md }]}>
-      <View
+      {/* Tappable, so a plant added by hand can still have a photo —
+          the capture flow is not the only way in. */}
+      <TouchableOpacity
         style={[
           styles.photoContainer,
           {
@@ -256,8 +345,13 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
             backgroundColor: colors.surfaceVariant,
             borderWidth: 1,
             borderColor: colors.border,
+            borderStyle: photoUri ? 'solid' : 'dashed',
           },
         ]}
+        onPress={() => setShowPhotoSheet(true)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={photoUri ? 'Change plant photo' : 'Add a plant photo'}
       >
         {photoUri ? (
           <Image
@@ -266,9 +360,16 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
             resizeMode="cover"
           />
         ) : (
-          <Icon name="plant" size={36} color={colors.textMuted} />
+          <>
+            <Icon name="camera" size={28} color={colors.primary} />
+            <Text
+              style={[typography.caption, { color: colors.primary, marginTop: 2 }]}
+            >
+              Photo
+            </Text>
+          </>
         )}
-      </View>
+      </TouchableOpacity>
 
       <View style={styles.nameColumn}>
         <TextField
@@ -565,26 +666,25 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         Maintenance
       </Text>
 
-      <View style={{ gap: spacing.ms }}>
-        <TextField
-          label="Watering"
-          placeholder="e.g. Every 3 days, keep soil moist"
-          value={watering}
-          onChangeText={setWatering}
-        />
-        <TextField
-          label="Light"
-          placeholder="e.g. Bright indirect light"
-          value={light}
-          onChangeText={setLight}
-        />
-        <TextField
-          label="Other care"
-          placeholder="e.g. Mist leaves weekly"
-          value={otherCare}
-          onChangeText={setOtherCare}
-        />
-      </View>
+      {/* A fetched profile already covers all of this, so say so
+          rather than inviting the user to retype it. */}
+      {profile && (
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginBottom: spacing.ms },
+          ]}
+        >
+          Care details came with this plant. Set anything below only to
+          override them.
+        </Text>
+      )}
+
+      <CareOverridesForm
+        value={careOverrides}
+        onChange={setCareOverrides}
+        setting={conditions?.setting ?? 'indoor'}
+      />
     </Card>
   );
 
@@ -625,12 +725,52 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
                 { color: colors.primary, marginLeft: spacing.sm },
               ]}
             >
-              Getting AI suggestions…
+              {profileLoading ? 'Getting care details…' : 'Finding matches…'}
+            </Text>
+          </View>
+        )}
+
+        {/* AI failed — say so. The form still works, just unfilled. */}
+        {!!aiError && (
+          <View
+            style={[
+              styles.aiBanner,
+              {
+                backgroundColor: colors.statusErrorSoft,
+                borderRadius: radii.lg,
+                padding: spacing.ms,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            <Icon name="alert" size={18} color={colors.statusError} />
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.statusError, marginLeft: spacing.sm, flex: 1 },
+              ]}
+            >
+              {aiError} You can still fill this in yourself.
             </Text>
           </View>
         )}
 
         {renderPhotoSection()}
+
+        {/* Opened by the square above; renders nothing of its own until
+            asked, so the form keeps its compact header row. */}
+        {showPhotoSheet && (
+          <PhotoPickerField
+            value={null}
+            onChange={(uri) => {
+              setShowPhotoSheet(false);
+              if (uri) setPickedPhoto(uri);
+            }}
+            label="Photo"
+            autoOpen
+            onDismiss={() => setShowPhotoSheet(false)}
+          />
+        )}
 
         {renderStatusSection()}
 
@@ -643,7 +783,7 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderMaintenanceSection()}
 
         {/* Voice note indicator */}
-        {audioUri && (
+        {!!audioUri && (
           <View
             style={[
               styles.voiceNoteIndicator,

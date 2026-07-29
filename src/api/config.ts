@@ -34,10 +34,17 @@ export interface ApiConfig {
   baseUrl: string;
   cognito: CognitoConfig;
   /**
-   * HTTP timeout in ms. AI calls usually take a few seconds but can take
-   * tens of seconds — the contract requires a client timeout of >= 60 s.
+   * Default HTTP timeout in ms, used by auth and CRUD calls. Kept short:
+   * these are quick, and a slow one should surface as a failure the user
+   * can retry rather than a minute of spinner.
    */
   timeoutMs: number;
+  /**
+   * Timeout for the `/v2/ai/*` routes, which usually take a few seconds
+   * but can take tens of seconds. The contract requires >= 60 s, so
+   * that is enforced as a floor whatever the environment asks for.
+   */
+  aiTimeoutMs: number;
   /** BCP-47-ish locale sent with every request; server default is "en". */
   locale: string;
   /**
@@ -47,6 +54,9 @@ export interface ApiConfig {
    */
   devBearerToken: string | null;
 }
+
+/** The AI contract's required minimum client timeout. */
+const MIN_AI_TIMEOUT_MS = 60_000;
 
 function stripTrailingSlash(url: string): string {
   return url.endsWith('/') ? url.slice(0, -1) : url;
@@ -77,7 +87,11 @@ export const apiConfig: ApiConfig = {
     userPoolId: env.EXPO_PUBLIC_COGNITO_USER_POOL_ID ?? '',
     clientId: env.EXPO_PUBLIC_COGNITO_CLIENT_ID ?? '',
   },
-  timeoutMs: Number(env.EXPO_PUBLIC_API_TIMEOUT_MS) || 90_000,
+  timeoutMs: Number(env.EXPO_PUBLIC_API_TIMEOUT_DEFAULT_MS) || 15_000,
+  aiTimeoutMs: Math.max(
+    Number(env.EXPO_PUBLIC_API_TIMEOUT_MS) || 90_000,
+    MIN_AI_TIMEOUT_MS,
+  ),
   locale: env.EXPO_PUBLIC_API_LOCALE ?? 'en',
   devBearerToken: (__DEV__ && env.EXPO_PUBLIC_DEV_BEARER_TOKEN) || null,
 };

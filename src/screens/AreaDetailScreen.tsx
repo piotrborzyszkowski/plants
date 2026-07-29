@@ -1,17 +1,34 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
   Image,
+  Modal,
   ScrollView,
   ActivityIndicator,
+  TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, AppBar, Card, Chip, Button, Icon } from '../components';
-import { useArea, usePlantsByArea } from '../data';
+import {
+  Screen,
+  AppBar,
+  Card,
+  Chip,
+  Button,
+  Icon,
+  AreaConditionsForm,
+  AreaConditionsSummary,
+  PhotoPickerField,
+  RefinementQuestions,
+  TextField,
+} from '../components';
+import { useArea, usePlantsByArea, useData, useConditions } from '../data';
+import { useLocationInterpreter, usePhotoPicker } from '../hooks';
+import { placementToAreaConditions } from '../services';
+import { deletePhoto } from '../storage';
 import { PlantStatus, PlantHealth, derivePlantHealth } from '../models';
-import type { Plant } from '../models';
+import type { AreaConditions, Plant } from '../models';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'AreaDetail'>;
@@ -39,8 +56,69 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const areaId = route.params?.areaId;
   const { area, loading: areaLoading } = useArea(areaId);
   const { plants, loading: plantsLoading } = usePlantsByArea(areaId ?? '');
+  const { editArea } = useData();
+  const { conditions: generalConditions } = useConditions();
+
+  // The spot described in a sentence, rather than tapped out chip by
+  // chip — "shady corner behind the shed, less wind than the rest".
+  // Scoped to `area`, so it is read as a *difference* from the general
+  // conditions rather than as a place of its own.
+  const interpreter = useLocationInterpreter('area', generalConditions);
+  const [spotDescription, setSpotDescription] = useState('');
+
+  const photoPicker = usePhotoPicker();
 
   const loading = areaLoading || plantsLoading;
+
+  // ── Editing the spot's conditions ──
+
+  const [draftConditions, setDraftConditions] = useState<AreaConditions | null>(null);
+  const [savingConditions, setSavingConditions] = useState(false);
+
+  /**
+   * Set, replace or remove the area's photo.
+   *
+   * The previous copy is deleted so a replaced photo does not sit in
+   * the document directory forever — `deletePhoto` only ever removes
+   * our own copies, never anything from the user's library.
+   */
+  const handlePhotoChange = useCallback(
+    async (uri: string | null) => {
+      if (!areaId) return;
+      const previous = area?.photoUri ?? null;
+      await editArea(areaId, { photoUri: uri });
+      if (previous && previous !== uri) await deletePhoto(previous);
+    },
+    [areaId, area?.photoUri, editArea],
+  );
+
+  const handleEditConditions = useCallback(() => {
+    setDraftConditions(area?.conditions ?? { setting: 'outdoor' });
+    setSpotDescription('');
+    interpreter.reset();
+  }, [area, interpreter]);
+
+  // A resolved placement fills the form rather than saving straight
+  // away: the user still sees what was understood, and can correct it.
+  useEffect(() => {
+    const placement = interpreter.result?.placement;
+    if (!placement) return;
+    const asConditions = placementToAreaConditions(placement);
+    if (asConditions) setDraftConditions(asConditions);
+  }, [interpreter.result]);
+
+  const handleSaveConditions = useCallback(async () => {
+    if (!areaId || !draftConditions) return;
+    setSavingConditions(true);
+    try {
+      await editArea(areaId, { conditions: draftConditions });
+      setDraftConditions(null);
+    } catch (error) {
+      console.error('[AreaDetail] Failed to save conditions:', error);
+    } finally {
+      setSavingConditions(false);
+    }
+  }, [areaId, draftConditions, editArea]);
 
   // ── Handlers ──
 
@@ -124,36 +202,207 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       ]}
     >
       {area.photoUri ? (
-        <Image
-          source={{ uri: area.photoUri }}
-          style={styles.heroImage}
-          resizeMode="cover"
-        />
+        <>
+          <Image
+            source={{ uri: area.photoUri }}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+          {/* Discreet, over the image — the photo is the subject here,
+              so its controls should not compete with it. */}
+          <View style={[styles.heroActions, { gap: spacing.xs, margin: spacing.sm }]}>
+            <TouchableOpacity
+              style={[
+                styles.heroAction,
+                { backgroundColor: colors.overlay, borderRadius: radii.md, padding: spacing.xs },
+              ]}
+              onPress={async () => {
+                const uri = await photoPicker.pickPhoto();
+                if (uri) handlePhotoChange(uri);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Change area photo"
+            >
+              <Icon name="edit" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.heroAction,
+                { backgroundColor: colors.overlay, borderRadius: radii.md, padding: spacing.xs },
+              ]}
+              onPress={() => handlePhotoChange(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Remove area photo"
+            >
+              <Icon name="delete" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        </>
       ) : (
-        <View style={styles.heroPlaceholder}>
-          <Icon name="area" size={64} color={colors.textMuted} />
+        <View style={[styles.heroPlaceholder, { padding: spacing.lg }]}>
+          <Icon name="area" size={48} color={colors.textMuted} />
+          <View style={{ marginTop: spacing.sm, alignSelf: 'stretch' }}>
+            <PhotoPickerField
+              value={null}
+              onChange={handlePhotoChange}
+              label="Add a photo of this spot"
+            />
+          </View>
         </View>
       )}
     </View>
   );
 
-  const renderConditions = () => {
-    if (!area.description.trim()) return null;
+  const renderConditions = () => (
+    <Card style={{ marginTop: spacing.md }}>
+      <View style={[styles.sectionTitleRow, { gap: spacing.sm, marginBottom: spacing.ms }]}>
+        <Icon name="info" size={18} color={colors.primary} />
+        <Text style={[typography.h3, { color: colors.text, flex: 1 }]}>
+          Conditions
+        </Text>
+        <Button
+          variant="text"
+          label={area.conditions ? 'Edit' : 'Add'}
+          onPress={handleEditConditions}
+        />
+      </View>
 
-    return (
-      <Card style={{ marginTop: spacing.md }}>
-        <View style={[styles.sectionTitleRow, { gap: spacing.sm, marginBottom: spacing.ms }]}>
-          <Icon name="info" size={18} color={colors.primary} />
-          <Text style={[typography.h3, { color: colors.text }]}>
-            Conditions
-          </Text>
-        </View>
-        <Text style={[typography.body, { color: colors.text, lineHeight: 22 }]}>
+      {/* The structured facts drive suggestions; the description is
+          still there for what the numbers cannot say. */}
+      <AreaConditionsSummary conditions={area.conditions} />
+
+      {area.description.trim() ? (
+        <Text
+          style={[
+            typography.body,
+            { color: colors.text, lineHeight: 22, marginTop: spacing.sm },
+          ]}
+        >
           {area.description}
         </Text>
-      </Card>
-    );
-  };
+      ) : null}
+    </Card>
+  );
+
+  const renderConditionsModal = () => (
+    <Modal
+      visible={!!draftConditions}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setDraftConditions(null)}
+    >
+      <View style={styles.sheetOverlay}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderTopLeftRadius: radii.xl,
+              borderTopRightRadius: radii.xl,
+              padding: spacing.lg,
+            },
+          ]}
+        >
+          <Text style={[typography.h2, { color: colors.text, marginBottom: spacing.md }]}>
+            {area.name}
+          </Text>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {draftConditions && (
+              <AreaConditionsForm
+                value={draftConditions}
+                onChange={setDraftConditions}
+                header={
+                  <View style={{ marginBottom: spacing.lg }}>
+                    <Text
+                      style={[
+                        typography.bodySmall,
+                        { color: colors.text, fontWeight: '500' },
+                      ]}
+                    >
+                      Describe this spot
+                    </Text>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: colors.textMuted, marginTop: 2, marginBottom: spacing.sm },
+                      ]}
+                    >
+                      How it differs from the rest — "shady, less wind than the garden".
+                    </Text>
+                    <TextField
+                      placeholder="e.g. shady corner behind the shed"
+                      value={spotDescription}
+                      onChangeText={setSpotDescription}
+                      editable={!interpreter.isWorking}
+                    />
+                    <View style={{ marginTop: spacing.sm }}>
+                      <Button
+                        variant="secondary"
+                        label={interpreter.isWorking ? 'Working…' : 'Work it out for me'}
+                        icon="premium"
+                        onPress={() => interpreter.describe(spotDescription)}
+                        disabled={!spotDescription.trim() || interpreter.isWorking}
+                      />
+                    </View>
+
+                    {!!interpreter.error && (
+                      <Text
+                        style={[
+                          typography.caption,
+                          { color: colors.statusError, marginTop: spacing.sm },
+                        ]}
+                      >
+                        {interpreter.error}
+                      </Text>
+                    )}
+
+                    {/* Only ever asked about a required field it could
+                        not derive — at most three, usually one. */}
+                    {interpreter.needsAnswers && (
+                      <View style={{ marginTop: spacing.md }}>
+                        <RefinementQuestions
+                          questions={interpreter.result?.questions ?? []}
+                          onSubmit={interpreter.answer}
+                          submitting={interpreter.isWorking}
+                        />
+                      </View>
+                    )}
+
+                    {!!interpreter.result?.interpretation &&
+                      !interpreter.needsAnswers && (
+                        <Text
+                          style={[
+                            typography.caption,
+                            { color: colors.textSecondary, marginTop: spacing.sm },
+                          ]}
+                        >
+                          {interpreter.result.interpretation} Check the fields below
+                          and change anything that looks wrong.
+                        </Text>
+                      )}
+                  </View>
+                }
+              />
+            )}
+          </ScrollView>
+          <View style={[styles.sheetActions, { gap: spacing.sm, marginTop: spacing.md }]}>
+            <Button
+              variant="text"
+              label="Cancel"
+              onPress={() => setDraftConditions(null)}
+              disabled={savingConditions}
+            />
+            <Button
+              variant="primary"
+              label={savingConditions ? 'Saving…' : 'Save'}
+              onPress={handleSaveConditions}
+              disabled={savingConditions}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 
   const renderPlantCard = (plant: Plant) => {
     const health = derivePlantHealth(plant);
@@ -343,6 +592,7 @@ export const AreaDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         {renderPlantList()}
       </ScrollView>
 
+      {renderConditionsModal()}
     </Screen>
   );
 };
@@ -353,6 +603,32 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+  },
+
+  heroActions: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    flexDirection: 'row',
+  },
+  heroAction: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Conditions sheet
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    maxHeight: '85%',
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   centered: {
     flex: 1,

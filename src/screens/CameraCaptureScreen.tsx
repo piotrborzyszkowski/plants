@@ -18,7 +18,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme';
 import { AppBar, Button, Tabs, Icon } from '../components';
 import { useAudioRecording } from '../hooks';
-import { useAreas } from '../data';
+import { useAreas, useAuth } from '../data';
 import type { CaptureMode, CaptureData } from '../navigation/types';
 
 // Lazy-load expo-camera — native module may not be present in Expo Go
@@ -59,6 +59,20 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const route = useRoute<any>();
 
   const { areas } = useAreas();
+  const { status: authStatus, isAuthenticated } = useAuth();
+
+  // Signed in → account overview (sign-out lives there); signed out →
+  // sign-in / sign-up modal. While the session is still being restored,
+  // do nothing rather than risk sending a user with a valid stored
+  // session to the Auth modal.
+  const handleAccount = useCallback(() => {
+    if (authStatus === 'restoring') return;
+    if (authStatus === 'signedIn') {
+      navigation.navigate('Account');
+    } else {
+      navigation.navigate('Auth');
+    }
+  }, [authStatus, navigation]);
 
   // ── State ──
   const initialMode: CaptureMode = route.params?.mode ?? 'have';
@@ -98,7 +112,10 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   const hasPhoto = photoUri !== null;
   const hasAudio = audio.state === 'recorded';
   const hasText = textNote.trim().length > 0;
-  const canProceed = hasPhoto || hasAudio || hasText;
+  // In want mode the spot is the subject, so a chosen area is enough on
+  // its own — requiring a photo would contradict the screen's own copy.
+  const canProceed =
+    hasPhoto || hasAudio || hasText || (mode === 'want' && !!targetAreaId);
 
   // ── Handlers ──
 
@@ -163,7 +180,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   }, [audio]);
 
   const shutterLabel =
-    mode === 'have' ? 'Take a photo of the plant' : 'Take a photo of the place';
+    mode === 'have' ? 'Take a photo of the plant' : 'Take a photo of the place (optional)';
 
   // ── Render: Camera Preview ──
 
@@ -462,7 +479,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
     return (
       <View style={{ paddingHorizontal: spacing.screenPadding, marginTop: spacing.sm, marginBottom: spacing.ms }}>
         <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.xs }]}>
-          Area
+          Where is this for?
         </Text>
         <TouchableOpacity
           style={[
@@ -495,8 +512,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           ]}
         >
           {hasAreas
-            ? "Choose where you'd like this plant. 'Any' is fine if you're not sure yet."
-            : "You can create Areas later in My plants. 'Any' is fine for now."}
+            ? 'An area describes a spot better than a photo can. The photo below is optional, and shows the place.'
+            : 'You can create areas in My plants. Otherwise, photograph the spot below.'}
         </Text>
       </View>
     );
@@ -865,7 +882,23 @@ export const CameraCaptureScreen: React.FC<any> = () => {
         keyboardVerticalOffset={0}
       >
         {/* App Bar — no back button (this is home) */}
-        <AppBar title="Plantera" />
+        <AppBar
+          title="Plantera"
+          rightAction={
+            <TouchableOpacity
+              onPress={handleAccount}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={isAuthenticated ? 'Your account' : 'Sign in'}
+            >
+              <Icon
+                name="account"
+                size={28}
+                color={isAuthenticated ? colors.primary : colors.textSecondary}
+              />
+            </TouchableOpacity>
+          }
+        />
 
         {/* Mode selector */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
@@ -876,7 +909,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           />
         </View>
 
-        {/* Area row — only visible for "Want plant" mode */}
+        {/* Where this is for — the leading question in want mode, since
+            the area describes the spot better than a photo can. */}
         {renderAreaRow()}
 
         {/* Camera preview — fills available space between tabs and note section */}
@@ -896,7 +930,9 @@ export const CameraCaptureScreen: React.FC<any> = () => {
               },
             ]}
           >
-            Show or describe your plant
+            {mode === 'have'
+              ? 'Show or describe your plant'
+              : 'Show or describe the spot'}
           </Text>
 
           <View style={[styles.noteRow, { gap: spacing.sm }]}>

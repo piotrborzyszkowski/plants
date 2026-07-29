@@ -1,9 +1,23 @@
-export { PlantStatus, PlantHealth, derivePlantHealth, SCHEMA_VERSION } from './types';
+export {
+  PlantStatus,
+  PlantHealth,
+  derivePlantHealth,
+  SCHEMA_VERSION,
+  DEFAULT_LOCATION_NAME,
+} from './types';
 export type {
+  Location,
+  CreateLocationInput,
+  UpdateLocationInput,
   Area,
+  AreaConditions,
   CreateAreaInput,
   UpdateAreaInput,
   Plant,
+  PlantCareSnapshot,
+  CareOverrides,
+  CareCadence,
+  LightBand,
   CreatePlantInput,
   UpdatePlantInput,
   QuantityMode,

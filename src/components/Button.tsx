@@ -141,7 +141,7 @@ export const Button: React.FC<ButtonProps> = ({
             />
           </View>
         )}
-        {label && <Text style={vs.text}>{label}</Text>}
+        {!!label && <Text style={vs.text}>{label}</Text>}
       </View>
     </TouchableOpacity>
   );

@@ -2,7 +2,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
-import type { PlantAISuggestion } from '../services';
+import type { CandidateSummary } from '../api';
 import type { Reminder } from '../models';
 
 // ──────────────────────────── Capture Types ─────────────────────
@@ -45,10 +45,19 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
-  PlantDetail: { plantId?: string; justAdded?: boolean };
+  PlantDetail: {
+    plantId?: string;
+    justAdded?: boolean;
+    /**
+     * Ask, once, whether to generate care reminders — set by the save
+     * that just stored an AI care profile. The plan costs an AI check,
+     * so it is offered rather than run.
+     */
+    offerCarePlan?: boolean;
+  };
   AreaDetail: { areaId?: string };
   PlantSuggestions: { captureData: CaptureData };
-  AddPlant: { status?: string; captureData?: CaptureData; areaId?: string; areaLocked?: boolean; plantId?: string; suggestion?: PlantAISuggestion } | undefined;
+  AddPlant: { status?: string; captureData?: CaptureData; areaId?: string; areaLocked?: boolean; plantId?: string; candidate?: CandidateSummary } | undefined;
   AddPlantToArea: { areaId: string };
   VoiceCapture: { areaId?: string } | undefined;
   SuggestPlant: { areaId?: string; areaName?: string };
@@ -57,6 +66,7 @@ export type RootStackParamList = {
   ReminderForm: { plantId?: string; reminder?: Reminder } | undefined;
   Auth: { mode?: 'signIn' | 'signUp'; reason?: string } | undefined;
   Account: undefined;
+  Conditions: undefined;
   Subscription: { reason?: string } | undefined;
 };
 

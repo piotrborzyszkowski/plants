@@ -6,14 +6,26 @@ import {
   Modal,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { Screen, Card, Chip, Tabs, Button, Icon, TextField, AddPlantMethodSheet } from '../components';
+import {
+  Screen,
+  Card,
+  Chip,
+  Tabs,
+  Button,
+  Icon,
+  TextField,
+  AddPlantMethodSheet,
+  AreaConditionsForm,
+  PhotoPickerField,
+} from '../components';
 import type { AddPlantMethod } from '../components';
 import { usePlants, useAreas, useData } from '../data';
 import { PlantHealth, PlantStatus, derivePlantHealth } from '../models';
-import type { Plant } from '../models';
+import type { AreaConditions, Plant } from '../models';
 import type { MainTabScreenProps } from '../navigation/types';
 
 type Props = MainTabScreenProps<'MyPlants'>;
@@ -69,6 +81,17 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const [showAddAreaModal, setShowAddAreaModal] = useState(false);
   const [newAreaName, setNewAreaName] = useState('');
   const [newAreaDescription, setNewAreaDescription] = useState('');
+  /**
+   * Structured facts about the spot. Outdoors is the default because a
+   * named area is more often a bed or a balcony than a windowsill; the
+   * setting is the one field that must be right, so it is asked first.
+   */
+  const [newAreaConditions, setNewAreaConditions] = useState<AreaConditions>({
+    setting: 'outdoor',
+  });
+  /** Optional, and worth having: it becomes the photo we send with
+      suggestions for this spot. */
+  const [newAreaPhoto, setNewAreaPhoto] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Build a quick lookup for area names (O(1) per plant).
@@ -151,6 +174,8 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
   const handleOpenAddArea = useCallback(() => {
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaConditions({ setting: 'outdoor' });
+    setNewAreaPhoto(null);
     setShowAddAreaModal(true);
   }, []);
 
@@ -158,6 +183,8 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     setShowAddAreaModal(false);
     setNewAreaName('');
     setNewAreaDescription('');
+    setNewAreaConditions({ setting: 'outdoor' });
+    setNewAreaPhoto(null);
   }, []);
 
   const handleSaveArea = useCallback(async () => {
@@ -169,7 +196,8 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
       await addArea({
         name: trimmedName,
         description: newAreaDescription.trim(),
-        photoUri: null,
+        photoUri: newAreaPhoto,
+        conditions: newAreaConditions,
       });
       handleCloseAddArea();
     } catch (error) {
@@ -177,7 +205,14 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setSaving(false);
     }
-  }, [newAreaName, newAreaDescription, addArea, handleCloseAddArea]);
+  }, [
+    newAreaName,
+    newAreaDescription,
+    newAreaConditions,
+    newAreaPhoto,
+    addArea,
+    handleCloseAddArea,
+  ]);
 
   // ── Render: Existing plant card (with health chip) ──
 
@@ -473,9 +508,10 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
               backgroundColor: colors.surface,
               borderTopLeftRadius: radii.xl,
               borderTopRightRadius: radii.xl,
-              paddingHorizontal: spacing.lg,
               paddingTop: spacing.lg,
-              paddingBottom: spacing.xxl,
+              // Tall enough to be worth opening, short enough that the
+              // sheet still reads as a sheet.
+              maxHeight: '90%',
             }}
           >
             {/* Handle indicator */}
@@ -489,6 +525,17 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
                 marginBottom: spacing.lg,
               }}
             />
+
+            {/* The body scrolls: with a photo row and a compass rose in
+                it, the form is taller than a phone screen. */}
+            <ScrollView
+              contentContainerStyle={{
+                paddingHorizontal: spacing.lg,
+                paddingBottom: spacing.xxl,
+              }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
 
             <Text
               style={[
@@ -510,12 +557,30 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
             <View style={{ height: spacing.md }} />
 
             <TextField
-              label="Conditions / description"
-              placeholder="e.g. Bright indirect light, south-facing"
+              label="Description"
+              placeholder="e.g. Sunny corner by the shed"
               value={newAreaDescription}
               onChangeText={setNewAreaDescription}
               multiline
-              numberOfLines={3}
+              numberOfLines={2}
+            />
+
+            <View style={{ height: spacing.md }} />
+
+            <PhotoPickerField
+              value={newAreaPhoto}
+              onChange={setNewAreaPhoto}
+              label="Add a photo of the spot"
+              hint="Optional — we can use it when suggesting plants."
+            />
+
+            <View style={{ height: spacing.md }} />
+
+            {/* Facts about the spot, not about this search — collected
+                once here and sent with every suggestion for the area. */}
+            <AreaConditionsForm
+              value={newAreaConditions}
+              onChange={setNewAreaConditions}
             />
 
             <View style={{ height: spacing.lg }} />
@@ -540,6 +605,7 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
                 disabled={newAreaName.trim().length === 0 || saving}
               />
             </View>
+            </ScrollView>
           </TouchableOpacity>
         </TouchableOpacity>
       </KeyboardAvoidingView>

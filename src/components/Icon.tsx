@@ -51,6 +51,12 @@ const ICON_MAP: Record<string, IconEntry> = {
   account:      { lib: 'ion', glyph: 'person-circle-outline' },
   logout:       { lib: 'ion', glyph: 'log-out-outline' },
   premium:      { lib: 'ion', glyph: 'sparkles' },
+  snow:         { lib: 'ion', glyph: 'snow' },
+  temperature:  { lib: 'mci', glyph: 'thermometer' },
+  bug:          { lib: 'mci', glyph: 'bug-outline' },
+  refresh:      { lib: 'ion', glyph: 'refresh' },
+  compass:      { lib: 'ion', glyph: 'compass-outline' },
+  wind:         { lib: 'mci', glyph: 'weather-windy' },
 };
 
 export type IconName = keyof typeof ICON_MAP;

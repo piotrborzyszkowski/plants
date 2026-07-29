@@ -18,6 +18,7 @@ import { environment } from '../config';
 // ── Auth token holder ──────────────────────────────────────────────
 
 let authToken: string | null = null;
+let authTokenProvider: (() => Promise<string | null>) | null = null;
 let onUnauthorized: (() => void) | null = null;
 let onEntitlementRequired: (() => void) | null = null;
 
@@ -29,6 +30,22 @@ export function setAuthToken(token: string | null): void {
 /** Current token, or `null` when signed out. */
 export function getAuthToken(): string | null {
   return authToken;
+}
+
+/**
+ * Register a source of bearer tokens, used in preference to the static
+ * token above.
+ *
+ * A Cognito access token lives for an hour and is rotated behind the
+ * scenes, so a value captured at sign-in would go stale mid-session.
+ * AuthContext registers `api.getAccessToken` here, which mints/refreshes
+ * on demand and therefore always hands back a currently-valid token.
+ * Pass `null` to fall back to `setAuthToken`.
+ */
+export function setAuthTokenProvider(
+  provider: (() => Promise<string | null>) | null,
+): void {
+  authTokenProvider = provider;
 }
 
 /**
@@ -51,10 +68,15 @@ export function setOnEntitlementRequired(handler: (() => void) | null): void {
 }
 
 /**
- * Error body the backend's entitlement middleware sends with 403
- * (see plants/src/middleware/entitlementCheck.ts).
+ * Error body the backend's entitlement middleware sends with 403:
+ * `{ "error": "Not entitled to this product", "required": "plants" }`.
+ *
+ * Enforcement is off by default server-side (`ENFORCE_ENTITLEMENTS`), so
+ * this is wired up ahead of being switched on. Any 403 carrying a
+ * `required` product counts, so a new product name doesn't slip through
+ * as a generic failure.
  */
-const ENTITLEMENT_ERROR = 'Active subscription required';
+const ENTITLEMENT_ERROR = 'Not entitled to this product';
 
 // ── Error type ─────────────────────────────────────────────────────
 
@@ -100,8 +122,15 @@ export async function apiFetch<T>(
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...headers,
   };
-  if (authToken) {
-    requestHeaders.Authorization = `Bearer ${authToken}`;
+  // A registered provider (Cognito) wins over the static token, and is
+  // allowed to fail: a token we can't mint means the request goes out
+  // unauthenticated and the server answers 401, which is the same path
+  // an expired token would take.
+  const token = authTokenProvider
+    ? await authTokenProvider().catch(() => null)
+    : authToken;
+  if (token) {
+    requestHeaders.Authorization = `Bearer ${token}`;
   }
 
   let response: Response;
@@ -134,11 +163,18 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
-    const errorBody = responseBody as { message?: string; error?: string } | null;
+    const errorBody = responseBody as {
+      message?: string;
+      error?: string;
+      required?: string;
+    } | null;
 
     // Entitlement middleware rejection → notify so cached subscription
     // state is dropped and premium gates re-prompt.
-    if (response.status === 403 && errorBody?.error === ENTITLEMENT_ERROR) {
+    if (
+      response.status === 403 &&
+      (errorBody?.error === ENTITLEMENT_ERROR || errorBody?.required)
+    ) {
       onEntitlementRequired?.();
       throw new ApiError(
         'An active subscription is required for this feature.',

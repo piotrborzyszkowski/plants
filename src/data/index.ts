@@ -10,8 +10,10 @@ export { RemindersProvider, useReminders } from './RemindersContext';
 export type { RemindersContextValue } from './RemindersContext';
 
 export { AuthProvider, useAuth } from './AuthContext';
-export type { AuthContextValue, AuthStatus } from './AuthContext';
+export type { AuthContextValue, AuthStatus, PendingConfirmation } from './AuthContext';
 
 export { SubscriptionProvider, useSubscription } from './SubscriptionContext';
 export type { SubscriptionContextValue } from './SubscriptionContext';
 
+export { ConditionsProvider, useConditions } from './ConditionsContext';
+export type { ConditionsContextValue } from './ConditionsContext';
