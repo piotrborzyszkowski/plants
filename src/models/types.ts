@@ -135,8 +135,8 @@ export type UpdateLocationInput = Partial<
 // ──────────────────────────── Area ───────────────────────────────
 
 /**
- * Structured facts about one spot: how much sun it gets, which way it
- * faces, how sheltered it is.
+ * Structured facts about one spot: how much sun it gets, which direction
+ * that sun comes from, how sheltered it is.
  *
  * These are properties of the **place**, so they are asked once and
  * reused by every AI suggestion for the area — they map onto the
@@ -157,7 +157,12 @@ export interface AreaConditions {
   directSunHours?: number;
 
   // ── Outdoor ──
-  /** Which way the spot faces. */
+  /**
+   * Which direction the spot's sunlight comes from — the compass point
+   * of its brightest light, not necessarily the wall's aspect. A
+   * south-facing bed screened by tall trees is lit from the east or
+   * west, and that is what the user is asked for.
+   */
   sunDirection?: CompassPoint;
   wind?: 'sheltered' | 'normal' | 'windy';
   availableWidthCm?: number;
@@ -165,6 +170,7 @@ export interface AreaConditions {
 
   // ── Indoor ──
   windowDistance?: 'windowsill' | 'within_1m' | '1_to_3m' | 'over_3m';
+  /** Which way the nearest window faces — indoors, that is the light. */
   windowDirection?: CompassPoint;
 }
 

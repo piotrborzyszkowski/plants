@@ -27,13 +27,16 @@ export const ComponentShowcaseScreen: React.FC<Props> = ({ navigation }) => {
   const [notes, setNotes] = useState('');
 
   return (
-    <Screen scroll>
-      <AppBar
-        title="Component Showcase"
-        onBack={() => navigation.goBack()}
-        rightAction={<Button variant="icon" icon="settings" size="sm" />}
-      />
-
+    <Screen
+      scroll
+      header={
+        <AppBar
+          title="Component Showcase"
+          onBack={() => navigation.goBack()}
+          rightAction={<Button variant="icon" icon="settings" size="sm" />}
+        />
+      }
+    >
       {/* ── Section: Buttons ── */}
       <View style={{ marginTop: spacing.lg }}>
         <Text style={[typography.h2, { color: colors.text, marginBottom: spacing.md }]}>

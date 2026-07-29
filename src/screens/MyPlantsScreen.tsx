@@ -811,8 +811,10 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
 
   // ── Main render ──
 
+  // No AppBar here — the big "My Plants" heading is the header, so the
+  // screen itself has to clear the status bar.
   return (
-    <Screen scroll>
+    <Screen scroll statusBarInset>
       <View style={{ paddingTop: spacing.xl }}>
         {/* Header */}
         <Text style={[typography.h1, { color: colors.text, marginBottom: spacing.sm }]}>

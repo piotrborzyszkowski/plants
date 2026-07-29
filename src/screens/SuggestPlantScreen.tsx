@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useTheme } from '../theme';
 import {
   AppBar,
@@ -31,6 +33,9 @@ type Props = StackProps | TabProps;
 
 export const SuggestPlantScreen: React.FC<Props> = (props) => {
   const { colors, typography, spacing, radii } = useTheme();
+  const insets = useSafeAreaInsets();
+  /** Set when this screen is a tab; undefined when it was pushed. */
+  const tabBarHeight = useContext(BottomTabBarHeightContext);
   const { areas } = useAreas();
   const { editArea } = useData();
   const navigation = props.navigation as any;
@@ -146,8 +151,11 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
-      {fromArea && <AppBar title="Suggest Plant" onBack={handleBack} />}
-      {!fromArea && <AppBar title="Suggest Plant" />}
+      {/* Reached from an area it can go back to; as a tab it is a root. */}
+      <AppBar
+        title="Suggest Plant"
+        onBack={fromArea ? handleBack : undefined}
+      />
 
       <ScrollView
         style={styles.flex}
@@ -291,7 +299,7 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
                 { color: colors.textSecondary, marginTop: spacing.xs, marginBottom: spacing.md },
               ]}
             >
-              Sun and aspect are what decide whether a plant will thrive here.
+              Sun hours and direction are what decide whether a plant will thrive here.
               We'll remember them for this area.
             </Text>
             <AreaConditionsForm
@@ -321,7 +329,12 @@ export const SuggestPlantScreen: React.FC<Props> = (props) => {
           styles.bottomAction,
           {
             paddingHorizontal: spacing.screenPadding,
-            paddingVertical: spacing.ms,
+            paddingTop: spacing.ms,
+            // Pushed clear of the home indicator when this screen is a
+            // pushed one; as a tab, the tab bar below already covers it.
+            paddingBottom: tabBarHeight
+              ? spacing.ms
+              : Math.max(insets.bottom, spacing.ms),
             backgroundColor: colors.bg,
             borderTopWidth: 1,
             borderTopColor: colors.border,

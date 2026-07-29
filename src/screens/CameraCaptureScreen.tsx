@@ -355,7 +355,11 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           onPress={handleMicPress}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Record audio note"
+          accessibilityLabel={
+            mode === 'have'
+              ? 'Record a note about your plant'
+              : 'Record what you want to grow'
+          }
         >
           <Icon name="mic" size={20} color={colors.primary} />
           <Text style={[typography.caption, { color: colors.primary, marginTop: 2 }]}>
@@ -875,7 +879,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
   // ── Main Render ──
 
   return (
-    <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+    <View style={[styles.screenContainer, { backgroundColor: colors.bg }]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -918,7 +922,18 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           {renderCameraPreview()}
         </View>
 
-        {/* Describe-your-plant section — fixed at bottom above the bar */}
+        {/* The note section — fixed at bottom above the bar.
+
+            What it collects differs by mode, which the heading has to
+            say. In have mode the photo and the note are both about the
+            plant. In want mode they are about different things: the
+            photo above shows the *place*, and the note is where the
+            user says what they want growing in it ("evergreen", "won't
+            need watering"). That split is the contract's own — the spot
+            travels as `placement` and a photo of the place, what the
+            user wants travels as `textNote` (see SuggestPlantsRequest)
+            — so a heading reading "describe the spot" over this row
+            asks for the wrong thing twice over. */}
         <View style={{ paddingHorizontal: spacing.screenPadding, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
           <Text
             style={[
@@ -932,7 +947,7 @@ export const CameraCaptureScreen: React.FC<any> = () => {
           >
             {mode === 'have'
               ? 'Show or describe your plant'
-              : 'Show or describe the spot'}
+              : 'What do you want to grow?'}
           </Text>
 
           <View style={[styles.noteRow, { gap: spacing.sm }]}>
@@ -961,7 +976,11 @@ export const CameraCaptureScreen: React.FC<any> = () => {
                     textAlignVertical: 'top',
                   },
                 ]}
-                placeholder="Add a note…"
+                placeholder={
+                  mode === 'have'
+                    ? 'Add a note…'
+                    : 'e.g. evergreen, low watering, flowers in summer'
+                }
                 placeholderTextColor={colors.textMuted}
                 value={textNote}
                 onChangeText={setTextNote}

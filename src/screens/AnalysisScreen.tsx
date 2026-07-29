@@ -372,7 +372,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     // Permission denied — message inside the camera card slot
     if (showPermissionError) {
       return (
-        <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+        <View style={[styles.screenContainer, { backgroundColor: colors.bg }]}>
           <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
 
           {/* Camera card slot — permission error */}
@@ -439,7 +439,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
     // Waiting for permission (loading inside the card slot)
     if (!cameraPermission?.granted) {
       return (
-        <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+        <View style={[styles.screenContainer, { backgroundColor: colors.bg }]}>
           <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
 
           <View style={[styles.cameraCard, { marginHorizontal: spacing.screenPadding }]}>
@@ -471,7 +471,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
 
     // Live camera preview — card-based layout matching Capture tab
     return (
-      <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.bg }]}>
         <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
 
         {/* Camera card — live preview */}
@@ -586,7 +586,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
 
   if (flowState === 'preview') {
     return (
-      <View style={[styles.screenContainer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.bg }]}>
         <AppBar title="Analyze plant" onBack={handleBack} rightAction={flashAction} />
 
         {/* Camera card — frozen frame */}

@@ -11,9 +11,9 @@ import { missingPlacementFields } from '../services/areaPlacement';
  * The facts about a spot that shape which plants suit it.
  *
  * Asked on the area rather than per search, because they describe the
- * place: a south-facing balcony is south-facing every time. Only the
- * setting is compulsory — the rest can be filled in later, and a
- * half-filled area simply sends no placement.
+ * place: a balcony that takes its sun from the south does so every
+ * visit. Only the setting is compulsory — the rest can be filled in
+ * later, and a half-filled area simply sends no placement.
  *
  * `fields="required"` trims the form to the answers the API needs and
  * this area is still missing, for the just-in-time prompt on the
@@ -132,7 +132,17 @@ export const AreaConditionsForm: React.FC<Props> = ({
 
       {value.setting === 'outdoor' && shows('sunDirection') && (
         <View style={{ marginBottom: spacing.md }}>
-          {label('Which way does it face?', 'Stand in the spot — which way are you looking?')}
+          {/* Not "which way does it face": aspect and the direction the
+              light arrives from part company wherever something tall
+              stands in the way, and the light is what the model needs.
+              The hint gives the test rather than a rule about trees —
+              how much a tree matters depends on where it stands and how
+              far off it is, which only the person standing there can
+              see. */}
+          {label(
+            'Where does its sun come from?',
+            'Look up from the spot: which way is the sky most open? That is where its light comes from.',
+          )}
           <CompassRose
             value={value.sunDirection}
             onChange={(next) => set({ sunDirection: next })}
@@ -179,7 +189,10 @@ export const AreaConditionsForm: React.FC<Props> = ({
 
       {fields === 'all' && value.setting === 'indoor' && (
         <View style={{ marginBottom: spacing.md }}>
-          {label('Which way does the window face?', 'Optional')}
+          {label(
+            'Which way does the nearest window face?',
+            'The window this spot gets its light from. Optional.',
+          )}
           <CompassRose
             value={value.windowDirection}
             onChange={(next) => set({ windowDirection: next })}
@@ -207,11 +220,16 @@ export const AreaConditionsSummary: React.FC<{
     if (conditions.directSunHours != null) {
       parts.push(`${conditions.directSunHours} h sun`);
     }
-    if (conditions.sunDirection) parts.push(`${conditions.sunDirection}-facing`);
+    // "Sun from SW", not "SW-facing" — the stored point is where the
+    // light comes from, which is not always the wall's aspect.
+    if (conditions.sunDirection) parts.push(`Sun from ${conditions.sunDirection}`);
     if (conditions.windowDistance) {
       parts.push(
         WINDOW_DISTANCE.find((o) => o.value === conditions.windowDistance)?.label ?? '',
       );
+    }
+    if (conditions.windowDirection) {
+      parts.push(`Window faces ${conditions.windowDirection}`);
     }
     if (conditions.wind) {
       parts.push(conditions.wind.charAt(0).toUpperCase() + conditions.wind.slice(1));
@@ -226,7 +244,7 @@ export const AreaConditionsSummary: React.FC<{
     </View>
   ) : (
     <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
-      Not set — adding sun and aspect makes suggestions much better.
+      Not set — adding sun hours and direction makes suggestions much better.
     </Text>
   );
 
