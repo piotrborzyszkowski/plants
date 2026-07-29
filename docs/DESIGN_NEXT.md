@@ -318,9 +318,10 @@ each other).
 - The viewfinder collapses to the same photo row; tapping opens the live
   camera as today (this screen has one, so it uses it rather than the
   OS picker).
-- Copy fixed throughout: *"Show or describe the spot"*, *"Take a photo
-  of the place"*, and the mode tab keeps "Want plant" — that one is
-  about intent, not subject.
+- Copy fixed throughout: *"Take a photo of the place"*, and the mode tab
+  keeps "Want plant" — that one is about intent, not subject. **The note
+  heading is not "describe the spot"** — see the build note below; that
+  row collects the wish, not the place.
 - **Next stays enabled with no photo**, provided an area or a
   description exists. Today the screen is built around a capture; want
   mode must not require one.
@@ -403,6 +404,20 @@ each other).
   and how far off it is, and only the person standing there can see
   that. Indoors asks for the nearest window. The stored `CompassPoint`
   and everything downstream are unchanged — only the question is.
+- **The note row asked for the spot and sent it as a wish.** In want
+  mode the heading over the mic and text box read *"Show or describe the
+  spot"*, but that row feeds `textNote`, which the suggest contract
+  defines as what the user *wants* — the spot travels as `placement` and
+  a photo of the place. So the copy invited spot description into the
+  wish channel, where the model can read it as contradicting the
+  structured conditions. Want mode now asks **"What do you want to
+  grow?"**, placeholdered with wishes (*evergreen, low watering, flowers
+  in summer*), and the mic's label matches. Have mode is unchanged: the
+  photo and the note are both about the plant there.
+  - Still open: in want mode a recording never reaches the API. The app
+    has no transcription, so `voiceTranscript` is never populated and
+    `audioNote` is only read by AddPlantScreen — the "Say" button on the
+    suggest path collects audio that is silently dropped.
 
 ## Open decisions
 
