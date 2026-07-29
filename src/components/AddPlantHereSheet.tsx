@@ -73,14 +73,18 @@ export const AddPlantHereSheet: React.FC<AddPlantHereSheetProps> = ({
       transparent
       onRequestClose={handleClose}
     >
-      <TouchableOpacity
-        style={[styles.overlay, { backgroundColor: colors.overlay }]}
-        activeOpacity={1}
-        onPress={handleClose}
-      >
+      <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
+        {/* The dimmed area sits under the sheet instead of wrapping it:
+            a touchable ancestor claims drags, which stops the plant list
+            inside from scrolling. */}
         <TouchableOpacity
+          style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => {}}
+          onPress={handleClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
+        <View
           style={[
             styles.sheet,
             {
@@ -313,8 +317,8 @@ export const AddPlantHereSheet: React.FC<AddPlantHereSheetProps> = ({
               )}
             </View>
           )}
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
     </Modal>
   );
 };

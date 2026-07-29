@@ -925,13 +925,18 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       animationType="fade"
       onRequestClose={handleAreaSkip}
     >
-      <TouchableOpacity
-        style={styles.modalOverlay}
-        activeOpacity={1}
-        onPress={handleAreaSkip}
-      >
+      <View style={styles.modalOverlay}>
+        {/* Behind the dialog rather than around it: a touchable
+            ancestor claims drags, and the area list would only scroll
+            when the pull started on a row. */}
         <TouchableOpacity
+          style={StyleSheet.absoluteFill}
           activeOpacity={1}
+          onPress={handleAreaSkip}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
+        <View
           style={[
             styles.modalContent,
             {
@@ -1128,8 +1133,8 @@ export const PlantDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               disabled={savingArea}
             />
           </View>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
     </Modal>
   );
 

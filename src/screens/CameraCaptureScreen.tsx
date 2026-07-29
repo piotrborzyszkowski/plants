@@ -528,18 +528,23 @@ export const CameraCaptureScreen: React.FC<any> = () => {
       transparent
       onRequestClose={() => setShowAreaSheet(false)}
     >
-      <TouchableOpacity
+      <View
         style={{
           flex: 1,
           backgroundColor: colors.overlay,
           justifyContent: 'flex-end',
         }}
-        activeOpacity={1}
-        onPress={() => setShowAreaSheet(false)}
       >
+        {/* Under the sheet, not around it: a touchable ancestor claims
+            drags and the area list would not scroll. */}
         <TouchableOpacity
+          style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => {}}
+          onPress={() => setShowAreaSheet(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
+        <View
           style={{
             backgroundColor: colors.surface,
             borderTopLeftRadius: radii.xl,
@@ -599,8 +604,8 @@ export const CameraCaptureScreen: React.FC<any> = () => {
 
             <View style={{ height: spacing.sm }} />
           </ScrollView>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
     </Modal>
   );
 

@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StyleSheet,
   TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '../theme';
@@ -492,18 +493,26 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        <TouchableOpacity
+        <View
           style={{
             flex: 1,
             backgroundColor: colors.overlay,
             justifyContent: 'flex-end',
           }}
-          activeOpacity={1}
-          onPress={handleCloseAddArea}
         >
+          {/* The dimmed area is its own layer under the sheet rather
+              than a touchable wrapped around it: a touchable ancestor
+              claims the drag, so a pull that started on the sheet's
+              background never reached the ScrollView and only pulls
+              begun on a control scrolled the form. */}
           <TouchableOpacity
+            style={StyleSheet.absoluteFill}
             activeOpacity={1}
-            onPress={() => {}}
+            onPress={handleCloseAddArea}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          />
+          <View
             style={{
               backgroundColor: colors.surface,
               borderTopLeftRadius: radii.xl,
@@ -606,8 +615,8 @@ export const MyPlantsScreen: React.FC<Props> = ({ navigation }) => {
               />
             </View>
             </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
