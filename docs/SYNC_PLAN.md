@@ -325,31 +325,71 @@ it exists.
 
 ---
 
-## 6. Photos (blobs)
+## 6. Photos (blobs) — implemented
 
-Phase 4, deliberately after entity sync works.
+Built after entity sync, as planned. What actually shipped, and two design
+corrections the implementation forced:
 
-1. **Slot** — `POST /v2/sync/blobs { contentType, contentLength }` → `blobId`.
+1. **Slot** — `POST /v2/sync/blobs { contentType, contentLength }` → `blobId`
+   (`api/syncClient.ts`, `sync/blobQueue.ts`).
 2. **Upload** — `PUT` the presigned URL with *exactly* `requiredHeaders`. On
-   failure, request a **new** slot; a used or expired signature is dead.
-3. **Reference** — only after the upload succeeds does `data.photoBlobIds` gain
-   the id and the entity get marked dirty. This ordering is the rule that stops
-   other devices pulling references to objects that don't exist (mistake #8).
-4. **Display** — `GET /v2/sync/blobs/:id` → fetch → cache the **bytes** on disk
-   keyed by `blobId` (extend `storage/photoStore.ts`, which already owns the
-   document-directory copy). Never cache the URL; it lasts ~15 minutes.
+   failure, request a **new** slot; a used or expired signature is dead
+   (`blobQueue.uploadOne`, retried by the next `processUploadQueue()` call).
+3. **Reference** — only after the upload succeeds does the wire payload gain
+   `photoBlobIds`, and only then does the owning entity get re-dirtied
+   (`sync/blobs/photoFields.ts`, driven by `syncJournal`'s new upload queue —
+   `queueBlobUpload` / `listPendingBlobUploads` / `recordBlobUploaded`). This
+   ordering is the rule that stops other devices pulling references to
+   objects that don't exist (mistake #8).
+4. **Display** — `GET /v2/sync/blobs/:id` → fetch → cache the **bytes** on
+   disk keyed by `blobId`, in a directory that is *not* a subdirectory of the
+   device's own capture directory (`storage/photoStore.ts`'s
+   `cacheBlobBytes`/`getCachedBlobUri`) — nesting it there would make a
+   downloaded copy answer `true` to "is this one of my own captures" and
+   become eligible for the same deletion path. Never caches the URL; it
+   lasts ~15 minutes.
 
-Details:
+Two things the plan didn't anticipate, found while building this:
 
-- Downscale to a 2048 px box before upload, matching what the AI endpoints
-  already do (`src/api/photo.ts` has the manipulator pipeline to reuse).
-- `photoStore` keeps `localUri ↔ blobId` both ways, so a plant shows the local
-  file on the capturing device and a downloaded copy elsewhere.
+- **Local file paths never cross the wire.** The original codec design sent
+  `photoUri`/`photoUris`/`voiceNoteUris` as private `data` fields, verbatim —
+  harmless for entity fields, but a *local file path* is meaningless on any
+  other device, and blindly applying it would hand every other device a
+  broken reference (and, on a self-echo, could momentarily overwrite a valid
+  local photo with nothing). `photoBlobIds` is now the *only* photo channel
+  on the wire; `mapping/area.ts` and `mapping/plant.ts` never touch photo
+  fields at all. `voiceNoteUris` simply isn't sent — the blob endpoint has no
+  audio support, so there is nothing to reconcile.
+- **The download reconciliation must not race the pull's own write.**
+  `resolveBlobFields` reports *which* blobs still need downloading rather
+  than starting the download itself; `syncEngine.applyPulledEntities` only
+  triggers the actual fetch-and-patch (`reconcileBlobFields`) *after* its own
+  write for that page has committed. Starting it earlier is a real bug, not
+  a theoretical one — an in-memory test with instantly-resolving mocks
+  caught it directly: the reconciliation's own write occasionally finished
+  before the outer write, which then clobbered it. Real network latency
+  hides this almost always; nothing in the original design actually
+  prevented it.
+- A device recognizes a blob it uploaded itself (`syncJournal.getUriForBlobId`)
+  before ever asking the network for it — otherwise a device would
+  re-download its own photo, or worse, briefly lose the reference to it, the
+  moment any other field on the same entity changed on another device.
 - **Voice notes are not synced.** `POST /v2/sync/blobs` accepts only
-  `image/jpeg|png|webp|heic`. `voiceNoteUris` stays device-local, and the UI
-  should say so. Raising it is a backend question (§9).
-- `503 BLOB_STORAGE_DISABLED` → set `blobStorageDisabled`, hide photo-sync
-  affordances, do not retry, keep syncing entities.
+  `image/jpeg|png|webp|heic`. `voiceNoteUris` stays device-local; no UI
+  currently says so explicitly. Raising it is a backend question (§11).
+- `503 BLOB_STORAGE_DISABLED` → sets `blobStorageDisabled` in the journal;
+  `blobQueue` stops calling the blob endpoints for the rest of that device's
+  lifetime (matches the handoff: not a transient error). Entity sync is
+  unaffected. No dedicated "photo sync disabled" UI affordance exists yet —
+  a Phase 5 nicety, not required for correctness.
+
+Tests: `sync/__tests__/blobQueue.test.ts` (upload/download unit behaviour,
+including the 503 and "never leaves an entry stuck uploading" cases),
+`storage/__tests__/photoStore.test.ts` (the blob cache functions),
+`storage/__tests__/syncJournal.test.ts` (the upload queue), and
+`sync/__tests__/blobSync.test.ts` (the full two-device round trip through the
+engine, including the reconciliation-ordering fix and the "never re-download
+my own upload" case).
 
 ---
 
@@ -388,17 +428,22 @@ delete the newer build's fields for everyone (§13).
 
 ## 8. Files
 
-**New**
+**New** (all implemented; ✅ = Phase 4)
 
 ```
-src/api/syncClient.ts             endpoint wrappers + wire types
-src/sync/syncEngine.ts            the loop, single-flight, backoff
+src/api/syncClient.ts             endpoint wrappers + wire types (+ blob slot/download, ✅)
+src/sync/syncEngine.ts            the loop, single-flight, backoff, reconciliation ordering (✅)
+src/sync/entityRegistry.ts        wire-type → repo/codec/blob-hook lookup the engine drives
 src/sync/conflict.ts              resolution policy
-src/sync/blobQueue.ts             slot → PUT → reference (Phase 4)
+src/sync/config.ts                EXPO_PUBLIC_SYNC_* flags (kept out of api/config.ts and config/environment.ts)
+src/sync/blobQueue.ts             slot → PUT → record; GET → fetch → cache (✅)
+src/sync/blobs/downscale.ts       downscale a photo to a file for upload (✅)
+src/sync/blobs/photoFields.ts     photoBlobIds attach/resolve/reconcile hooks (✅)
+src/sync/remoteAppliedBus.ts      pub-sub, split out of syncEngine so blob reconciliation can announce too
 src/sync/triggers.ts              foreground / debounce / connectivity / interval
 src/sync/localWriteBus.ts         repo → trigger notification
-src/sync/mapping/{area,plant,location,reminder}.ts
-src/storage/syncJournal.ts        meta, dirty set, tombstones, blob queue
+src/sync/mapping/{area,plant,location,reminder,shared}.ts
+src/storage/syncJournal.ts        meta, dirty set, tombstones, blob upload queue (✅)
 src/data/SyncContext.tsx          status for the UI + syncNow()
 ```
 
@@ -409,16 +454,20 @@ src/api/httpClient.ts             parse `code` into ApiError
 src/api/errors.ts                 isOffline
 src/storage/schemaVersion.ts      §7.1
 src/storage/{area,plant,location,reminder}Repository.ts   markDirty/markDeleted (before write) + applyRemote + event
+src/storage/photoStore.ts         blob download cache; persistPhoto() queues uploads (✅)
+src/components/Icon.tsx           `cloud` icon for the Account screen's sync card
 src/data/DataContext.tsx          refreshSilently() + remoteApplied subscription
 src/data/RemindersContext.tsx     refreshSilently() + notification rescheduling on pull
-src/config/environment.ts, .env.example                   new flags
+src/data/ConditionsContext.tsx    remoteApplied subscription (load() was already silent)
+src/screens/AccountScreen.tsx     sync status card / entitlement upgrade card
+.env.example                      new flags
 App.tsx                           <SyncProvider> inside <AuthProvider>
 package.json                      expo-network
 ```
 
-**Config flags:** `EXPO_PUBLIC_SYNC_ENABLED` (default off until Phase 3 lands),
+**Config flags:** `EXPO_PUBLIC_SYNC_ENABLED` (default off),
 `EXPO_PUBLIC_SYNC_MIN_INTERVAL_MS` (default 86 400 000),
-`EXPO_PUBLIC_SYNC_DEBOUNCE_MS` (default 3000).
+`EXPO_PUBLIC_SYNC_DEBOUNCE_MS` (default 3000) — all read from `src/sync/config.ts`.
 
 ---
 
@@ -426,12 +475,17 @@ package.json                      expo-network
 
 | Phase | Content | Ships behind flag? |
 |---|---|---|
-| **0** | `expo-network`; `httpClient` `code`; `ApiError.isOffline`; schema-guard fix (§7.1) | n/a — safe on its own |
-| **1** | `syncJournal` + repository hooks + `localWriteBus`. No network. Unit tests prove dirty tracking and tombstones | Yes (inert) |
-| **2** | `syncClient` + `syncEngine` + mapping codecs + conflict policy. Driven only by an explicit `syncNow()` in tests/debug | Yes |
-| **3** | `SyncContext`, the three triggers, status UI, manual sync. **This is the point the feature works** | Flag on for dev |
-| **4** | Blobs: photo upload queue, download cache, `503` handling | Yes |
+| **0** ✅ | `expo-network`; `httpClient` `code`; `ApiError.isOffline`; schema-guard fix (§7.1) | n/a — safe on its own |
+| **1** ✅ | `syncJournal` + repository hooks + `localWriteBus`. No network. Unit tests prove dirty tracking and tombstones | Yes (inert) |
+| **2** ✅ | `syncClient` + `syncEngine` + mapping codecs + conflict policy. Driven only by an explicit `syncNow()` in tests/debug | Yes |
+| **3** ✅ | `SyncContext`, the three triggers, status UI, manual sync. **This is the point the feature works** | Flag on for dev |
+| **4** ✅ | Blobs: photo upload queue, download cache, `503` handling | Yes |
 | **5** | Background task (`expo-background-task`), telemetry counters, debug screen, conflict UX decision, `reminder-completion` type (§2.2) | Yes |
+
+Phases 0–4 are implemented, tested, and behind `EXPO_PUBLIC_SYNC_ENABLED` (default off).
+Phase 5 is the only remaining phase — see §6 and §11 for what Phase 4 actually
+built and the one design change it required (the `photoBlobIds` reconciliation
+ordering).
 
 ---
 

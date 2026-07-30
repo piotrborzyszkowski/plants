@@ -12,6 +12,17 @@
  *   this codec never writes to it. If a real catalog id ever lands there
  *   (via the CRUD API), it survives untouched in the unknown-fields bag
  *   rather than being overwritten with our free text or with null.
+ *
+ * **`photoUris` deliberately never appears here** — a local file path is
+ * meaningful only on the device that captured it, so sending it over the
+ * wire would just hand every other device a broken reference. The wire's
+ * photo channel is `photoBlobIds`, attached and resolved by
+ * `sync/blobs/photoFields.ts`, which runs after this codec on both sides.
+ *
+ * **`voiceNoteUris` never appears here either, for a different reason**:
+ * the blob endpoint only accepts `image/*` (handoff §9), so voice notes
+ * cannot sync at all in any form yet. They stay device-local; a plant
+ * pulled from another device simply has none.
  */
 import type { Plant } from '../../models';
 import { PlantStatus } from '../../models';
@@ -29,8 +40,6 @@ const KNOWN_KEYS = [
   'careOverrides',
   'care',
   'identity',
-  'photoUris',
-  'voiceNoteUris',
   'createdAt',
   'updatedAt',
 ] as const;
@@ -63,8 +72,6 @@ export function plantToWire(plant: Plant): Record<string, unknown> {
     careOverrides: plant.careOverrides ?? null,
     care: plant.care ?? null,
     identity: plant.identity ?? null,
-    photoUris: plant.photoUris,
-    voiceNoteUris: plant.voiceNoteUris,
     createdAt: plant.createdAt,
     updatedAt: plant.updatedAt,
   };
@@ -82,8 +89,12 @@ export function plantFromWire(id: string, data: Record<string, unknown>): Plant 
     quantityMode: (known.quantityMode as Plant['quantityMode']) ?? 'single',
     quantity: (known.quantity as number | null) ?? null,
     plantedAt: (known.plantedAt as string | null) ?? null,
-    photoUris: (known.photoUris as string[]) ?? [],
-    voiceNoteUris: (known.voiceNoteUris as string[]) ?? [],
+    // Never carried over the wire — see the module doc. `photoUris` is
+    // set by `resolvePlantPhotoBlobIds` when `photoBlobIds` resolves to
+    // cached local files; `voiceNoteUris` stays empty everywhere but the
+    // device that recorded them.
+    photoUris: [],
+    voiceNoteUris: [],
     createdAt: (known.createdAt as string) ?? new Date().toISOString(),
     updatedAt: (known.updatedAt as string) ?? new Date().toISOString(),
     ...(known.careOverrides ? { careOverrides: known.careOverrides as Plant['careOverrides'] } : {}),

@@ -18,6 +18,7 @@ import { ensureCurrentSchema } from './schemaVersion';
 const META_KEY = 'sync/meta';
 const ENTITIES_KEY = 'sync/entities';
 const SERVER_STATE_KEY = 'sync/serverState';
+const BLOB_QUEUE_KEY = 'sync/blobs';
 
 // ──────────────────────── Types ──────────────────────────────────
 
@@ -307,9 +308,112 @@ export async function getServerState(
   return map[type]?.[id] ?? null;
 }
 
+// ──────────────────────── Blob upload queue ───────────────────────
+
+/**
+ * A photo captured offline, waiting to be uploaded (handoff §9). Keyed by
+ * the photo's own local URI, not by `blobId` — the id is server-assigned
+ * and doesn't exist until a slot has been requested, so the local file is
+ * the only stable handle available from the moment the photo is captured.
+ */
+export interface BlobQueueEntry {
+  localUri: string;
+  /** Assigned once a slot is granted; `null` while still pending. */
+  blobId: string | null;
+  state: 'pending' | 'uploading' | 'uploaded' | 'failed';
+  attempts: number;
+}
+
+async function readBlobQueue(): Promise<Record<string, BlobQueueEntry>> {
+  await ensureCurrentSchema();
+  return (await getItem<Record<string, BlobQueueEntry>>(BLOB_QUEUE_KEY)) ?? {};
+}
+
+async function writeBlobQueue(queue: Record<string, BlobQueueEntry>): Promise<void> {
+  await setItem(BLOB_QUEUE_KEY, queue);
+}
+
+/** Enqueue a captured photo for upload. A no-op if it's already queued or uploaded. */
+export async function queueBlobUpload(localUri: string): Promise<void> {
+  const queue = await readBlobQueue();
+  if (queue[localUri]) return;
+  queue[localUri] = { localUri, blobId: null, state: 'pending', attempts: 0 };
+  await writeBlobQueue(queue);
+}
+
+/** Entries still needing an upload attempt — pending or previously failed. */
+export async function listPendingBlobUploads(): Promise<BlobQueueEntry[]> {
+  const queue = await readBlobQueue();
+  return Object.values(queue).filter((e) => e.state === 'pending' || e.state === 'failed');
+}
+
+export async function markBlobUploading(localUri: string): Promise<void> {
+  const queue = await readBlobQueue();
+  const entry = queue[localUri];
+  if (!entry) return;
+  queue[localUri] = { ...entry, state: 'uploading', attempts: entry.attempts + 1 };
+  await writeBlobQueue(queue);
+}
+
+/** Record a completed upload — the id other devices will reference this photo by. */
+export async function recordBlobUploaded(localUri: string, blobId: string): Promise<void> {
+  const queue = await readBlobQueue();
+  const entry = queue[localUri];
+  queue[localUri] = { ...(entry ?? { localUri, attempts: 0 }), blobId, state: 'uploaded' };
+  await writeBlobQueue(queue);
+}
+
+export async function markBlobFailed(localUri: string): Promise<void> {
+  const queue = await readBlobQueue();
+  const entry = queue[localUri];
+  if (!entry) return;
+  queue[localUri] = { ...entry, state: 'failed' };
+  await writeBlobQueue(queue);
+}
+
+/** Drop a queue entry — an abandoned upload costs nothing and is invisible to users. */
+export async function forgetBlobUpload(localUri: string): Promise<void> {
+  const queue = await readBlobQueue();
+  if (!queue[localUri]) return;
+  const { [localUri]: _removed, ...rest } = queue;
+  await writeBlobQueue(rest);
+}
+
+/** The server-assigned id for a local photo, once uploaded — `null` if not yet. */
+export async function getBlobIdForUri(localUri: string): Promise<string | null> {
+  const queue = await readBlobQueue();
+  const entry = queue[localUri];
+  return entry?.state === 'uploaded' ? entry.blobId : null;
+}
+
+/**
+ * The reverse of {@link getBlobIdForUri}: if *this device* is the one that
+ * uploaded `blobId`, its own local file — not a re-download of the same
+ * bytes it already has. Checked before ever hitting the network, which is
+ * what stops a pull echoing this device's own push (a lost-response retry,
+ * or simply another field changing on the same entity) from either
+ * re-downloading a photo this device already has, or — worse — briefly
+ * losing the reference to it because nothing has been *downloaded* for
+ * this blobId yet.
+ */
+export async function getUriForBlobId(blobId: string): Promise<string | null> {
+  const queue = await readBlobQueue();
+  for (const entry of Object.values(queue)) {
+    if (entry.state === 'uploaded' && entry.blobId === blobId) return entry.localUri;
+  }
+  return null;
+}
+
 // ──────────────────────── Test / reset seams ─────────────────────
 
-/** Wipe all sync state. Used by the reseed path and by tests. */
+/**
+ * Wipe all sync state. Used by the reseed path and by tests.
+ *
+ * The blob upload queue is deliberately **not** cleared here — a reseed
+ * discards this device's view of *entities*, but a photo waiting to
+ * upload is still sitting on disk and still needs to go out; losing
+ * track of it would leave an orphaned file with nothing to reference it.
+ */
 export async function clearJournal(): Promise<void> {
   await removeItem(META_KEY);
   await removeItem(ENTITIES_KEY);

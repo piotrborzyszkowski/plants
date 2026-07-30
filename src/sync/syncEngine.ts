@@ -15,6 +15,10 @@ import type { SyncType } from './entityRegistry';
 import { remoteWinsPolicy } from './conflict';
 import { syncConfig } from './config';
 import { SCHEMA_VERSION } from '../models';
+import { notifyRemoteApplied } from './remoteAppliedBus';
+import { processUploadQueue } from './blobQueue';
+
+export { onRemoteApplied, emitRemoteAppliedForTests } from './remoteAppliedBus';
 
 const MAX_LOOP_ITERATIONS = 5;
 const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
@@ -29,34 +33,6 @@ export type SyncOutcome =
   | { status: 'skipped'; reason: SkipReason }
   | { status: 'synced' }
   | { status: 'error'; error: unknown };
-
-// ──────────────────────── Remote-applied notifications ───────────
-
-export type RemoteAppliedListener = (types: SyncType[]) => void;
-const remoteAppliedListeners = new Set<RemoteAppliedListener>();
-
-/** Subscribed by the data contexts so a background pull refreshes the UI. */
-export function onRemoteApplied(listener: RemoteAppliedListener): () => void {
-  remoteAppliedListeners.add(listener);
-  return () => remoteAppliedListeners.delete(listener);
-}
-
-/** Test seam — fire a `remoteApplied` event without running a real sync. */
-export function emitRemoteAppliedForTests(types: SyncType[]): void {
-  notifyRemoteApplied(new Set(types));
-}
-
-function notifyRemoteApplied(types: Set<SyncType>): void {
-  if (types.size === 0) return;
-  const list = Array.from(types);
-  for (const listener of remoteAppliedListeners) {
-    try {
-      listener(list);
-    } catch (error) {
-      console.warn('[syncEngine] remoteApplied listener threw:', error);
-    }
-  }
-}
 
 // ──────────────────────── Single-flight ──────────────────────────
 
@@ -133,8 +109,11 @@ async function buildBatch(
         // skip rather than push a phantom change.
         continue;
       }
-      const data = ENTITY_ADAPTERS[entry.type].toWire(local);
-      change = { type: entry.type, id: entry.id, data, schemaVersion: SCHEMA_VERSION };
+      const adapter = ENTITY_ADAPTERS[entry.type];
+      const wireData = adapter.attachBlobFields
+        ? await adapter.attachBlobFields(adapter.toWire(local), local)
+        : adapter.toWire(local);
+      change = { type: entry.type, id: entry.id, data: wireData, schemaVersion: SCHEMA_VERSION };
     }
 
     const size = JSON.stringify(change).length;
@@ -152,6 +131,11 @@ async function applyPulledEntities(
   appliedTypes: Set<SyncType>,
 ): Promise<void> {
   const byType = new Map<SyncType, Array<{ id: string; deleted: boolean; data?: unknown }>>();
+  // Blobs this page found but hasn't downloaded yet. Reconciling them has
+  // to wait until every write below has committed — see
+  // `sync/blobs/photoFields.ts` for why starting it any earlier races the
+  // two writes.
+  const pendingReconciliations: Array<{ type: SyncType; id: string; blobIds: string[] }> = [];
 
   for (const entity of entities) {
     if (!isSyncType(entity.type)) {
@@ -181,9 +165,22 @@ async function applyPulledEntities(
       await Journal.clearDirty(entity.type, entity.id);
     }
 
-    const data = entity.deleted
-      ? undefined
-      : ENTITY_ADAPTERS[entity.type].fromWire(entity.id, entity.data ?? {});
+    let data: unknown;
+    if (entity.deleted) {
+      data = undefined;
+    } else {
+      const adapter = ENTITY_ADAPTERS[entity.type];
+      const fromWire = adapter.fromWire(entity.id, entity.data ?? {});
+      if (adapter.resolveBlobFields) {
+        const resolved = await adapter.resolveBlobFields(fromWire, entity.data ?? {});
+        data = resolved.entity;
+        if (resolved.pendingBlobIds.length > 0) {
+          pendingReconciliations.push({ type: entity.type, id: entity.id, blobIds: resolved.pendingBlobIds });
+        }
+      } else {
+        data = fromWire;
+      }
+    }
     const list = byType.get(entity.type) ?? [];
     list.push({ id: entity.id, deleted: entity.deleted, data });
     byType.set(entity.type, list);
@@ -201,6 +198,14 @@ async function applyPulledEntities(
 
   for (const [type, changes] of byType) {
     await ENTITY_ADAPTERS[type].applyRemote(changes);
+  }
+
+  // Only now — after every write above has committed — is it safe to let
+  // a download race to completion and patch its entity; nothing more can
+  // clobber it after this point in *this* apply, and any earlier point
+  // could.
+  for (const { type, id, blobIds } of pendingReconciliations) {
+    void ENTITY_ADAPTERS[type].reconcileBlobFields?.(id, blobIds);
   }
 }
 
@@ -372,6 +377,13 @@ async function runSync(): Promise<SyncOutcome> {
   } catch {
     // Not fatal — keep whatever was cached (or the built-in defaults).
   }
+
+  // Drive any queued photo uploads before the push loop, so a photo that
+  // finishes uploading here is already referenced by `photoBlobIds` in
+  // the very same sync() call rather than waiting for the next trigger.
+  // A no-op (and cheap) when `blobStorageDisabled` or nothing is queued.
+  const uploadedTypes = await processUploadQueue();
+  for (const type of uploadedTypes) appliedTypes.add(type);
 
   let batchLimit = meta.maxPushEntities;
 

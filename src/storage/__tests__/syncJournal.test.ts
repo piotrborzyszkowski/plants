@@ -160,4 +160,49 @@ describe('clearJournal', () => {
     expect(await Journal.getEntry('plant', 'p1')).toBeNull();
     expect((await Journal.getMeta()).lastSyncedVersion).toBe(0);
   });
+
+  it('does not clear the blob upload queue — a queued photo is still on disk and still needs to go out', async () => {
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    await Journal.clearJournal();
+    expect(await Journal.listPendingBlobUploads()).toHaveLength(1);
+  });
+});
+
+describe('blob upload queue', () => {
+  it('enqueues a photo once, ignoring a duplicate enqueue', async () => {
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    expect(await Journal.listPendingBlobUploads()).toHaveLength(1);
+  });
+
+  it('moves pending → uploading → uploaded, tracking attempts', async () => {
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    await Journal.markBlobUploading('file:///photos/a.jpg');
+    await Journal.recordBlobUploaded('file:///photos/a.jpg', 'blob-1');
+
+    expect(await Journal.getBlobIdForUri('file:///photos/a.jpg')).toBe('blob-1');
+    expect(await Journal.listPendingBlobUploads()).toHaveLength(0);
+  });
+
+  it('a failed upload stays in the pending list for retry, with attempts recorded', async () => {
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    await Journal.markBlobUploading('file:///photos/a.jpg');
+    await Journal.markBlobFailed('file:///photos/a.jpg');
+
+    const pending = await Journal.listPendingBlobUploads();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ state: 'failed', attempts: 1 });
+  });
+
+  it('getBlobIdForUri is null for anything not yet uploaded', async () => {
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    expect(await Journal.getBlobIdForUri('file:///photos/a.jpg')).toBeNull();
+    expect(await Journal.getBlobIdForUri('file:///photos/never-queued.jpg')).toBeNull();
+  });
+
+  it('forgetBlobUpload drops the entry outright', async () => {
+    await Journal.queueBlobUpload('file:///photos/a.jpg');
+    await Journal.forgetBlobUpload('file:///photos/a.jpg');
+    expect(await Journal.listPendingBlobUploads()).toHaveLength(0);
+  });
 });

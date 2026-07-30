@@ -13,6 +13,7 @@
 
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import { queueBlobUpload } from './syncJournal';
 
 type FileSystemModule = typeof import('expo-file-system');
 
@@ -75,15 +76,35 @@ export async function persistPhoto(uri: string): Promise<string> {
     directory.create({ intermediates: true, idempotent: true });
 
     // Already ours — re-copying on every save would litter the
-    // directory with duplicates of the same photo.
-    if (uri.startsWith(directory.uri)) return uri;
+    // directory with duplicates of the same photo. Still worth queueing:
+    // this may be the first time persistPhoto ran since sync existed
+    // (an upgraded install), and queueing is a no-op if it's already
+    // queued or uploaded.
+    if (uri.startsWith(directory.uri)) {
+      await enqueueForUpload(uri);
+      return uri;
+    }
 
     const destination = new fs.File(directory, `${Crypto.randomUUID()}${extensionOf(uri)}`);
     new fs.File(uri).copy(destination);
+    await enqueueForUpload(destination.uri);
     return destination.uri;
   } catch (error) {
     console.warn('[photoStore] Could not persist photo, keeping the original:', error);
     return uri;
+  }
+}
+
+/**
+ * Queue a durably-stored photo for blob upload (handoff §9). Best-effort —
+ * a queueing hiccup should never be the reason a photo save fails; the
+ * photo is safe on this device either way, just not yet known to sync.
+ */
+async function enqueueForUpload(uri: string): Promise<void> {
+  try {
+    await queueBlobUpload(uri);
+  } catch (error) {
+    console.warn('[photoStore] Could not queue photo for upload:', error);
   }
 }
 
@@ -125,5 +146,54 @@ export function isStoredPhoto(uri: string): boolean {
     return uri.startsWith(new fs.Directory(fs.Paths.document, PHOTO_DIR).uri);
   } catch {
     return false;
+  }
+}
+
+// ──────────────────────── Blob cache (sync) ──────────────────────
+//
+// Downloaded blob bytes are cached here, in a directory that is
+// deliberately **not** a subdirectory of `PHOTO_DIR`: a blob is another
+// device's photo, not one this device captured, and `isStoredPhoto` /
+// `deletePhoto` above answer for `PHOTO_DIR` specifically — nesting the
+// blob cache under it would make a downloaded copy look like one of our
+// own captures, and eligible for the same deletion path. Never cache the
+// presigned URL — it lasts ~15 minutes; only the bytes.
+
+const BLOB_CACHE_DIR = 'blobs';
+
+/** Read a local photo file as a `Blob`, for handing to `fetch` as a PUT body. */
+export async function readPhotoAsBlob(uri: string): Promise<Blob> {
+  const response = await fetch(uri);
+  return response.blob();
+}
+
+/** Write downloaded blob bytes to durable storage, keyed by `blobId`. Returns the local URI. */
+export async function cacheBlobBytes(blobId: string, blob: Blob): Promise<string | null> {
+  const fs = loadFileSystem();
+  if (!fs) return null;
+
+  try {
+    const directory = new fs.Directory(fs.Paths.document, BLOB_CACHE_DIR);
+    directory.create({ intermediates: true, idempotent: true });
+    const file = new fs.File(directory, `${blobId}.jpg`);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    file.write(bytes);
+    return file.uri;
+  } catch (error) {
+    console.warn('[photoStore] Could not cache a downloaded blob:', error);
+    return null;
+  }
+}
+
+/** The local cached copy of a downloaded blob, or `null` if it hasn't been fetched yet. */
+export function getCachedBlobUri(blobId: string): string | null {
+  const fs = loadFileSystem();
+  if (!fs) return null;
+  try {
+    const directory = new fs.Directory(fs.Paths.document, BLOB_CACHE_DIR);
+    const file = new fs.File(directory, `${blobId}.jpg`);
+    return file.exists ? file.uri : null;
+  } catch {
+    return null;
   }
 }

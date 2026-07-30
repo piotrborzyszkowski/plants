@@ -11,6 +11,8 @@ import type {
   SyncStateResponse,
   WireChange,
   WireEntity,
+  BlobSlotResponse,
+  BlobDownloadResponse,
 } from '../../api/syncClient';
 
 interface StoredEntity {
@@ -30,6 +32,11 @@ export class FakeSyncServer {
   maxPushEntities = 99;
   maxPushBytes = 3 * 1024 * 1024;
   oldestRetainedVersion = 0;
+  /** `true` mimics an environment with no `SYNC_BLOB_BUCKET` — every blob call 503s. */
+  blobStorageDisabled = false;
+  private nextBlobId = 1;
+  /** Every blob this fake server thinks was actually uploaded — the raw `PUT` is mocked separately in tests via `global.fetch`. */
+  uploadedBlobIds = new Set<string>();
 
   private queuedErrors: Array<() => never> = [];
   private callCount = 0;
@@ -182,6 +189,43 @@ export class FakeSyncServer {
         maxEntityBytes: 256 * 1024,
         pullPageSize: this.pullPageSize,
       },
+    };
+  }
+
+  async createBlobSlot(contentType: string, contentLength: number): Promise<BlobSlotResponse> {
+    if (this.blobStorageDisabled) {
+      throw new ApiError(503, 'This environment has no blob bucket configured', {
+        code: 'BLOB_STORAGE_DISABLED',
+      });
+    }
+    const blobId = `blob-${this.nextBlobId++}`;
+    return {
+      blobId,
+      url: `https://s3.example/upload/${blobId}`,
+      requiredHeaders: {
+        'Content-Type': contentType,
+        'Content-Length': String(contentLength),
+      },
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      maxBytes: 25 * 1024 * 1024,
+    };
+  }
+
+  async getBlobDownloadUrl(blobId: string): Promise<BlobDownloadResponse> {
+    if (this.blobStorageDisabled) {
+      throw new ApiError(503, 'This environment has no blob bucket configured', {
+        code: 'BLOB_STORAGE_DISABLED',
+      });
+    }
+    if (!this.uploadedBlobIds.has(blobId)) {
+      throw new ApiError(404, 'No such blob');
+    }
+    return {
+      blobId,
+      url: `https://s3.example/download/${blobId}`,
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      contentType: 'image/jpeg',
+      contentLength: 1000,
     };
   }
 
