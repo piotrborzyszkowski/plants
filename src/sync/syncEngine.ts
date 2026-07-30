@@ -15,28 +15,73 @@ import type { SyncType } from './entityRegistry';
 import { remoteWinsPolicy } from './conflict';
 import { syncConfig } from './config';
 import { SCHEMA_VERSION } from '../models';
-import { notifyRemoteApplied } from './remoteAppliedBus';
+import { notifyRemoteApplied, notifySyncStateChanged } from './syncEvents';
 import { processUploadQueue } from './blobQueue';
 
-export { onRemoteApplied, emitRemoteAppliedForTests } from './remoteAppliedBus';
+export { onRemoteApplied, onSyncStateChanged, emitRemoteAppliedForTests } from './syncEvents';
 
 const MAX_LOOP_ITERATIONS = 5;
-const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
+
+/**
+ * Backoff between retryable (5xx / network / timeout) failures, and the
+ * cap on how many of them one run will sit through.
+ *
+ * Three, not five: the schedule is per-*run*, and a run that has failed
+ * three times is not about to succeed on the fourth — meanwhile a manual
+ * "Sync now" is holding a spinner for the whole time. Three steps is
+ * ~7 s worst case instead of ~31 s. Nothing is lost by stopping: the
+ * dirty set is durable and the next trigger picks it up, which is exactly
+ * the handoff's "leaving work for the next trigger is always safe".
+ */
+const BACKOFF_MS = [1_000, 2_000, 4_000];
+const MAX_RETRYABLE_FAILURES = BACKOFF_MS.length;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Backoff with jitter, so a fleet of devices retrying a recovering server doesn't march in lockstep. */
+function backoffFor(failureCount: number): number {
+  const base = BACKOFF_MS[Math.min(failureCount, BACKOFF_MS.length - 1)];
+  return base + Math.random() * base * 0.25;
+}
+
 export type SkipReason = 'disabled' | 'signed-out' | 'backup-unavailable';
 
 export type SyncOutcome =
+  /** Preconditions not met; nothing was attempted. */
   | { status: 'skipped'; reason: SkipReason }
+  /** Everything local reached the server and everything remote was applied. */
   | { status: 'synced' }
+  /**
+   * Real progress may have been made, but the run ended with work still
+   * queued — the server kept failing, or the bounded loop ran out. Not an
+   * error (nothing was lost, the next trigger resumes) but emphatically
+   * not success either: reporting `synced` here is what would let a
+   * manual "Sync now" claim it worked when nothing was pushed.
+   */
+  | { status: 'incomplete'; pending: number; lastError?: unknown }
+  /** The run aborted on something unexpected. */
   | { status: 'error'; error: unknown };
 
 // ──────────────────────── Single-flight ──────────────────────────
 
 let currentRun: Promise<SyncOutcome> | null = null;
+
+export interface SyncOptions {
+  /**
+   * Clear the `backupUnavailable` latch before running.
+   *
+   * A `403` parks sync for the whole session, which is right for
+   * background triggers — re-asking on every foreground would be a
+   * pointless request per launch. But it must not be a *permanent* latch:
+   * a user who subscribes after seeing the upgrade card has to be able to
+   * get sync back, and nothing else in the app ever clears it. An
+   * explicit "Sync now" is precisely the signal that the user believes
+   * something changed, so that is what re-arms it.
+   */
+  force?: boolean;
+}
 
 /**
  * Run a sync cycle. Concurrent callers all get the *same* in-flight
@@ -46,19 +91,15 @@ let currentRun: Promise<SyncOutcome> | null = null;
  * just picked up by whichever trigger fires next — so coalescing here does
  * not need to force an extra run to stay correct.
  */
-export function sync(): Promise<SyncOutcome> {
+export function sync(options: SyncOptions = {}): Promise<SyncOutcome> {
   if (currentRun) return currentRun;
-  currentRun = runSync()
+  currentRun = runSync(options)
     .catch((error): SyncOutcome => ({ status: 'error', error }))
     .finally(() => {
       currentRun = null;
+      notifySyncStateChanged();
     });
   return currentRun;
-}
-
-/** Test-only: true while a sync() call is in flight. */
-export function isSyncing(): boolean {
-  return currentRun !== null;
 }
 
 // ──────────────────────── Batch building ─────────────────────────
@@ -126,10 +167,16 @@ async function buildBatch(
 
 // ──────────────────────── Applying pulled entities ───────────────
 
-async function applyPulledEntities(
-  entities: WireEntity[],
-  appliedTypes: Set<SyncType>,
-): Promise<void> {
+/**
+ * Apply one page of pulled entities and announce it.
+ *
+ * The announcement belongs here, per page, rather than once at the end of
+ * the run: a first sync of a large account then renders progressively —
+ * the user watches plants appear page by page instead of facing a spinner
+ * until the last of N pages lands.
+ */
+async function applyPulledEntities(entities: WireEntity[]): Promise<void> {
+  const appliedTypes = new Set<SyncType>();
   const byType = new Map<SyncType, Array<{ id: string; deleted: boolean; data?: unknown }>>();
   // Blobs this page found but hasn't downloaded yet. Reconciling them has
   // to wait until every write below has committed — see
@@ -200,6 +247,8 @@ async function applyPulledEntities(
     await ENTITY_ADAPTERS[type].applyRemote(changes);
   }
 
+  notifyRemoteApplied(appliedTypes);
+
   // Only now — after every write above has committed — is it safe to let
   // a download race to completion and patch its entity; nothing more can
   // clobber it after this point in *this* apply, and any earlier point
@@ -225,17 +274,16 @@ async function applyPulledEntities(
 async function drainAndCommit(
   initial: { changes: WireEntity[]; nextSince?: number; head: number },
   startSince: number,
-  appliedTypes: Set<SyncType>,
 ): Promise<void> {
   await Journal.setMeta({ pendingPage: { since: startSince } });
 
-  await applyPulledEntities(initial.changes, appliedTypes);
+  await applyPulledEntities(initial.changes);
   let cursor = initial.nextSince;
   let finalHead = initial.head;
 
   while (cursor !== undefined) {
     const page = await SyncClient.getChanges(cursor);
-    await applyPulledEntities(page.changes, appliedTypes);
+    await applyPulledEntities(page.changes);
     finalHead = page.head;
     cursor = page.nextSince;
   }
@@ -256,14 +304,14 @@ async function drainAndCommit(
  * else with a fresh full pull, then re-apply the kept edits on top and let
  * the main loop push them.
  */
-async function reseed(appliedTypes: Set<SyncType>): Promise<void> {
+async function reseed(): Promise<void> {
   const dirty = await Journal.listDirty();
   const pending = await buildBatch(dirty, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
 
   await Journal.clearJournal();
 
   const first = await SyncClient.getChanges(0);
-  await drainAndCommit({ changes: first.changes, nextSince: first.nextSince, head: first.head }, 0, appliedTypes);
+  await drainAndCommit({ changes: first.changes, nextSince: first.nextSince, head: first.head }, 0);
 
   // Re-apply the kept edits as fresh local edits — this also restores an
   // entity that only ever existed locally and was overwritten (or absent)
@@ -279,8 +327,18 @@ async function reseed(appliedTypes: Set<SyncType>): Promise<void> {
       await Journal.markDeleted(change.type, change.id);
     } else {
       const type = change.type as SyncType;
-      const data = ENTITY_ADAPTERS[type].fromWire(change.id, change.data ?? {});
-      await ENTITY_ADAPTERS[type].applyRemote([{ id: change.id, deleted: false, data }]);
+      const adapter = ENTITY_ADAPTERS[type];
+      const fromWire = adapter.fromWire(change.id, change.data ?? {});
+      // Must resolve blob fields, exactly as the pull path does. `fromWire`
+      // alone leaves `photoUris`/`photoUri` empty by design (a local file
+      // path never travels on the wire), so re-applying its bare output
+      // over what the reseed pull just restored would blank out the photo
+      // on every entity that happened to be dirty — the file still on
+      // disk, the blob still on the server, but nothing referencing it.
+      const data = adapter.resolveBlobFields
+        ? (await adapter.resolveBlobFields(fromWire, change.data ?? {})).entity
+        : fromWire;
+      await adapter.applyRemote([{ id: change.id, deleted: false, data }]);
       // Preserves whatever version the reseed pull just recorded (if any)
       // while flagging the entity dirty again for push.
       await Journal.markDirty(change.type, change.id);
@@ -296,7 +354,7 @@ type CheckinOutcome =
   | { kind: 'backup-unavailable' }
   | { kind: 'retry-smaller' }
   | { kind: 'quarantined' }
-  | { kind: 'backoff' };
+  | { kind: 'backoff'; error: unknown };
 
 async function checkinWithQuarantine(
   batch: BatchEntry[],
@@ -331,22 +389,22 @@ async function checkinWithQuarantine(
       await Journal.clearDirty(batch[0].change.type, batch[0].change.id);
       return { kind: 'quarantined' };
     }
-    if (error.isRetryable) return { kind: 'backoff' };
+    if (error.isRetryable) return { kind: 'backoff', error };
     throw error;
   }
 }
 
 // ──────────────────────── Main loop ──────────────────────────────
 
-async function runSync(): Promise<SyncOutcome> {
+async function runSync(options: SyncOptions): Promise<SyncOutcome> {
   if (!syncConfig.enabled) return { status: 'skipped', reason: 'disabled' };
   if (!isCognitoConfigured()) return { status: 'skipped', reason: 'signed-out' };
   if (!(await isSignedIn())) return { status: 'skipped', reason: 'signed-out' };
 
+  if (options.force) await Journal.setMeta({ backupUnavailable: false });
+
   let meta = await Journal.getMeta();
   if (meta.backupUnavailable) return { status: 'skipped', reason: 'backup-unavailable' };
-
-  const appliedTypes = new Set<SyncType>();
 
   // A pull that didn't finish committing last time takes priority over
   // anything else — the watermark hasn't moved, so this just resumes.
@@ -356,7 +414,6 @@ async function runSync(): Promise<SyncOutcome> {
     await drainAndCommit(
       { changes: first.changes, nextSince: first.nextSince, head: first.head },
       resumeSince,
-      appliedTypes,
     );
     meta = await Journal.getMeta();
   }
@@ -382,10 +439,15 @@ async function runSync(): Promise<SyncOutcome> {
   // finishes uploading here is already referenced by `photoBlobIds` in
   // the very same sync() call rather than waiting for the next trigger.
   // A no-op (and cheap) when `blobStorageDisabled` or nothing is queued.
-  const uploadedTypes = await processUploadQueue();
-  for (const type of uploadedTypes) appliedTypes.add(type);
+  notifyRemoteApplied(await processUploadQueue());
 
   let batchLimit = meta.maxPushEntities;
+  let retryableFailures = 0;
+  let lastError: unknown;
+  // Only a loop that *finishes its work* may call itself synced. Every
+  // other exit — running out of iterations, giving up on a failing
+  // server — has to say so.
+  let completed = false;
 
   for (let iteration = 0; iteration < MAX_LOOP_ITERATIONS; iteration++) {
     const dirty = await Journal.listDirty();
@@ -401,7 +463,7 @@ async function runSync(): Promise<SyncOutcome> {
       return { status: 'skipped', reason: 'backup-unavailable' };
     }
     if (outcome.kind === 'reseed') {
-      await reseed(appliedTypes);
+      await reseed();
       meta = await Journal.getMeta();
       continue;
     }
@@ -413,14 +475,17 @@ async function runSync(): Promise<SyncOutcome> {
       continue; // one bad entity dropped; retry the rest next iteration
     }
     if (outcome.kind === 'backoff') {
-      await delay(BACKOFF_MS[Math.min(iteration, BACKOFF_MS.length - 1)]);
+      lastError = outcome.error;
+      retryableFailures++;
+      if (retryableFailures >= MAX_RETRYABLE_FAILURES) break;
+      await delay(backoffFor(retryableFailures - 1));
       continue;
     }
 
     const response = outcome.response;
 
     if (response.pushApplied) {
-      await applyPulledEntities(response.changes, appliedTypes);
+      await applyPulledEntities(response.changes);
       for (const applied of response.applied) {
         const dirtySeqAtBuild = batch.find(
           (b) => b.change.type === applied.type && b.change.id === applied.id,
@@ -432,9 +497,11 @@ async function runSync(): Promise<SyncOutcome> {
         lastSuccessAt: new Date().toISOString(),
       });
       meta = await Journal.getMeta();
-      notifyRemoteApplied(appliedTypes);
 
-      if ((await Journal.listDirty()).length === 0) break; // fully caught up
+      if ((await Journal.listDirty()).length === 0) {
+        completed = true;
+        break;
+      }
       continue; // more dirty remains (this batch was chunked, or a new
                 // edit landed mid-run) — loop again
     }
@@ -444,14 +511,13 @@ async function runSync(): Promise<SyncOutcome> {
     await drainAndCommit(
       { changes: response.changes, nextSince: response.nextSince, head: response.head },
       meta.lastSyncedVersion,
-      appliedTypes,
     );
     meta = await Journal.getMeta();
-    notifyRemoteApplied(appliedTypes);
     // loop again with the same (still dirty) batch, now against the
     // watermark we just caught up to
   }
 
-  notifyRemoteApplied(appliedTypes);
-  return { status: 'synced' };
+  if (completed) return { status: 'synced' };
+  const pending = (await Journal.listDirty()).length;
+  return { status: 'incomplete', pending, ...(lastError !== undefined ? { lastError } : {}) };
 }

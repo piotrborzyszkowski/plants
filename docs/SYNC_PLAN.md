@@ -524,6 +524,45 @@ drain to empty after a pull-only sync).
 
 ---
 
+## 10b. What the post-implementation review changed
+
+A review pass over the finished phases 0–4 found six defects that reading the
+code had not. Five were found by *probing* the engine — driving it and printing
+what came out — rather than by inspection, which is the main lesson: the bugs
+lived in what the code reported and in orderings, not in any single expression.
+
+1. **A failed sync reported success.** `runSync` returned `{status:'synced'}`
+   unconditionally, including when every attempt 502'd and nothing was pushed.
+   There is now an `incomplete` outcome carrying `pending` and `lastError`,
+   and only a loop that finishes its work claims `synced`.
+2. **A failing server held a manual sync for ~31 s.** The 1/2/4/8/16 backoff
+   ran to exhaustion inside one run, behind the "Sync now" spinner. Capped at
+   three retryable failures (~7 s worst case) — the dirty set is durable, so
+   stopping early costs nothing. Jitter, which the plan asked for and the
+   first implementation omitted, is now actually applied.
+3. **A push-only cycle notified nobody**, so the Account screen kept claiming
+   "N changes waiting to upload" after uploading them. `remoteApplied` fires
+   only when a pull applies something; the status line needed a separate
+   `syncStateChanged` signal, which is why `syncEvents.ts` now carries two.
+4. **`backupUnavailable` was a permanent latch.** A `403` parked sync for
+   good — a user who then subscribed could never get it back, because nothing
+   in the app cleared the flag. An explicit "Sync now" now re-arms it.
+5. **A reseed blanked photo references** on any entity that was dirty at the
+   time: the pull restored them correctly, then re-applying the kept edits
+   wrote back `fromWire`'s output, whose `photoUris` is empty by design.
+6. **Dead code with tests attached** — `payloadsEqual` (redundant under
+   remote-wins) and `isSyncing` (never used) — both removed.
+
+Also cleaned up: `applyPulledEntities` now owns its own per-page notification
+instead of every call site re-announcing an accumulating set, and a manual
+sync that doesn't finish says so in one line on the Account screen rather than
+failing silently.
+
+All six have regression tests; the reseed one was verified to fail against the
+pre-fix code.
+
+---
+
 ## 11. Risks and open questions
 
 **Risks**

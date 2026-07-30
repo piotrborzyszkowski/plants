@@ -20,35 +20,15 @@ export interface ConflictPolicy {
 
 export const remoteWinsPolicy: ConflictPolicy = {
   // Tombstone or live edit, remote always wins under this policy — there
-  // is nothing to branch on. The identical-payload case from handoff §3.4
-  // (a lost response echoed back) resolves to the same outcome as any
-  // other remote change: apply it and clear dirty. It is only a distinct
-  // case for future policies that keep the local edit by default.
+  // is nothing to branch on.
+  //
+  // The handoff's §3.4 "identical payload" optimisation (compare the
+  // pulled payload against the local one, clear `dirty` instead of
+  // re-pushing) needs no code here: under remote-wins the engine already
+  // clears `dirty` for *any* pulled change before applying it, so a lost
+  // response echoed back converges on exactly the same outcome without a
+  // comparison. It would only become a distinct case for a future policy
+  // that keeps the local edit by default — at which point the comparison
+  // belongs with that policy, not ahead of it.
   resolve: () => 'apply-remote',
 };
-
-/**
- * Structural equality for the "lost response" check — every field involved
- * is plain JSON-safe data (wire payloads, never functions or class
- * instances), so a recursive key/value walk is enough. Deliberately not a
- * `JSON.stringify` comparison: two objects with the same keys in a
- * different order stringify to different strings despite being equal, and
- * wire payloads from independently-serialised sources have no guaranteed
- * key order.
- */
-export function payloadsEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((value, index) => payloadsEqual(value, b[index]));
-  }
-
-  const aKeys = Object.keys(a as Record<string, unknown>);
-  const bKeys = Object.keys(b as Record<string, unknown>);
-  if (aKeys.length !== bKeys.length) return false;
-  return aKeys.every((key) =>
-    payloadsEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
-  );
-}

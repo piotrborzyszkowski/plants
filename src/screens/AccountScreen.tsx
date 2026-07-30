@@ -394,6 +394,16 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
                   ? ` · ${sync.pendingCount} change${sync.pendingCount === 1 ? '' : 's'} waiting to upload`
                   : ''}
               </Text>
+              {/* Only ever shown after a sync the user explicitly asked for
+                  — background failures recover on the next trigger and stay
+                  quiet. One line, no alert. */}
+              {sync.lastManualProblem ? (
+                <Text
+                  style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.xs }]}
+                >
+                  {sync.lastManualProblem}
+                </Text>
+              ) : null}
               <View style={{ marginTop: spacing.ms, alignItems: 'flex-start' }}>
                 <Button
                   variant="secondary"

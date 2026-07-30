@@ -54,7 +54,7 @@ import { sync } from '../syncEngine';
 import { syncConfig } from '../config';
 import * as Journal from '../../storage/syncJournal';
 import { resetSchemaGuardForTests } from '../../storage/schemaVersion';
-import { createPlant, getAllPlants } from '../../storage/plantRepository';
+import { createPlant, getAllPlants, updatePlant } from '../../storage/plantRepository';
 import { PlantStatus } from '../../models';
 
 function switchToDevice(store: Record<string, string>, blobCache: Map<string, string>): void {
@@ -196,5 +196,30 @@ describe('503 BLOB_STORAGE_DISABLED', () => {
     const [plant] = await getAllPlants();
     const stored = mockServerHolder.current.entities.get(`plant:${plant.id}`)!;
     expect(stored.data?.photoBlobIds).toBeUndefined();
+  });
+});
+
+describe('reseed preserves photo references', () => {
+  it('a dirty entity keeps its photo through a 409 reseed', async () => {
+    // The reseed pull restores photoUris correctly via the blob queue —
+    // but re-applying the kept dirty edits on top used to write back the
+    // bare `fromWire` output, whose photoUris is empty by design (a local
+    // path never travels on the wire). The photo vanished from the UI
+    // while the file sat on disk and the blob sat on the server.
+    const plant = await createPlant({ ...PLANT_INPUT, photoUris: ['file:///deviceA/photo.jpg'] });
+    await Journal.queueBlobUpload('file:///deviceA/photo.jpg');
+    await sync();
+    expect((await getAllPlants())[0].photoUris).toEqual(['file:///deviceA/photo.jpg']);
+
+    // Edit offline so the entity is dirty when the reseed hits, then make
+    // this device's watermark unreadable to the server.
+    await updatePlant(plant.id, { notes: 'edited offline' });
+    mockServerHolder.current.oldestRetainedVersion = 99_999;
+
+    await sync();
+
+    const after = (await getAllPlants())[0];
+    expect(after.notes).toBe('edited offline'); // the edit survived
+    expect(after.photoUris).toEqual(['file:///deviceA/photo.jpg']); // and so did the photo
   });
 });

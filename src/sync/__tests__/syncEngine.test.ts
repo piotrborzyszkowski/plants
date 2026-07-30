@@ -17,7 +17,7 @@ jest.mock('../../api', () => {
   return { ...actual, isCognitoConfigured: () => true, isSignedIn: async () => true };
 });
 
-import { sync } from '../syncEngine';
+import { sync, onSyncStateChanged, onRemoteApplied } from '../syncEngine';
 import { syncConfig } from '../config';
 import * as Journal from '../../storage/syncJournal';
 import { resetSchemaGuardForTests } from '../../storage/schemaVersion';
@@ -392,5 +392,99 @@ describe('409 RESEED_REQUIRED', () => {
     const entry = await Journal.getEntry('area', local.id);
     expect(entry).toMatchObject({ dirty: false });
     expect(entry!.version).toEqual(expect.any(Number));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+// Regression tests for the self-review pass. Each of these describes a
+// bug that was actually present and shipped-adjacent, found by probing
+// the engine rather than by reading it.
+// ─────────────────────────────────────────────────────────────────
+
+describe('reporting honestly (never claim success it did not achieve)', () => {
+  it('reports incomplete — not synced — when the server keeps failing', async () => {
+    await createArea({ name: 'Balcony', description: '', photoUri: null });
+    mockServerHolder.current.checkin = (async () => {
+      throw new ApiError(502, 'bad gateway');
+    }) as unknown as typeof mockServerHolder.current.checkin;
+
+    const outcome = await sync();
+
+    expect(outcome).toMatchObject({ status: 'incomplete', pending: 1 });
+    expect((outcome as { lastError: ApiError }).lastError).toBeInstanceOf(ApiError);
+  }, 20_000);
+
+  it('gives up on a failing server quickly enough for a person to be waiting on it', async () => {
+    // A manual "Sync now" awaits this promise behind a spinner. The
+    // original 1/2/4/8/16 schedule spent ~31s before admitting defeat.
+    await createArea({ name: 'Balcony', description: '', photoUri: null });
+    mockServerHolder.current.checkin = (async () => {
+      throw new ApiError(502, 'bad gateway');
+    }) as unknown as typeof mockServerHolder.current.checkin;
+
+    const started = Date.now();
+    await sync();
+
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 20_000);
+
+  it('reports incomplete when the bounded loop runs out with work still queued', async () => {
+    mockServerHolder.current.maxPushEntities = 1;
+    for (let i = 0; i < 12; i++) {
+      await createArea({ name: `Area ${i}`, description: '', photoUri: null });
+    }
+
+    const outcome = await sync();
+
+    expect(outcome).toMatchObject({ status: 'incomplete' });
+    expect((outcome as { pending: number }).pending).toBeGreaterThan(0);
+    // Nothing was lost — the leftovers are still dirty for the next trigger.
+    expect(await Journal.listDirty()).not.toHaveLength(0);
+  });
+
+  it('still reports synced when it genuinely finished', async () => {
+    await createArea({ name: 'Balcony', description: '', photoUri: null });
+    expect(await sync()).toEqual({ status: 'synced' });
+  });
+});
+
+describe('sync-state notifications', () => {
+  it('announces a push-only cycle, which applies no remote changes at all', async () => {
+    // The Account screen's "N changes waiting to upload" is driven by this.
+    // Subscribing it to `remoteApplied` instead left it permanently stale
+    // after a successful upload, since a pure push applies nothing.
+    await createArea({ name: 'Balcony', description: '', photoUri: null });
+    const stateChanges: number[] = [];
+    const remoteApplied: string[][] = [];
+    const unsubState = onSyncStateChanged(() => stateChanges.push(1));
+    const unsubRemote = onRemoteApplied((types) => remoteApplied.push(types));
+
+    await sync();
+
+    expect(stateChanges.length).toBeGreaterThan(0);
+    expect(remoteApplied).toEqual([]); // nothing was pulled — the point of the test
+    unsubState();
+    unsubRemote();
+  });
+});
+
+describe('the entitlement latch is re-armable', () => {
+  it('a forced sync clears backupUnavailable, so subscribing can bring sync back', async () => {
+    await createArea({ name: 'Balcony', description: '', photoUri: null });
+    mockServerHolder.current.queueError(() => {
+      throw new ApiError(403, 'Not entitled', { required: 'plants-backup' });
+    });
+    expect(await sync()).toEqual({ status: 'skipped', reason: 'backup-unavailable' });
+    expect((await Journal.getMeta()).backupUnavailable).toBe(true);
+
+    // Without `force`, every later sync is a no-op forever — there is no
+    // other code path in the app that clears this.
+    expect(await sync()).toEqual({ status: 'skipped', reason: 'backup-unavailable' });
+
+    const outcome = await sync({ force: true });
+
+    expect(outcome).toEqual({ status: 'synced' });
+    expect((await Journal.getMeta()).backupUnavailable).toBe(false);
+    expect(await Journal.listDirty()).toHaveLength(0);
   });
 });

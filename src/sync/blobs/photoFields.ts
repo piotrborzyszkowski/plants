@@ -25,7 +25,7 @@ import { getCachedBlobUri } from '../../storage/photoStore';
 import { applyRemoteAreas, getAllAreas } from '../../storage/areaRepository';
 import { applyRemotePlants, getAllPlants } from '../../storage/plantRepository';
 import { ensureBlobDownloaded } from '../blobQueue';
-import { notifyRemoteApplied } from '../remoteAppliedBus';
+import { notifyRemoteApplied } from '../syncEvents';
 
 export interface Resolved<T> {
   entity: T;
