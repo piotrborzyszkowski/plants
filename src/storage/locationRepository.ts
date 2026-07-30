@@ -30,9 +30,12 @@ import type {
 import { getItem, setItem, removeItem } from './asyncStorageClient';
 import { ensureCurrentSchema } from './schemaVersion';
 import { isValidConditions } from './conditionsRepository';
+import * as SyncJournal from './syncJournal';
+import { emitLocalWrite } from '../sync/localWriteBus';
 
 const LOCATIONS_KEY = 'locations';
 const ACTIVE_KEY = 'locations/active';
+const SYNC_TYPE = 'location';
 
 /** True when the conditions are valid *and* belong to this kind. */
 export function matchesKind(
@@ -98,7 +101,9 @@ export async function createLocation(input: CreateLocationInput): Promise<Locati
     createdAt: now,
     updatedAt: now,
   };
+  await SyncJournal.markDirty(SYNC_TYPE, location.id);
   await writeAll([...locations, location]);
+  emitLocalWrite('location');
   return location;
 }
 
@@ -126,8 +131,10 @@ export async function updateLocation(
     throw new Error(`A ${updated.kind} already exists.`);
   }
 
+  await SyncJournal.markDirty(SYNC_TYPE, id);
   locations[index] = updated;
   await writeAll(locations);
+  emitLocalWrite('location');
   return updated;
 }
 
@@ -140,9 +147,33 @@ export async function deleteLocation(id: string): Promise<boolean> {
   const remaining = locations.filter((l) => l.id !== id);
   if (remaining.length === locations.length) return false;
 
+  await SyncJournal.markDeleted(SYNC_TYPE, id);
   await writeAll(remaining);
+  emitLocalWrite('location');
   if ((await getActiveLocationId()) === id) await setActiveLocationId(null);
   return true;
+}
+
+// ──────────────────────── Sync ────────────────────────────────────
+
+/**
+ * Apply pulled changes from the server, bypassing the dirty-tracking
+ * above. Used only by the sync engine — see `areaRepository.applyRemoteAreas`
+ * for why the public mutators must not be reused here.
+ */
+export async function applyRemoteLocations(
+  changes: Array<{ id: string; deleted: boolean; data?: Location }>,
+): Promise<void> {
+  const locations = await readAll();
+  const byId = new Map(locations.map((l) => [l.id, l] as const));
+  for (const change of changes) {
+    if (change.deleted) {
+      byId.delete(change.id);
+    } else if (change.data && matchesKind(change.data.kind, change.data.conditions)) {
+      byId.set(change.id, change.data);
+    }
+  }
+  await writeAll(Array.from(byId.values()));
 }
 
 /** The location the user is currently working in, if one was chosen. */

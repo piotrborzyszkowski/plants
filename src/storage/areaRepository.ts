@@ -9,8 +9,11 @@ import * as Crypto from 'expo-crypto';
 import type { Area, CreateAreaInput, UpdateAreaInput } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
 import { ensureCurrentSchema } from './schemaVersion';
+import * as SyncJournal from './syncJournal';
+import { emitLocalWrite } from '../sync/localWriteBus';
 
 const STORAGE_KEY = 'areas';
+const SYNC_TYPE = 'area';
 
 // ──────────────────────── Helpers ────────────────────────────────
 
@@ -48,9 +51,11 @@ export async function createArea(input: CreateAreaInput): Promise<Area> {
     createdAt: now,
     updatedAt: now,
   };
+  await SyncJournal.markDirty(SYNC_TYPE, area.id);
   const areas = await readAll();
   areas.push(area);
   await writeAll(areas);
+  emitLocalWrite('area');
   return area;
 }
 
@@ -68,8 +73,10 @@ export async function updateArea(
     ...changes,
     updatedAt: new Date().toISOString(),
   };
+  await SyncJournal.markDirty(SYNC_TYPE, id);
   areas[idx] = updated;
   await writeAll(areas);
+  emitLocalWrite('area');
   return updated;
 }
 
@@ -78,6 +85,31 @@ export async function deleteArea(id: string): Promise<boolean> {
   const areas = await readAll();
   const filtered = areas.filter((a) => a.id !== id);
   if (filtered.length === areas.length) return false;
+  await SyncJournal.markDeleted(SYNC_TYPE, id);
   await writeAll(filtered);
+  emitLocalWrite('area');
   return true;
+}
+
+// ──────────────────────── Sync ────────────────────────────────────
+
+/**
+ * Apply pulled changes from the server, bypassing the dirty-tracking
+ * above. Used only by the sync engine — routing a pull through the public
+ * mutators would re-mark every applied change dirty and re-trigger a save
+ * sync, so the pull queue would never drain.
+ */
+export async function applyRemoteAreas(
+  changes: Array<{ id: string; deleted: boolean; data?: Area }>,
+): Promise<void> {
+  const areas = await readAll();
+  const byId = new Map(areas.map((a) => [a.id, a] as const));
+  for (const change of changes) {
+    if (change.deleted) {
+      byId.delete(change.id);
+    } else if (change.data) {
+      byId.set(change.id, change.data);
+    }
+  }
+  await writeAll(Array.from(byId.values()));
 }

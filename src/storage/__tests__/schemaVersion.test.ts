@@ -37,6 +37,21 @@ describe('version mismatch', () => {
     expect(await read('schema/version')).toBe(SCHEMA_VERSION);
   });
 
+  it('drops the sync watermark in the same sweep as the domain rows it describes', async () => {
+    // A watermark that survives a domain-data wipe makes the device
+    // believe it already holds entities it just deleted — it never
+    // re-downloads them. The watermark must go in the same sweep.
+    await seed('schema/version', SCHEMA_VERSION - 1);
+    await seed('plants', [{ id: 'old' }]);
+    await seed('sync/meta', { lastSyncedVersion: 41, deviceId: 'd1' });
+    await seed('sync/entities', { 'plant:old': { version: 41, dirty: false } });
+
+    await ensureCurrentSchema();
+
+    expect(await read('sync/meta')).toBeNull();
+    expect(await read('sync/entities')).toBeNull();
+  });
+
   it('drops data left by a build that recorded no version at all', async () => {
     // Pre-guard builds wrote plants without ever writing a version, so
     // "missing" has to mean "unknown shape", not "current".

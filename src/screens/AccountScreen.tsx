@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
-import { useAuth, useSubscription, useConditions } from '../data';
+import { useAuth, useSubscription, useConditions, useSync } from '../data';
 import { PLAN_INFO } from '../services';
 import { LOCATION_LABELS } from '../models';
 import type { LocationKind } from '../models';
@@ -20,6 +20,18 @@ function formatDate(iso: string): string {
   });
 }
 
+/** "Last synced 5 minutes ago" — rough by design, this is a status line, not a clock. */
+function formatRelative(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
 type Props = RootStackScreenProps<'Account'>;
 
 /**
@@ -32,8 +44,13 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
   const { user, isAuthenticated, signOut } = useAuth();
   const { subscription, isSubscribed, cancelSubscription } = useSubscription();
   const { locationFor } = useConditions();
+  const sync = useSync();
   const [signingOut, setSigningOut] = useState(false);
   const [canceling, setCanceling] = useState(false);
+
+  const handleSyncNow = useCallback(() => {
+    void sync.syncNow();
+  }, [sync]);
 
   const handleBack = useCallback(() => {
     navigation.goBack();
@@ -330,12 +347,73 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
           })}
         </Card>
 
-        <Card style={{ marginTop: spacing.md }}>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>
-            All plant data is stored locally on this device — with or without
-            an account or subscription.
-          </Text>
-        </Card>
+        {sync.enabled ? (
+          sync.backupUnavailable ? (
+            <Card style={{ marginTop: spacing.md }}>
+              <View style={styles.subHeader}>
+                <Icon name="cloud" size={20} color={colors.primary} />
+                <Text
+                  style={[typography.h3, { color: colors.text, marginLeft: spacing.sm, flex: 1 }]}
+                >
+                  Cloud backup
+                </Text>
+              </View>
+              <Text
+                style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.sm }]}
+              >
+                Cloud backup needs Plantera Premium — your plants are safe on
+                this device either way.
+              </Text>
+              <View style={{ marginTop: spacing.ms, alignItems: 'flex-start' }}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  label="See plans"
+                  icon="premium"
+                  onPress={() => navigation.navigate('Subscription')}
+                />
+              </View>
+            </Card>
+          ) : (
+            <Card style={{ marginTop: spacing.md }}>
+              <View style={styles.subHeader}>
+                <Icon name="cloud" size={20} color={colors.primary} />
+                <Text
+                  style={[typography.h3, { color: colors.text, marginLeft: spacing.sm, flex: 1 }]}
+                >
+                  Cloud backup
+                </Text>
+              </View>
+              <Text
+                style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.sm }]}
+              >
+                {sync.lastSyncedAt
+                  ? `Last synced ${formatRelative(sync.lastSyncedAt)}`
+                  : 'Not yet synced'}
+                {sync.pendingCount > 0
+                  ? ` · ${sync.pendingCount} change${sync.pendingCount === 1 ? '' : 's'} waiting to upload`
+                  : ''}
+              </Text>
+              <View style={{ marginTop: spacing.ms, alignItems: 'flex-start' }}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={sync.syncing ? 'Syncing…' : 'Sync now'}
+                  icon="refresh"
+                  onPress={handleSyncNow}
+                  disabled={sync.syncing}
+                />
+              </View>
+            </Card>
+          )
+        ) : (
+          <Card style={{ marginTop: spacing.md }}>
+            <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>
+              All plant data is stored locally on this device — with or without
+              an account or subscription.
+            </Text>
+          </Card>
+        )}
 
         <View style={{ marginTop: spacing.lg }}>
           <Button

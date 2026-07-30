@@ -4,6 +4,7 @@ export {
   createArea,
   updateArea,
   deleteArea,
+  applyRemoteAreas,
 } from './areaRepository';
 
 export {
@@ -13,6 +14,7 @@ export {
   createPlant,
   updatePlant,
   deletePlant,
+  applyRemotePlants,
 } from './plantRepository';
 
 export type { PlantFilters } from './plantRepository';
@@ -45,7 +47,19 @@ export {
   setActiveLocationId,
   getDefaultLocation,
   clearLocations,
+  applyRemoteLocations,
 } from './locationRepository';
+
+export {
+  getAllReminders,
+  getRemindersByPlantId,
+  getReminderById,
+  createReminder,
+  createReminders,
+  updateReminder,
+  deleteReminder,
+  applyRemoteReminders,
+} from './reminderRepository';
 
 export {
   persistPhoto,

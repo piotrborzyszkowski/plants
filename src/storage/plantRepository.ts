@@ -8,8 +8,11 @@ import type { Plant, CreatePlantInput, UpdatePlantInput } from '../models';
 import { PlantStatus } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
 import { ensureCurrentSchema } from './schemaVersion';
+import * as SyncJournal from './syncJournal';
+import { emitLocalWrite } from '../sync/localWriteBus';
 
 const STORAGE_KEY = 'plants';
+const SYNC_TYPE = 'plant';
 
 // ──────────────────────── Helpers ────────────────────────────────
 
@@ -81,9 +84,11 @@ export async function createPlant(input: CreatePlantInput): Promise<Plant> {
     createdAt: now,
     updatedAt: now,
   };
+  await SyncJournal.markDirty(SYNC_TYPE, plant.id);
   const plants = await readAll();
   plants.push(plant);
   await writeAll(plants);
+  emitLocalWrite('plant');
   return plant;
 }
 
@@ -101,8 +106,10 @@ export async function updatePlant(
     ...changes,
     updatedAt: new Date().toISOString(),
   };
+  await SyncJournal.markDirty(SYNC_TYPE, id);
   plants[idx] = updated;
   await writeAll(plants);
+  emitLocalWrite('plant');
   return updated;
 }
 
@@ -130,8 +137,10 @@ export async function copyPlant(
     createdAt: now,
     updatedAt: now,
   };
+  await SyncJournal.markDirty(SYNC_TYPE, copy.id);
   plants.push(copy);
   await writeAll(plants);
+  emitLocalWrite('plant');
   return copy;
 }
 
@@ -140,6 +149,30 @@ export async function deletePlant(id: string): Promise<boolean> {
   const plants = await readAll();
   const filtered = plants.filter((p) => p.id !== id);
   if (filtered.length === plants.length) return false;
+  await SyncJournal.markDeleted(SYNC_TYPE, id);
   await writeAll(filtered);
+  emitLocalWrite('plant');
   return true;
+}
+
+// ──────────────────────── Sync ────────────────────────────────────
+
+/**
+ * Apply pulled changes from the server, bypassing the dirty-tracking
+ * above. Used only by the sync engine — see `areaRepository.applyRemoteAreas`
+ * for why the public mutators must not be reused here.
+ */
+export async function applyRemotePlants(
+  changes: Array<{ id: string; deleted: boolean; data?: Plant }>,
+): Promise<void> {
+  const plants = await readAll();
+  const byId = new Map(plants.map((p) => [p.id, p] as const));
+  for (const change of changes) {
+    if (change.deleted) {
+      byId.delete(change.id);
+    } else if (change.data) {
+      byId.set(change.id, change.data);
+    }
+  }
+  await writeAll(Array.from(byId.values()));
 }

@@ -78,4 +78,9 @@ export class ApiError extends Error {
   get isRetryable(): boolean {
     return this.status === 502 || this.status === 0;
   }
+
+  /** A network failure, as opposed to a client-side timeout. */
+  get isOffline(): boolean {
+    return this.status === 0 && !this.isTimeout;
+  }
 }

@@ -17,3 +17,6 @@ export type { SubscriptionContextValue } from './SubscriptionContext';
 
 export { ConditionsProvider, useConditions } from './ConditionsContext';
 export type { ConditionsContextValue } from './ConditionsContext';
+
+export { SyncProvider, useSync } from './SyncContext';
+export type { SyncContextValue } from './SyncContext';

@@ -23,6 +23,7 @@ import type {
 } from '../models';
 import * as AreaRepo from '../storage/areaRepository';
 import * as PlantRepo from '../storage/plantRepository';
+import { onRemoteApplied } from '../sync/syncEngine';
 
 // ──────────────────────── Context shape ──────────────────────────
 
@@ -84,6 +85,30 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // A background sync pulling in a change from another device must reach
+  // the screen without a spinner flash — this re-reads and swaps the
+  // arrays in place, never touching `loading` past the initial mount.
+  const refreshSilently = useCallback(async () => {
+    try {
+      const [loadedAreas, loadedPlants] = await Promise.all([
+        AreaRepo.getAllAreas(),
+        PlantRepo.getAllPlants(),
+      ]);
+      setAreas(loadedAreas);
+      setPlants(loadedPlants);
+    } catch (error) {
+      console.error('[DataProvider] Failed to refresh after a remote sync:', error);
+    }
+  }, []);
+
+  useEffect(
+    () =>
+      onRemoteApplied((types) => {
+        if (types.includes('area') || types.includes('plant')) void refreshSilently();
+      }),
+    [refreshSilently],
+  );
 
   // ── Area actions (optimistic update, then persist) ──
 

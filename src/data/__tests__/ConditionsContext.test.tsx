@@ -3,6 +3,8 @@ import { renderHook, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ConditionsProvider, useConditions } from '../ConditionsContext';
 import { resetSchemaGuardForTests } from '../../storage/schemaVersion';
+import { applyRemoteLocations } from '../../storage/locationRepository';
+import { emitRemoteAppliedForTests } from '../../sync/syncEngine';
 import type { LocalConditions } from '../../api';
 
 const GARDEN: LocalConditions = {
@@ -151,5 +153,68 @@ describe('resolving an area during render', () => {
     };
 
     expect(result.current.conditionsForArea(oddity)?.setting).toBe('outdoor');
+  });
+});
+
+describe('a background sync pulling in a location', () => {
+  it('shows up without ever setting isLoading back to true', async () => {
+    const { result } = await mounted();
+    expect(result.current.locations).toHaveLength(0);
+
+    // Simulate what the sync engine does after applying a pulled page:
+    // write the entity via the sync-only path, then announce it.
+    await applyRemoteLocations([
+      {
+        id: 'remote-garden',
+        deleted: false,
+        data: {
+          id: 'remote-garden',
+          kind: 'garden',
+          conditions: GARDEN,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    ]);
+
+    let sawLoadingDuringRefresh = false;
+    await act(async () => {
+      emitRemoteAppliedForTests(['location']);
+      // isLoading must never flip true for this — assert immediately and
+      // again after the microtask queue drains.
+      sawLoadingDuringRefresh = result.current.isLoading;
+      await Promise.resolve();
+    });
+
+    expect(sawLoadingDuringRefresh).toBe(false);
+    await waitFor(() => expect(result.current.locations).toHaveLength(1));
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('ignores remoteApplied events for other entity types', async () => {
+    const { result } = await mounted();
+
+    await applyRemoteLocations([
+      {
+        id: 'remote-home',
+        deleted: false,
+        data: {
+          id: 'remote-home',
+          kind: 'home',
+          conditions: HOME,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    ]);
+
+    await act(async () => {
+      emitRemoteAppliedForTests(['plant']);
+      await Promise.resolve();
+    });
+
+    // No re-read was triggered, so the freshly-written location doesn't
+    // show up yet — proving the filter, not just that refresh works.
+    expect(result.current.locations).toHaveLength(0);
   });
 });
