@@ -39,7 +39,7 @@ only in `data` and round-trips verbatim. That gives a clean split.
 | `Plant` | `plant` | See mapping caveats below |
 | `Location` (garden/home place) | `location` | Custom type, verbatim round-trip. **Not** `garden` — the server's `garden` carries mirrored fields we don't have, and our `Location` is a climate record, not a garden |
 | `Reminder` | `reminder` | Custom type, verbatim |
-| `ReminderOccurrence` | *(not synced in v1)* | Regenerated locally from reminders and bound to local notification ids. See §9 open question |
+| `ReminderOccurrence` | *(not synced in v1)* | Pending occurrences are regenerated locally from reminders and bound to local notification ids. But done/skipped status is user data and its absence is visible cross-device — see §2.2 for the designed fix, scheduled Phase 5 |
 | active location, auth session, subscription, `ai/profileCache` | *(never synced)* | Device/session state |
 
 ### 2.1 Plant mapping caveats
@@ -60,6 +60,24 @@ rather than passed through:
 Everything else (`care`, `identity`, `careOverrides`, `quantityMode`,
 `quantity`, `plantedAt`) is ours. `plantedAt` happens to be a mirrored name and
 is already ISO 8601, so it can be used as-is.
+
+### 2.2 Reminder completions (designed now, built in Phase 5)
+
+Syncing reminders without occurrence status leaves a visible inconsistency:
+mark "watered ✓" on one phone and the other still shows it pending. Occurrence
+rows can't sync as-is, though — each device generates its own occurrence ids
+for the same dates, so pushing them would duplicate every occurrence once per
+device.
+
+The fix is a `reminder-completion` custom type with a **deterministic id**,
+`<reminderId>:<date>`, carrying `{ status, timeOfDay }`. Both devices compute
+the same id for the same occurrence, so last-writer-wins converges instead of
+duplicating, and pending occurrences stay local and regenerable. On pull, a
+completion is joined onto the locally generated occurrence for that date.
+
+Scheduled Phase 5 because plants/areas/photos are the core deliverable — but
+designed now so nothing in Phases 1–4 assumes occurrence data never leaves the
+device.
 
 The codecs live in `src/sync/mapping/{area,plant,location,reminder}.ts`, each
 exporting `toWire(local)` and `fromWire(data)`. Two rules they must obey:
@@ -103,9 +121,28 @@ in handoff §3.4.
 ### Hooking the repositories
 
 Each mutator in `areaRepository`, `plantRepository`, `locationRepository` and
-`reminderRepository` calls `markDirty` / `markDeleted` **after** its successful
+`reminderRepository` calls `markDirty` / `markDeleted` **before** its
 `writeAll`. That is roughly eight call sites, all one line. `copyPlant` marks
 the copy dirty only. Repositories then emit a `localWrite` event (§5.2).
+
+The order is deliberate. The two writes are not atomic, so a crash can land
+between them, and the two failure modes are not symmetric: dirty-but-unchanged
+produces one redundant push (which the payload-hash check in §4 collapses
+anyway), while changed-but-not-dirty is an edit that silently never reaches the
+server — exactly mistake #2. Mark first, write second.
+
+Both journal writes are local AsyncStorage operations of a few milliseconds —
+the save path never waits on anything network-shaped. The `localWrite` event is
+fire-and-forget: the mutator resolves before any sync work starts.
+
+### The remote-apply path must not re-mark dirty
+
+The engine applies pulled changes through a separate `applyRemote(entities)`
+entry point on each repository (not the public mutators): it writes the domain
+array **without** bumping `updatedAt`, without `markDirty`, and without emitting
+`localWrite`. Route a pull through the normal mutators and every applied change
+re-dirties itself and re-emits the save trigger — the queue never drains and
+the device pushes back everything it just received.
 
 ### Transactions
 
@@ -156,6 +193,12 @@ A direct transcription of the handoff's §3.2 pseudocode:
   must push the area's tombstone *and* its plants' re-pointing in the same batch
   (§5.6 — the server does no referential integrity).
 - **Backoff**: 1/2/4/8/16 s with jitter on 5xx and network errors.
+- **In-flight edit race**: the batch snapshots each entity's `dirtySeq` when it
+  is built. An `applied` entry clears `dirty` **only if** the entity's
+  `dirtySeq` still equals the snapshot — an edit made while the push was in
+  flight would otherwise have its dirty flag wiped by the acknowledgement of
+  the *older* payload and never sync. A re-dirtied entity keeps its flag and
+  goes out on the next loop iteration.
 
 Outcome handling, per the handoff's error table:
 
@@ -182,6 +225,31 @@ drop the dirty flag. Two carve-outs:
 
 The policy is a single injectable function so "local wins while the user has the
 entity open on screen" can be added later without touching the engine.
+
+### Keeping the UI current — without blocking or flickering it
+
+The engine writes to AsyncStorage, but every screen renders from in-memory
+context state (`DataContext`, `RemindersContext`, location state) loaded once at
+mount. Without an explicit bridge, pulled changes are invisible until app
+restart. The bridge:
+
+- The engine emits `remoteApplied(types)` after each **committed** page. The
+  contexts subscribe and re-read their repositories.
+- That re-read must be a new **silent refresh** (`refreshSilently()`), not the
+  existing `loadData()`/`refresh()` — those set `loading = true`, which would
+  flash every screen's spinner on every background sync. Silent refresh swaps
+  the arrays in place; `loading` never moves after initial mount.
+- Emitting per committed page means a first sync of a large account renders
+  progressively — the user watches plants appear page by page instead of
+  staring at a spinner until the last of N pages lands.
+- When `reminder` is among the applied types, the handler also calls
+  `RemindersContext.refreshNotifications()` (it already exists) so a reminder
+  created on another device actually schedules local notifications here — a
+  synced reminder that never fires is worse than no sync.
+- Screens keep local component state for in-progress form edits, so a
+  background refresh never yanks text out from under the user's cursor; on
+  save, that edit goes through the normal dirty path and the conflict policy
+  above arbitrates.
 
 ---
 
@@ -227,7 +295,33 @@ the next foreground.
 
 ### 5.4 Manual
 
-Pull-to-refresh and a "Sync now" button on the account/debug screen.
+Pull-to-refresh and a "Sync now" button on the account/debug screen. Both await
+the engine's returned promise so the spinner stops when the sync actually
+finishes — the one place a user explicitly asked and deserves real feedback.
+
+### 5.5 What the user sees
+
+Sync is infrastructure; the UX goal is that a single-device user never notices
+it exists.
+
+- **Quiet by default.** Routine syncs produce no toast, badge, modal or spinner.
+  The only passive evidence is data being present on the next device.
+- **Status has one home**: the Account screen shows "Last synced 5 min ago /
+  Sync now / N changes waiting to upload", fed by `SyncContext`. Dev builds add
+  error detail; release builds keep it to the three states.
+- **Offline is a normal state, not an error.** Saving offline looks identical
+  to saving online — no warning on save, no banner. At most, the Account
+  screen's "waiting to upload" count is the tell.
+- **`403` is an upgrade card, not a failure**: "Cloud backup needs Plantera
+  Premium — your plants are safe on this device" with the subscribe path.
+  Framing matters because it is literally true: nothing is lost, the dirty set
+  is parked (§4).
+- **Sync errors never interrupt.** Backoff and the next trigger are the
+  recovery path; the user is only told when they explicitly ask (manual sync)
+  and it fails — and then in one line, not a stack of alerts.
+- **Conflicts are silent in v1** (remote wins), but counted. Whether an
+  "Updated from another device" affordance is wanted is a Phase 5 product
+  decision, informed by the telemetry in §11 of the handoff — not guessed now.
 
 ---
 
@@ -314,8 +408,9 @@ src/data/SyncContext.tsx          status for the UI + syncNow()
 src/api/httpClient.ts             parse `code` into ApiError
 src/api/errors.ts                 isOffline
 src/storage/schemaVersion.ts      §7.1
-src/storage/{area,plant,location,reminder}Repository.ts   markDirty/markDeleted + event
-src/data/DataContext.tsx          expose sync status (screens unchanged otherwise)
+src/storage/{area,plant,location,reminder}Repository.ts   markDirty/markDeleted (before write) + applyRemote + event
+src/data/DataContext.tsx          refreshSilently() + remoteApplied subscription
+src/data/RemindersContext.tsx     refreshSilently() + notification rescheduling on pull
 src/config/environment.ts, .env.example                   new flags
 App.tsx                           <SyncProvider> inside <AuthProvider>
 package.json                      expo-network
@@ -336,7 +431,7 @@ package.json                      expo-network
 | **2** | `syncClient` + `syncEngine` + mapping codecs + conflict policy. Driven only by an explicit `syncNow()` in tests/debug | Yes |
 | **3** | `SyncContext`, the three triggers, status UI, manual sync. **This is the point the feature works** | Flag on for dev |
 | **4** | Blobs: photo upload queue, download cache, `503` handling | Yes |
-| **5** | Background task (`expo-background-task`), telemetry counters, debug screen, conflict UX, reminder/location types if deferred | Yes |
+| **5** | Background task (`expo-background-task`), telemetry counters, debug screen, conflict UX decision, `reminder-completion` type (§2.2) | Yes |
 
 ---
 
@@ -367,7 +462,11 @@ Mirroring the handoff's §14 list:
 
 Plus app-specific ones: the schema-bump case from §7.1 (bump `SCHEMA_VERSION`
 mid-test and assert a full re-seed), plant `status`/`species` translation both
-ways, and unknown-key preservation through `toWire`/`fromWire`.
+ways, unknown-key preservation through `toWire`/`fromWire`, and the two new
+invariants from this plan's review pass — **edit during in-flight push keeps
+its dirty flag** (the `dirtySeq` snapshot check), and **a pull applied through
+`applyRemote` marks nothing dirty and emits no `localWrite`** (the queue must
+drain to empty after a pull-only sync).
 
 ---
 
