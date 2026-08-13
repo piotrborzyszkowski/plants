@@ -133,6 +133,17 @@ describe('response handling', () => {
     expect(error.required).toBe('plants');
   });
 
+  it('carries the machine-readable code off a 409', async () => {
+    fetchMock.mockResolvedValue(
+      fail(409, { error: 'Reseed required', code: 'RESEED_REQUIRED' }),
+    );
+
+    const error = (await postJson('/v2/sync/checkin', {}, { retries: 0 }).catch(
+      (e) => e,
+    )) as ApiError;
+    expect(error.code).toBe('RESEED_REQUIRED');
+  });
+
   it('falls back to a status message when the body has no error field', async () => {
     fetchMock.mockResolvedValue(fail(500, {}));
     const error = (await getJson('/v2/plants').catch((e) => e)) as ApiError;

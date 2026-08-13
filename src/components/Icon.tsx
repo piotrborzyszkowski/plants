@@ -55,6 +55,7 @@ const ICON_MAP: Record<string, IconEntry> = {
   temperature:  { lib: 'mci', glyph: 'thermometer' },
   bug:          { lib: 'mci', glyph: 'bug-outline' },
   refresh:      { lib: 'ion', glyph: 'refresh' },
+  cloud:        { lib: 'ion', glyph: 'cloud-outline' },
   compass:      { lib: 'ion', glyph: 'compass-outline' },
   wind:         { lib: 'mci', glyph: 'weather-windy' },
 };

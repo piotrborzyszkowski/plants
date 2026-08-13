@@ -23,6 +23,7 @@ import React, {
 } from 'react';
 import * as LocationRepo from '../storage/locationRepository';
 import { resolveLocation, saveConditionsForKind } from '../services/locations';
+import { onRemoteApplied } from '../sync/syncEngine';
 import type { AreaRef, LocationNotes } from '../services/locations';
 import type { Location, LocationKind } from '../models';
 import type { LocalConditions } from '../api';
@@ -90,6 +91,17 @@ export const ConditionsProvider: React.FC<{ children: React.ReactNode }> = ({
       cancelled = true;
     };
   }, [load]);
+
+  // `load()` never toggles `isLoading` past the initial mount above, so
+  // re-running it here for a pulled `location` change is already the
+  // silent refresh a background sync needs — no spinner flash.
+  useEffect(
+    () =>
+      onRemoteApplied((types) => {
+        if (types.includes('location')) void load();
+      }),
+    [load],
+  );
 
   const locationFor = useCallback(
     (kind: LocationKind) => locations.find((l) => l.kind === kind) ?? null,

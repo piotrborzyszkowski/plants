@@ -22,6 +22,7 @@ import type {
 } from '../models';
 import * as ReminderService from '../services/reminderService';
 import * as NotificationService from '../services/notificationService';
+import { onRemoteApplied } from '../sync/syncEngine';
 
 // ──────────────────────── Context shape ──────────────────────────
 
@@ -83,22 +84,37 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
+  const loadOccurrencesAndReminders = useCallback(async () => {
+    const { occurrences, reminders: rems } =
+      await ReminderService.fetchUpcomingOccurrences(PAGE_SIZE);
+    setUpcomingOccurrences(occurrences);
+    setReminders(rems);
+    setCursor(occurrences[occurrences.length - 1]?.date);
+    setHasMore(occurrences.length === PAGE_SIZE);
+    await refreshNotifications();
+  }, [refreshNotifications]);
+
   const loadInitial = useCallback(async () => {
     setLoading(true);
     try {
-      const { occurrences, reminders: rems } =
-        await ReminderService.fetchUpcomingOccurrences(PAGE_SIZE);
-      setUpcomingOccurrences(occurrences);
-      setReminders(rems);
-      setCursor(occurrences[occurrences.length - 1]?.date);
-      setHasMore(occurrences.length === PAGE_SIZE);
-      await refreshNotifications();
+      await loadOccurrencesAndReminders();
     } catch (err) {
       console.error('[Reminders] Failed to load:', err);
     } finally {
       setLoading(false);
     }
-  }, [refreshNotifications]);
+  }, [loadOccurrencesAndReminders]);
+
+  // Same read as `loadInitial`, but for a background sync pulling in a
+  // reminder from another device — never toggles `loading`, or every
+  // screen would flash a spinner each time a sync happened to run.
+  const refreshSilently = useCallback(async () => {
+    try {
+      await loadOccurrencesAndReminders();
+    } catch (err) {
+      console.error('[Reminders] Failed to refresh after a remote sync:', err);
+    }
+  }, [loadOccurrencesAndReminders]);
 
   useEffect(() => {
     loadInitial();
@@ -114,6 +130,16 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     return () => sub.remove();
   }, [loadInitial]);
+
+  // A pulled reminder must actually get scheduled locally, or a reminder
+  // created on another device silently never fires here.
+  useEffect(
+    () =>
+      onRemoteApplied((types) => {
+        if (types.includes('reminder')) void refreshSilently();
+      }),
+    [refreshSilently],
+  );
 
   const loadMore = useCallback(async () => {
     if (!hasMore) return;

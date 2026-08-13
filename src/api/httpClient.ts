@@ -74,7 +74,7 @@ async function requestOnce<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as
-    | (T & { error?: string; used?: number; limit?: number; required?: string })
+    | (T & { error?: string; code?: string; used?: number; limit?: number; required?: string })
     | null;
 
   if (!response.ok) {
@@ -84,6 +84,7 @@ async function requestOnce<T>(
       {
         used: payload?.used,
         limit: payload?.limit,
+        code: payload?.code,
         required: payload?.required,
       },
     );

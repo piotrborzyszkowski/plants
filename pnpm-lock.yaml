@@ -47,6 +47,9 @@ importers:
       expo-image-picker:
         specifier: ~55.0.19
         version: 55.0.19(expo@55.0.19)
+      expo-network:
+        specifier: ~55.0.16
+        version: 55.0.16(expo@55.0.19)(react@19.2.0)
       expo-notifications:
         specifier: ~55.0.22
         version: 55.0.22(expo@55.0.19)(react-native@0.83.6(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
@@ -1811,6 +1814,12 @@ packages:
     peerDependenciesMeta:
       react-native-worklets:
         optional: true
+
+  expo-network@55.0.16:
+    resolution: {integrity: sha512-aqn9RvTjV51DkllBFLSh9etqnmmGi2KA3Pl3eeBEDxUqgtMVdZb0MW4WQhOF9fqHsxozq9rEKdfQr1bXvmohXw==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
 
   expo-notifications@55.0.22:
     resolution: {integrity: sha512-Rwvsp/lAEXfDYBxkQZpaLF9ZB25cJ/yfHhD/ESclbPesN0nbQBZ/5rGb1xS/saANtkStbEGfDlA80uHh2zEpsA==}
@@ -5723,6 +5732,11 @@ snapshots:
       invariant: 2.2.4
       react: 19.2.0
       react-native: 0.83.6(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.2.0)
+
+  expo-network@55.0.16(expo@55.0.19)(react@19.2.0):
+    dependencies:
+      expo: 55.0.19(@babel/core@7.29.0)(@expo/dom-webview@55.0.3)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.6(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      react: 19.2.0
 
   expo-notifications@55.0.22(expo@55.0.19)(react-native@0.83.6(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)(typescript@5.9.3):
     dependencies:

@@ -63,5 +63,11 @@ describe('ApiError', () => {
       // Still status 0, but callers must not silently retry a timeout.
       expect(error.isRetryable).toBe(true);
     });
+
+    it('treats status 0 without a timeout as offline, but not a timeout itself', () => {
+      expect(new ApiError(0, 'network request failed').isOffline).toBe(true);
+      expect(new ApiError(0, 'timed out', { isTimeout: true }).isOffline).toBe(false);
+      expect(new ApiError(500, 'server error').isOffline).toBe(false);
+    });
   });
 });

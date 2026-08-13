@@ -14,9 +14,18 @@ import type {
 } from '../models';
 import { getItem, setItem } from './asyncStorageClient';
 import { ensureCurrentSchema } from './schemaVersion';
+import * as SyncJournal from './syncJournal';
+import { emitLocalWrite } from '../sync/localWriteBus';
 
 const REMINDERS_KEY = 'reminders';
 const OCCURRENCES_KEY = 'reminder_occurrences';
+const SYNC_TYPE = 'reminder';
+
+// Occurrences (done/skipped status, snoozes) are not synced in v1 — each
+// device generates its own occurrence ids for the same dates, so pushing
+// them as-is would duplicate every occurrence once per device. See
+// docs/SYNC_PLAN.md §2.2 for the deterministic-id design planned for a
+// later phase. Only `Reminder` rows themselves are tracked here.
 
 // ──────────────────────── Helpers ────────────────────────────────
 
@@ -66,9 +75,11 @@ export async function createReminder(input: CreateReminderInput): Promise<Remind
     createdAt: now,
     updatedAt: now,
   };
+  await SyncJournal.markDirty(SYNC_TYPE, reminder.id);
   const all = await readReminders();
   all.push(reminder);
   await writeReminders(all);
+  emitLocalWrite('reminder');
   return reminder;
 }
 
@@ -89,8 +100,14 @@ export async function createReminders(
     createdAt: now,
     updatedAt: now,
   }));
+  // Sequential, not Promise.all: markDirty does a read-increment-write on
+  // the shared dirtySeq counter, and concurrent calls would race on it.
+  for (const r of reminders) {
+    await SyncJournal.markDirty(SYNC_TYPE, r.id);
+  }
   const all = await readReminders();
   await writeReminders([...all, ...reminders]);
+  emitLocalWrite('reminder');
   return reminders;
 }
 
@@ -106,8 +123,10 @@ export async function updateReminder(
     ...changes,
     updatedAt: new Date().toISOString(),
   };
+  await SyncJournal.markDirty(SYNC_TYPE, id);
   all[idx] = updated;
   await writeReminders(all);
+  emitLocalWrite('reminder');
   return updated;
 }
 
@@ -115,11 +134,35 @@ export async function deleteReminder(id: string): Promise<boolean> {
   const all = await readReminders();
   const filtered = all.filter((r) => r.id !== id);
   if (filtered.length === all.length) return false;
+  await SyncJournal.markDeleted(SYNC_TYPE, id);
   await writeReminders(filtered);
+  emitLocalWrite('reminder');
   // also remove associated occurrences
   const occs = await readOccurrences();
   await writeOccurrences(occs.filter((o) => o.reminder_id !== id));
   return true;
+}
+
+// ──────────────────────── Sync ────────────────────────────────────
+
+/**
+ * Apply pulled changes from the server, bypassing the dirty-tracking
+ * above. Used only by the sync engine — see `areaRepository.applyRemoteAreas`
+ * for why the public mutators must not be reused here.
+ */
+export async function applyRemoteReminders(
+  changes: Array<{ id: string; deleted: boolean; data?: Reminder }>,
+): Promise<void> {
+  const all = await readReminders();
+  const byId = new Map(all.map((r) => [r.id, r] as const));
+  for (const change of changes) {
+    if (change.deleted) {
+      byId.delete(change.id);
+    } else if (change.data) {
+      byId.set(change.id, change.data);
+    }
+  }
+  await writeReminders(Array.from(byId.values()));
 }
 
 // ──────────────────────── Occurrences ────────────────────────────

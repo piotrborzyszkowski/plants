@@ -38,6 +38,16 @@ const DOMAIN_KEYS = [
   // value cannot linger unread.
   'conditions/local',
   'ai/profileCache',
+  // Sync's watermark and dirty set describe the domain data above, so
+  // they must be dropped in the same sweep. Otherwise a device believes
+  // it already holds entities it just deleted and never re-downloads
+  // them — the watermark survives, the rows it describes do not. Losing
+  // these keys simply forces a full re-seed on the next sync, which is
+  // the correct (if wasteful) recovery.
+  'sync/meta',
+  'sync/entities',
+  'sync/blobs',
+  'sync/serverState',
 ];
 
 let inFlight: Promise<void> | null = null;
