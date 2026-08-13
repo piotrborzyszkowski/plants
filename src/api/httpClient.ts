@@ -56,9 +56,14 @@ async function requestOnce<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const url = `${apiConfig.baseUrl}${path}`;
+  if (__DEV__) {
+    console.log(`[api] ${method} ${url}`, { hasAuth: Boolean(headers.Authorization) });
+  }
+
   let response: Response;
   try {
-    response = await fetch(`${apiConfig.baseUrl}${path}`, {
+    response = await fetch(url, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -66,11 +71,17 @@ async function requestOnce<T>(
     });
   } catch (err) {
     if (controller.signal.aborted) {
+      if (__DEV__) console.warn(`[api] ${method} ${url} timed out after ${timeoutMs}ms`);
       throw new ApiError(0, `Request timed out after ${timeoutMs} ms`, { isTimeout: true });
     }
+    if (__DEV__) console.error(`[api] ${method} ${url} failed:`, err);
     throw new ApiError(0, `Network request failed: ${String(err)}`);
   } finally {
     clearTimeout(timer);
+  }
+
+  if (__DEV__) {
+    console.log(`[api] ${method} ${url} -> ${response.status}`);
   }
 
   const payload = (await response.json().catch(() => null)) as

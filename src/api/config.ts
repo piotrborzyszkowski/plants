@@ -95,3 +95,14 @@ export const apiConfig: ApiConfig = {
   locale: env.EXPO_PUBLIC_API_LOCALE ?? 'en',
   devBearerToken: (__DEV__ && env.EXPO_PUBLIC_DEV_BEARER_TOKEN) || null,
 };
+
+if (__DEV__) {
+  console.log('[api/config] resolved apiConfig:', {
+    baseUrl: apiConfig.baseUrl,
+    rawEnvBaseUrl: env.EXPO_PUBLIC_API_BASE_URL,
+    hostUri: Constants.expoConfig?.hostUri,
+    cognitoUserPoolId: apiConfig.cognito.userPoolId || '(empty — falls back to simulated local accounts)',
+    cognitoClientId: apiConfig.cognito.clientId || '(empty — falls back to simulated local accounts)',
+    hasDevBearerToken: Boolean(apiConfig.devBearerToken),
+  });
+}
