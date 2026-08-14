@@ -11,8 +11,14 @@
  * the v2 contract and therefore has its own base URL. See `.env.example`.
  */
 
-const env: Record<string, string | undefined> =
-  typeof process !== 'undefined' && process.env ? process.env : {};
+/**
+ * Written out in full so babel-preset-expo can substitute the value at
+ * build time — an aliased or computed `process.env` read is left alone
+ * and comes back `undefined` in a release bundle. See `src/api/config.ts`.
+ */
+const env = {
+  EXPO_PUBLIC_BILLING_API_BASE_URL: process.env.EXPO_PUBLIC_BILLING_API_BASE_URL,
+};
 
 function stripTrailingSlash(url: string): string {
   return url.endsWith('/') ? url.slice(0, -1) : url;

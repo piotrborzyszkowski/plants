@@ -17,8 +17,26 @@
 
 import Constants from 'expo-constants';
 
-const env: Record<string, string | undefined> =
-  typeof process !== 'undefined' && process.env ? process.env : {};
+/**
+ * `EXPO_PUBLIC_*` values are substituted by babel-preset-expo while the
+ * bundle is built, and only where `process.env.EXPO_PUBLIC_NAME` is
+ * written out verbatim. Aliasing `process.env` to a variable,
+ * destructuring it, or indexing it with a computed key leaves the read
+ * untouched — it then runs against the empty `process.env` of a release
+ * bundle and every value comes back `undefined`, even though the build
+ * had the variables set. Spell each name out in full here; the rest of
+ * the module reads them off this object.
+ */
+const env = {
+  EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL,
+  EXPO_PUBLIC_COGNITO_REGION: process.env.EXPO_PUBLIC_COGNITO_REGION,
+  EXPO_PUBLIC_COGNITO_USER_POOL_ID: process.env.EXPO_PUBLIC_COGNITO_USER_POOL_ID,
+  EXPO_PUBLIC_COGNITO_CLIENT_ID: process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID,
+  EXPO_PUBLIC_API_TIMEOUT_DEFAULT_MS: process.env.EXPO_PUBLIC_API_TIMEOUT_DEFAULT_MS,
+  EXPO_PUBLIC_API_TIMEOUT_MS: process.env.EXPO_PUBLIC_API_TIMEOUT_MS,
+  EXPO_PUBLIC_API_LOCALE: process.env.EXPO_PUBLIC_API_LOCALE,
+  EXPO_PUBLIC_DEV_BEARER_TOKEN: process.env.EXPO_PUBLIC_DEV_BEARER_TOKEN,
+};
 
 export interface CognitoConfig {
   /** AWS region of the user pool, e.g. "us-east-1". */
