@@ -1,14 +1,16 @@
 /**
  * Environment Configuration
  *
- * The app always talks to the real backend as configured — there is no
- * simulated or on-device dummy mode to fall back to. The Plants v2 API
- * (identification, suggestions, profiles, care plans, CRUD) is
+ * The app always talks to the real backend as configured. The Plants v2
+ * API (identification, suggestions, profiles, care plans, CRUD) is
  * configured in `src/api/config.ts`; accounts live in the Cognito user
- * pool that API verifies tokens against.
+ * pool that API verifies tokens against. Neither has a simulated mode.
  *
  * This module holds the *other* backend — billing — which is not part of
- * the v2 contract and therefore has its own base URL. See `.env.example`.
+ * the v2 contract and therefore has its own base URL. Billing is the one
+ * exception to the no-dummy-mode rule: it can be served by an on-device
+ * fake in dev (`mockBilling` below), because the real service is not
+ * something a developer can stand up locally. See `.env.example`.
  */
 
 const env: Record<string, string | undefined> =
@@ -16,6 +18,19 @@ const env: Record<string, string | undefined> =
 
 function stripTrailingSlash(url: string): string {
   return url.endsWith('/') ? url.slice(0, -1) : url;
+}
+
+const billingBaseUrl = stripTrailingSlash(
+  env.EXPO_PUBLIC_BILLING_API_BASE_URL ?? '',
+);
+
+/** Guarded like `process` above — this module is imported outside RN too. */
+const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+
+function envFlag(name: string, fallback: boolean): boolean {
+  const value = env[name];
+  if (value === undefined || value === '') return fallback;
+  return value === 'true' || value === '1';
 }
 
 export const environment = {
@@ -37,13 +52,27 @@ export const environment = {
    * `baseUrl` comes from EXPO_PUBLIC_BILLING_API_BASE_URL and is empty
    * until a build sets it — `services/apiClient` then fails the call with
    * a clear "not configured" error rather than posting to a placeholder
-   * host. Server-side, entitlement itself is owned by the Plants API
+   * host, unless `mockBilling` diverted the call first.
+   * Server-side, entitlement itself is owned by the Plants API
    * (RevenueCat webhooks → `requireEntitlement`), which answers 403 on
    * premium routes; the API client turns that into the global
    * entitlement-required handler.
    */
   api: {
-    baseUrl: stripTrailingSlash(env.EXPO_PUBLIC_BILLING_API_BASE_URL ?? ''),
+    baseUrl: billingBaseUrl,
+
+    /**
+     * Serve billing from the on-device fake (`services/subscriptionApiMock`)
+     * instead of `baseUrl`.
+     *
+     * Defaults to on in dev builds that have no billing base URL — the
+     * subscribe/cancel flows are then walkable before the real service
+     * exists. It stays *off* in production whatever the base URL, so a
+     * release build that forgot the variable still fails loudly rather
+     * than handing out free simulated subscriptions. Set
+     * EXPO_PUBLIC_BILLING_MOCK explicitly to override either way.
+     */
+    mockBilling: envFlag('EXPO_PUBLIC_BILLING_MOCK', isDev && !billingBaseUrl),
 
     billing: {
       subscription: '/v1/billing/subscription',
