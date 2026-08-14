@@ -2,10 +2,11 @@
  * Subscription API — Plantera Premium billing.
  *
  * Every call goes to the billing service at `environment.api.baseUrl`
- * (EXPO_PUBLIC_BILLING_API_BASE_URL). There is no simulated mode: with
- * no base URL configured these calls fail with a "not configured"
- * ApiError rather than inventing a subscription the server has never
- * heard of.
+ * (EXPO_PUBLIC_BILLING_API_BASE_URL) — or, when `mockBilling` is on, to
+ * the on-device fake in `./subscriptionApiMock`, which is the default in
+ * dev builds with no base URL configured. Outside that case an unset
+ * base URL still fails with a "not configured" ApiError rather than
+ * inventing a subscription the server has never heard of.
  *
  * The assumed contract:
  *
@@ -23,6 +24,7 @@
 
 import { environment } from '../config';
 import { apiFetch } from './apiClient';
+import * as mock from './subscriptionApiMock';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -84,11 +86,13 @@ export const PLAN_INFO: Record<SubscriptionPlan, PlanInfo> = {
 
 /** Fetch the current user's subscription, or `null` when none. */
 export async function getSubscription(): Promise<Subscription | null> {
+  if (environment.api.mockBilling) return mock.getSubscription();
   return apiFetch<Subscription | null>(environment.api.billing.subscription);
 }
 
 /** Start a subscription on the given plan (or switch plans). */
 export async function subscribe(plan: SubscriptionPlan): Promise<Subscription> {
+  if (environment.api.mockBilling) return mock.subscribe(plan);
   return apiFetch<Subscription>(environment.api.billing.subscribe, {
     method: 'POST',
     body: { plan },
@@ -100,6 +104,7 @@ export async function subscribe(plan: SubscriptionPlan): Promise<Subscription> {
  * period (the returned subscription carries status `canceled`).
  */
 export async function cancelSubscription(): Promise<Subscription> {
+  if (environment.api.mockBilling) return mock.cancelSubscription();
   return apiFetch<Subscription>(environment.api.billing.cancel, {
     method: 'POST',
   });

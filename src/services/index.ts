@@ -69,6 +69,7 @@ export * from './notificationService';
 
 export { apiFetch, setAuthToken, getAuthToken, setAuthTokenProvider, setOnUnauthorized, setOnEntitlementRequired, ApiError } from './apiClient';
 export * as subscriptionApi from './subscriptionApi';
+export { resetMockBilling } from './subscriptionApiMock';
 export { PLAN_INFO, isEntitled } from './subscriptionApi';
 export type { Subscription, SubscriptionPlan, PlanInfo } from './subscriptionApi';
 
