@@ -1,0 +1,47 @@
+# Queues an EAS Android build and exits immediately (--no-wait); the build
+# result is tracked on expo.dev, not here.
+#
+# Requires repository secret EXPO_TOKEN (Expo access token from
+# https://expo.dev/accounts/[account]/settings/access-tokens).
+name: EAS Build (Android preview)
+
+on:
+  workflow_dispatch:
+  # Enable this later to build on every merge to master:
+  # push:
+  #   branches: [master]
+
+concurrency:
+  group: eas-android-preview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Queue Android preview build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Queue build
+        run: eas build --platform android --profile preview --non-interactive --no-wait
