@@ -2,9 +2,8 @@
  * Sync feature flags, read from Expo public env vars (see `.env.example`).
  *
  * Kept separate from `src/api/config.ts` (transport config shared with every
- * API call) and `src/config/environment.ts` (the legacy Alpha1 placeholder
- * backend flags) — sync is neither of those, and mixing it into either
- * would make it harder to find.
+ * API call) and `src/config/environment.ts` (billing) — sync is neither of
+ * those, and mixing it into either would make it harder to find.
  */
 
 const env: Record<string, string | undefined> =

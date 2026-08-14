@@ -1,24 +1,21 @@
 /**
  * Environment Configuration
  *
- * The default build is the local-only Alpha1 configuration: no backend,
- * no network calls for plant analysis or storage — all data lives
- * on-device.
+ * The app always talks to the real backend as configured — there is no
+ * simulated or on-device dummy mode to fall back to. The Plants v2 API
+ * (identification, suggestions, profiles, care plans, CRUD) is
+ * configured in `src/api/config.ts`; accounts live in the Cognito user
+ * pool that API verifies tokens against.
  *
- * Individual backend features can be switched on per build via Expo
- * public environment variables (see `.env.example`). Setting
- * `EXPO_PUBLIC_AI_ANALYSIS=true` routes plant identification /
- * suggestions through the real Plants AI API (configured in
- * `src/api/config.ts`) instead of the on-device dummy data.
+ * This module holds the *other* backend — billing — which is not part of
+ * the v2 contract and therefore has its own base URL. See `.env.example`.
  */
 
 const env: Record<string, string | undefined> =
   typeof process !== 'undefined' && process.env ? process.env : {};
 
-function envFlag(name: string, fallback: boolean): boolean {
-  const value = env[name];
-  if (value === undefined) return fallback;
-  return value === 'true' || value === '1';
+function stripTrailingSlash(url: string): string {
+  return url.endsWith('/') ? url.slice(0, -1) : url;
 }
 
 export const environment = {
@@ -26,46 +23,28 @@ export const environment = {
   phase: 'alpha1' as const,
 
   /** Human-readable label */
-  label: 'Plantera — Local Only',
+  label: 'Plantera',
 
   /** App version */
   version: '0.1.0',
 
-  /** Backend / AI flags — all disabled by default for Alpha1 */
-  features: {
-    backendSync: false,
-    /** When true, AI suggestions come from the Plants API (`src/api`). */
-    aiAnalysis: envFlag('EXPO_PUBLIC_AI_ANALYSIS', false),
-    cloudStorage: false,
-    remoteNotifications: false,
-  },
-
-  /** Data storage mode */
+  /** Data storage mode: records live on-device and sync via `/v2/sync`. */
   storageMode: 'local' as const,
 
   /**
-   * Backend API configuration.
+   * Billing API configuration.
    *
-   * ─── PLACEHOLDERS ───────────────────────────────────────────────
-   * The backend endpoints are TBD. `baseUrl` and the paths below are
-   * placeholders — swap them for the real values once the backend
-   * contract is finalised. No other code changes should be needed:
-   * everything goes through `services/apiClient.ts`.
-   * ─────────────────────────────────────────────────────────────────
+   * `baseUrl` comes from EXPO_PUBLIC_BILLING_API_BASE_URL and is empty
+   * until a build sets it — `services/apiClient` then fails the call with
+   * a clear "not configured" error rather than posting to a placeholder
+   * host. Server-side, entitlement itself is owned by the Plants API
+   * (RevenueCat webhooks → `requireEntitlement`), which answers 403 on
+   * premium routes; the API client turns that into the global
+   * entitlement-required handler.
    */
   api: {
-    /** TODO(backend): replace with the real API base URL. */
-    baseUrl: 'https://api.plantera.example',
+    baseUrl: stripTrailingSlash(env.EXPO_PUBLIC_BILLING_API_BASE_URL ?? ''),
 
-    /** TODO(backend): replace with the real auth endpoint paths. */
-    auth: {
-      register: '/v1/auth/register',
-      login: '/v1/auth/login',
-      logout: '/v1/auth/logout',
-      me: '/v1/auth/me',
-    },
-
-    /** TODO(backend): replace with the real billing endpoint paths. */
     billing: {
       subscription: '/v1/billing/subscription',
       subscribe: '/v1/billing/subscribe',

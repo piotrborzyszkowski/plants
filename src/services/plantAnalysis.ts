@@ -12,7 +12,6 @@
  * worth checking against what the photo shows.
  */
 
-import { environment } from '../config';
 import { identifyPlant, photoUriToPayload } from '../api';
 import type { CandidateSummary, IdentifyOutcome, LocalConditions } from '../api';
 import type { Area, Plant } from '../models';
@@ -106,10 +105,6 @@ export async function analyzePlant({
   area,
   conditions,
 }: AnalyzeArgs): Promise<PlantAnalysis> {
-  if (!environment.features.aiAnalysis) {
-    return dummyAnalysis(plant);
-  }
-
   const photo = photoUri ? await photoUriToPayload(photoUri) : null;
 
   const response = await identifyPlant({
@@ -137,23 +132,6 @@ export async function analyzePlant({
     candidate,
     identityAgrees,
     observations,
-    suggestions: suggestionsFromProfile(plant),
-  };
-}
-
-// ── Dummy (Alpha1) ─────────────────────────────────────────────────
-
-function dummyAnalysis(plant: Plant): PlantAnalysis {
-  const name = plant.identity?.commonName ?? plant.name ?? 'This plant';
-  return {
-    outcome: 'identified',
-    guidance: null,
-    candidate: null,
-    identityAgrees: true,
-    observations: [
-      `Leaf colour looks healthy — ${name} shows consistent green pigmentation.`,
-      'Growth pattern looks normal for its type.',
-    ],
     suggestions: suggestionsFromProfile(plant),
   };
 }

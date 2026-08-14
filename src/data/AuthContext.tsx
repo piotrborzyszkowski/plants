@@ -9,21 +9,17 @@
  *  - signs the user out automatically when the backend rejects the
  *    token (401 via the API client's unauthorized handler).
  *
- * ── Two backends, one session ─────────────────────────────────────
- * When the build has Cognito configured (EXPO_PUBLIC_COGNITO_CLIENT_ID,
- * see `.env.example`) this context drives the real thing through
- * `src/api/auth.ts`: accounts live in the Cognito user pool that the
- * plants v2 API verifies tokens against, so signing in here is what
- * makes AI calls work.
- *
- * Without that config the app stays in local-only Alpha1 mode and the
- * simulated backend in `services/authApi.ts` keeps the flow usable
- * end-to-end (no network, no real account).
+ * ── One backend ───────────────────────────────────────────────────
+ * Accounts are real, always: they live in the AWS Cognito user pool the
+ * plants v2 API verifies tokens against, driven through `src/api/auth.ts`
+ * and configured by EXPO_PUBLIC_COGNITO_* (see `.env.example`). There is
+ * no simulated account mode — a build without that config cannot sign
+ * in, and says so.
  *
  * The two API clients get the token by different routes: `src/api`
- * pulls it from `auth.getAccessToken()` itself, while the older
- * `services/apiClient` is handed the same function as a token provider,
- * so both always send a currently-valid (auto-refreshed) token.
+ * pulls it from `auth.getAccessToken()` itself, while the billing
+ * client in `services/apiClient` is handed the same function as a token
+ * provider, so both always send a currently-valid (auto-refreshed) token.
  *
  * Accounts are optional for general (local) use of the app; screens
  * that perform API-backed operations gate themselves with <AuthGate>.
@@ -39,24 +35,10 @@ import React, {
 } from 'react';
 import * as api from '../api';
 import { ApiError } from '../api';
-import * as AuthApi from '../services/authApi';
-import {
-  setAuthToken,
-  setAuthTokenProvider,
-  setOnUnauthorized,
-} from '../services/apiClient';
-import * as AuthRepo from '../storage/authRepository';
-import type { AuthUser } from '../services/authApi';
+import { setAuthTokenProvider, setOnUnauthorized } from '../services/apiClient';
 
-/**
- * True when this build talks to a real Cognito user pool.
- *
- * Read at the point of use rather than captured at module load: the
- * answer comes from build-time config and cannot change at runtime, but
- * a module-load constant bakes it in at import time, which makes the
- * choice invisible to anything that loads this module early.
- */
-const useCognito = (): boolean => api.isCognitoConfigured();
+/** The signed-in user, as read from the Cognito ID token's claims. */
+export type AuthUser = api.AuthIdentity;
 
 /**
  * Stand-in user for the dev-bearer-token escape hatch
@@ -182,31 +164,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
 
     const restore = async (): Promise<void> => {
-      if (useCognito()) {
-        // The token provider must be in place before anything can call
-        // the API, sign-in or not — `getAccessToken` simply answers
-        // `null` while signed out.
-        setAuthTokenProvider(api.getAccessToken);
-        const signedIn = await api.isSignedIn();
-        if (cancelled) return;
-        if (!signedIn) {
-          setStatus('signedOut');
-          return;
-        }
-        setUser((await api.getIdentity()) ?? DEV_TOKEN_USER);
-        setStatus('signedIn');
+      // The token provider must be in place before anything can call
+      // the API, sign-in or not — `getAccessToken` simply answers
+      // `null` while signed out.
+      setAuthTokenProvider(api.getAccessToken);
+      const signedIn = await api.isSignedIn();
+      if (cancelled) return;
+      if (!signedIn) {
+        setStatus('signedOut');
         return;
       }
-
-      const session = await AuthRepo.getStoredSession();
-      if (cancelled) return;
-      if (session) {
-        setAuthToken(session.token);
-        setUser(session.user);
-        setStatus('signedIn');
-      } else {
-        setStatus('signedOut');
-      }
+      setUser((await api.getIdentity()) ?? DEV_TOKEN_USER);
+      setStatus('signedIn');
     };
 
     restore().catch(() => {
@@ -225,10 +194,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setStatus('signedOut');
     setPendingConfirmation(null);
-    if (!useCognito()) {
-      setAuthToken(null);
-      await AuthRepo.clearSession();
-    }
   }, []);
 
   // Expired / revoked token → drop the session so gated UI re-prompts.
@@ -245,21 +210,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(identity ?? DEV_TOKEN_USER);
     setStatus('signedIn');
     setPendingConfirmation(null);
-  }, []);
-
-  const applySimulatedSession = useCallback(async (session: AuthApi.AuthSession) => {
-    // Persist first: only flip to signed-in once the session is on disk, so
-    // we never report "signed in" with nothing to restore on next launch.
-    try {
-      await AuthRepo.saveSession(session);
-    } catch (error) {
-      throw new Error(
-        "Couldn't save your session on this device. Please try again.",
-      );
-    }
-    setAuthToken(session.token);
-    setUser(session.user);
-    setStatus('signedIn');
   }, []);
 
   // ── Actions ──
@@ -298,11 +248,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      if (!useCognito()) {
-        await applySimulatedSession(await AuthApi.login({ email, password }));
-        return;
-      }
-
       try {
         applyCognitoSession(await api.signIn(email, password));
       } catch (error) {
@@ -317,16 +262,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw error;
       }
     },
-    [applyCognitoSession, applySimulatedSession, resumeConfirmation],
+    [applyCognitoSession, resumeConfirmation],
   );
 
   const signUp = useCallback(
     async (email: string, password: string, name?: string) => {
-      if (!useCognito()) {
-        await applySimulatedSession(await AuthApi.register({ email, password, name }));
-        return;
-      }
-
       const result = await api.signUp(email, password, name);
       if (result.userConfirmed) {
         // Pool auto-confirms — no code to enter.
@@ -339,7 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         destination: result.codeDeliveredTo,
       });
     },
-    [applyCognitoSession, applySimulatedSession],
+    [applyCognitoSession],
   );
 
   const confirmSignUp = useCallback(
@@ -417,11 +357,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = useCallback(async () => {
     // Best-effort server-side invalidation; local state clears regardless.
-    if (useCognito()) {
-      await api.signOut().catch(() => undefined);
-    } else {
-      await AuthApi.logout();
-    }
+    await api.signOut().catch(() => undefined);
     await clearLocalSession();
   }, [clearLocalSession]);
 

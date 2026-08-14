@@ -4,11 +4,6 @@ jest.mock('../../api', () => ({
   generateCarePlan: jest.fn(),
 }));
 
-jest.mock('../../config', () => ({
-  __esModule: true,
-  environment: { features: { aiAnalysis: true } },
-}));
-
 import {
   buildCarePlan,
   buildEstablishmentReminder,

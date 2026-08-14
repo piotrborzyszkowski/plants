@@ -24,7 +24,6 @@ import {
 import type { PlantAnalysis } from '../services';
 import { describeSuggestionError, usePhotoPicker } from '../hooks';
 import { persistPhoto } from '../storage';
-import { environment } from '../config';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Analysis'>;
@@ -54,7 +53,7 @@ const usePermissions = useCameraPermissionsHook ?? noOpPermissionHook;
 
 type FlowState = 'camera' | 'preview' | 'processing' | 'results';
 
-// ── Mock analysis types ──────────────────────────────────────────
+// ── Analysis types ───────────────────────────────────────────────
 
 interface AnalysisResult {
   observations: string[];
@@ -69,7 +68,7 @@ interface AnalysisState {
   suggestedNotes: string;
 }
 
-// ── Mock data generator ──────────────────────────────────────────
+// ── Result assembly ──────────────────────────────────────────────
 
 /**
  * What to store from a check: the notes line, and the care fields the
@@ -131,7 +130,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
   const conditions = conditionsForArea(area);
   const photoPicker = usePhotoPicker();
 
-  /** Result of the real call; the mock fills it when AI is off. */
+  /** What the identify call produced, ready for the results screen. */
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [aiResult, setAiResult] = useState<PlantAnalysis | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -288,7 +287,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const { isAuthenticated } = useAuth();
   const { isSubscribed } = useSubscription();
-  const needsAccount = environment.features.aiAnalysis && !(isAuthenticated && isSubscribed);
+  const needsAccount = !(isAuthenticated && isSubscribed);
 
   // ── Loading state ──
 
@@ -890,9 +889,7 @@ export const AnalysisScreen: React.FC<Props> = ({ navigation, route }) => {
               { color: colors.textSecondary, textAlign: 'center' },
             ]}
           >
-            {environment.features.aiAnalysis
-              ? 'Checked against your photo • Uses 1 AI check'
-              : 'Local-only analysis • No AI or backend calls'}
+            Checked against your photo • Uses 1 AI check
           </Text>
         </View>
 

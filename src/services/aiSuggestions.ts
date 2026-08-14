@@ -2,10 +2,8 @@
  * AI plant candidates — identification ("have" mode) and recommendations
  * ("want" mode), against contract v4.
  *
- * Two backends, selected by `environment.features.aiAnalysis`:
- * - **off** (Alpha1 default): on-device dummy data, no network calls;
- * - **on**: the Plants AI API — "have" calls POST /v2/ai/identify,
- *   "want" calls POST /v2/ai/suggest.
+ * Both modes go to the Plants AI API: "have" calls POST /v2/ai/identify,
+ * "want" calls POST /v2/ai/suggest.
  *
  * ── The two-phase shape ───────────────────────────────────────────
  * These endpoints return *lean* candidates: what a card draws and what a
@@ -18,7 +16,6 @@
  * and `guidance` says what would help, both under HTTP 200.
  */
 
-import { environment } from '../config';
 import { identifyPlant, photoUriToPayload, suggestPlantsForArea } from '../api';
 import type {
   CandidateSummary,
@@ -51,204 +48,6 @@ export interface CandidateResult {
 export function isEmptyOutcome(outcome: CandidateResult['outcome']): boolean {
   return outcome !== 'identified' && outcome !== 'ok';
 }
-
-// ── Simulated network delay (dummy backend only) ──────────────────
-
-const SIMULATED_DELAY_MS = 600;
-
-// ── Dummy data (Alpha1, v4-shaped) ────────────────────────────────
-
-/**
- * Shaped exactly like a real response so local-only builds exercise the
- * same rendering paths — including the null-heavy cases that are easiest
- * to get wrong: `hardiness: null` on an indoor plant, and `certainty`
- * versus `match` depending on which endpoint answered.
- */
-function dummyCandidate(overrides: Partial<CandidateSummary> = {}): CandidateSummary {
-  return {
-    identity: {
-      commonName: 'Monstera',
-      alsoKnownAs: ['Swiss cheese plant'],
-      botanicalName: 'Monstera deliciosa',
-      genus: 'Monstera',
-      family: 'Araceae',
-      cultivar: null,
-    },
-    certainty: null,
-    match: null,
-    headline: 'Big glossy leaves that split as the plant matures.',
-    difficulty: 'Easy',
-    plantType: 'climber',
-    lifecycle: 'perennial',
-    foliageRetention: 'evergreen',
-    growthRate: 'moderate',
-    spreadHabit: 'clumping',
-    size: {
-      matureHeightCm: { min: 100, max: 300 },
-      matureSpreadCm: { min: 80, max: 200 },
-      spreadIndefinite: false,
-      yearsToMature: 5,
-      supportRequired: true,
-      plantingSpacingCm: null,
-    },
-    sun: {
-      outdoor: null,
-      indoor: 'bright_indirect',
-      minDirectHours: 0,
-      maxDirectHours: 2,
-      toleratesMiddaySun: false,
-      note: null,
-    },
-    soil: {
-      texturesTolerated: ['loam', 'peaty'],
-      drainageTolerated: ['free_draining', 'average'],
-      phTolerated: ['acidic', 'neutral'],
-      phPreferred: 'neutral',
-    },
-    wateringNeed: 'moderate',
-    safety: {
-      toxicToCats: true,
-      toxicToDogs: true,
-      toxicToHumans: true,
-      thorny: false,
-      notes: 'Sap irritates mouth and skin if chewed.',
-    },
-    // Indoor: hardiness does not apply. Null means unknown, and the UI
-    // must show nothing rather than "not hardy".
-    hardiness: null,
-    potSuitable: true,
-    disambiguation: null,
-    ...overrides,
-  };
-}
-
-const DUMMY_IDENTIFY: CandidateSummary[] = [
-  dummyCandidate({
-    certainty: { score: 92, band: 'very_high' },
-    disambiguation: 'A close-up of a mature leaf would confirm the splitting.',
-  }),
-  dummyCandidate({
-    identity: {
-      commonName: 'Philodendron Birkin',
-      alsoKnownAs: [],
-      botanicalName: 'Philodendron hybrid',
-      genus: 'Philodendron',
-      family: 'Araceae',
-      cultivar: "'Birkin'",
-    },
-    certainty: { score: 71, band: 'high' },
-    headline: 'Compact aroid with fine white pinstripes on every leaf.',
-    size: {
-      matureHeightCm: { min: 30, max: 60 },
-      matureSpreadCm: { min: 30, max: 50 },
-      spreadIndefinite: false,
-      yearsToMature: 3,
-      supportRequired: false,
-      plantingSpacingCm: null,
-    },
-  }),
-];
-
-const DUMMY_SUGGEST: CandidateSummary[] = [
-  dummyCandidate({
-    identity: {
-      commonName: 'Lavender',
-      alsoKnownAs: ['English lavender'],
-      botanicalName: 'Lavandula angustifolia',
-      genus: 'Lavandula',
-      family: 'Lamiaceae',
-      cultivar: "'Hidcote'",
-    },
-    match: { score: 88, band: 'excellent' },
-    headline: 'Aromatic silver foliage with purple spikes all summer.',
-    plantType: 'shrub',
-    sun: {
-      outdoor: 'full_sun',
-      indoor: null,
-      minDirectHours: 6,
-      maxDirectHours: null,
-      toleratesMiddaySun: true,
-      note: 'Needs 6 h+ for good flowering.',
-    },
-    soil: {
-      texturesTolerated: ['chalky', 'sandy', 'loam'],
-      drainageTolerated: ['free_draining'],
-      phTolerated: ['neutral', 'alkaline'],
-      phPreferred: 'alkaline',
-    },
-    wateringNeed: 'low',
-    safety: {
-      toxicToCats: false,
-      toxicToDogs: false,
-      toxicToHumans: false,
-      thorny: false,
-      notes: null,
-    },
-    hardiness: { survivesWinterOutdoors: true, hardyToZone: '5a', borderline: false },
-    size: {
-      matureHeightCm: { min: 40, max: 60 },
-      matureSpreadCm: { min: 40, max: 60 },
-      spreadIndefinite: false,
-      yearsToMature: 3,
-      supportRequired: false,
-      plantingSpacingCm: 45,
-    },
-  }),
-  dummyCandidate({
-    identity: {
-      commonName: 'Ice plant',
-      // The de-duplication case: three regional names, one card.
-      alsoKnownAs: ['Pigface', 'Noon flower'],
-      botanicalName: 'Delosperma cooperi',
-      genus: 'Delosperma',
-      family: 'Aizoaceae',
-      cultivar: null,
-    },
-    match: { score: 64, band: 'good' },
-    headline: 'Mat-forming succulent smothered in magenta daisies.',
-    plantType: 'succulent',
-    growthRate: 'fast',
-    spreadHabit: 'spreading',
-    wateringNeed: 'low',
-    sun: {
-      outdoor: 'full_sun',
-      indoor: null,
-      minDirectHours: 6,
-      maxDirectHours: null,
-      toleratesMiddaySun: true,
-      note: null,
-    },
-    safety: {
-      toxicToCats: false,
-      toxicToDogs: false,
-      toxicToHumans: false,
-      thorny: false,
-      notes: null,
-    },
-    // Borderline always arrives with cover advice in the profile.
-    hardiness: { survivesWinterOutdoors: true, hardyToZone: '6a', borderline: true },
-    size: {
-      matureHeightCm: { min: 10, max: 15 },
-      matureSpreadCm: { min: 45, max: 90 },
-      // Unbounded: the UI must say "spreads indefinitely", not a number.
-      spreadIndefinite: true,
-      yearsToMature: 2,
-      supportRequired: false,
-      plantingSpacingCm: 40,
-    },
-  }),
-];
-
-function dummyResult(mode: CaptureData['mode']): CandidateResult {
-  const isWant = mode === 'want';
-  return {
-    candidates: (isWant ? DUMMY_SUGGEST : DUMMY_IDENTIFY).map((c) => ({ ...c })),
-    outcome: isWant ? 'ok' : 'identified',
-    guidance: null,
-  };
-}
-
-// ── Real backend ───────────────────────────────────────────────────
 
 /** Build the shared request context (photo, area, notes) from capture data. */
 async function buildRequestContext(captureData: CaptureData): Promise<{
@@ -382,12 +181,6 @@ function getResult(
   conditions?: LocalConditions,
   constraints?: SuggestConstraints,
 ): Promise<CandidateResult> {
-  if (!environment.features.aiAnalysis) {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve(dummyResult(captureData.mode)), SIMULATED_DELAY_MS),
-    );
-  }
-
   let promise = resultCache.get(captureData);
   if (!promise) {
     promise = fetchFromApi(captureData, conditions, constraints);

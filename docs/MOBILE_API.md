@@ -103,10 +103,10 @@ forgot-password deliberately do **not** reveal whether an email is
 registered — `UserNotFoundException` and `NotAuthorizedException` map to
 the same message. Do not add UI that claims "no account with that email".
 
-> **Setting `EXPO_PUBLIC_COGNITO_CLIENT_ID` is the switch.** With it, the
-> app uses real accounts. Without it, it falls back to the simulated
-> local-only accounts in `src/services/authApi.ts`, so the UI stays
-> usable in Alpha1 builds.
+> **`EXPO_PUBLIC_COGNITO_CLIENT_ID` is required.** Accounts are always
+> the real pool. There is no simulated account backend to fall back on:
+> without a client id, `cognitoRequest` fails every auth call with
+> `401 NotConfigured` and the sign-in screen shows that.
 
 ### Token lifecycle
 
@@ -399,9 +399,12 @@ what should actually be scheduled:
    and are tested; local storage is still the source of truth. Wiring
    them up needs the sync-strategy decision (remote-as-backup vs
    remote-first) — see the plan.
-3. **Billing.** `environment.api.baseUrl` is still the placeholder
-   `https://api.plantera.example` and `backendSync` is `false`, so
-   subscriptions are simulated on-device.
+3. **Billing has no service yet.** `environment.api.baseUrl` comes from
+   `EXPO_PUBLIC_BILLING_API_BASE_URL`, which no build sets, so subscribe
+   / cancel fail with a "not configured" `ApiError`. Nothing is
+   simulated on-device any more. Entitlement itself is server-owned
+   (RevenueCat webhooks → the plants API's 403), so the gate is honest
+   even while the purchase flow has nowhere to go.
 4. **No OpenAPI spec**, so no codegen and no automated contract check.
 
 ---

@@ -1,3 +1,17 @@
+jest.mock('../../config', () => ({
+  __esModule: true,
+  environment: {
+    api: {
+      baseUrl: 'https://billing.test',
+      billing: {
+        subscription: '/v1/billing/subscription',
+        subscribe: '/v1/billing/subscribe',
+        cancel: '/v1/billing/cancel',
+      },
+    },
+  },
+}));
+
 import {
   apiFetch,
   setAuthToken,
@@ -7,6 +21,7 @@ import {
   setOnEntitlementRequired,
   ApiError,
 } from '../apiClient';
+import { environment } from '../../config';
 
 const fetchMock = jest.fn();
 global.fetch = fetchMock as unknown as typeof fetch;
@@ -194,5 +209,24 @@ describe('response parsing', () => {
     } as unknown as Response);
 
     await expect(apiFetch('/v1/thing')).resolves.toBe('plain text');
+  });
+});
+
+describe('unconfigured base URL', () => {
+  /**
+   * There is no simulated billing backend to fall back to, so a build
+   * that never set EXPO_PUBLIC_BILLING_API_BASE_URL must fail the call
+   * outright rather than post to a relative or placeholder host.
+   */
+  it('fails the call instead of sending it somewhere arbitrary', async () => {
+    const configured = environment.api.baseUrl;
+    (environment.api as { baseUrl: string }).baseUrl = '';
+
+    try {
+      await expect(apiFetch('/v1/thing')).rejects.toThrow(/not configured/i);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      (environment.api as { baseUrl: string }).baseUrl = configured;
+    }
   });
 });

@@ -20,12 +20,6 @@ export {
 export type { PlantFilters } from './plantRepository';
 
 export {
-  getStoredSession,
-  saveSession,
-  clearSession,
-} from './authRepository';
-
-export {
   getStoredSubscription,
   saveSubscription,
   clearSubscription,

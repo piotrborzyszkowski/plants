@@ -130,6 +130,8 @@ offers, and names the gap honestly.
    camera stays. Either path → preview → confirm.
 2. **Gate like every AI flow**: `AuthGate` + subscription; the mock
    remains the `aiAnalysis=false` path, so local dev keeps working.
+   *(Since superseded: the flag and every dummy path were removed — the
+   app always calls the configured API.)*
 3. **On confirm, call `identifyPlant`** with:
    - the new photo (via the existing `photoUriToPayload` pipeline);
    - a `textNote` naming what we believe it is — *"This is my
@@ -365,8 +367,9 @@ each other).
   again clears to undefined; every petal has an accessibility label.
 - **Analysis**: identity mismatch surfaces the correction CTA and
   accepting it refetches the profile; `no_plant_detected` renders
-  guidance with retake, never an error; nothing is written on cancel;
-  mock path still runs with `aiAnalysis=false`.
+  guidance with retake, never an error; nothing is written on cancel.
+  *(The `aiAnalysis=false` mock path referenced here has since been
+  removed.)*
 - **Spot picker**: a photo taken in the flow wins over the area's stored
   one; selecting an area collapses the tile without discarding an
   attached photo; "also save to area" writes through `photoStore` and is

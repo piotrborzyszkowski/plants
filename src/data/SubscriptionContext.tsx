@@ -68,8 +68,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    // Signed in → cached value first, then refresh from the backend
-    // (no-op in simulated mode, where the cache is the source of truth).
+    // Signed in → cached value first so gates settle without a spinner,
+    // then refresh from the billing service, which is authoritative.
     let cancelled = false;
 
     (async () => {
@@ -80,9 +80,15 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
       try {
         const fresh = await SubscriptionApi.getSubscription();
-        if (cancelled || fresh === null) return;
+        if (cancelled) return;
+        // `null` is an answer, not a miss: the account has no
+        // subscription, so a stale cached one must go.
         setSubscription(fresh);
-        await SubscriptionRepo.saveSubscription(fresh);
+        if (fresh) {
+          await SubscriptionRepo.saveSubscription(fresh);
+        } else {
+          await SubscriptionRepo.clearSubscription();
+        }
       } catch (error) {
         // Keep the cached value; refresh is best-effort.
         console.warn('[Subscription] Refresh failed:', error);
@@ -116,7 +122,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const cancelSubscription = useCallback(async () => {
     if (!subscription) return;
-    const next = await SubscriptionApi.cancelSubscription(subscription);
+    const next = await SubscriptionApi.cancelSubscription();
     await SubscriptionRepo.saveSubscription(next);
     setSubscription(next);
   }, [subscription]);

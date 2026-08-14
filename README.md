@@ -53,15 +53,15 @@ auth, registration and endpoint contracts — are in
 ### Local development
 
 With the API running on your machine at `http://localhost:3002`, just
-start the app — the committed `.env.development` already enables AI
-analysis and points at the local API. When the app runs on a phone or
-emulator, `localhost` is rewritten at runtime to the machine serving the
-Expo bundle, so no address fiddling is needed.
+start the app — the committed `.env.development` already points at the
+local API. When the app runs on a phone or emulator, `localhost` is
+rewritten at runtime to the machine serving the Expo bundle, so no
+address fiddling is needed.
 
-Set `EXPO_PUBLIC_COGNITO_CLIENT_ID` (plus region and pool id) and the
-app's sign-in screen creates and uses real accounts. Leave it unset and
-the app falls back to simulated local-only accounts, so the UI still
-works with no backend.
+Set `EXPO_PUBLIC_COGNITO_CLIENT_ID` (plus region and pool id) so the
+sign-in screen can create and use accounts. There is no simulated
+account mode: without a pool configured, sign-in fails with an explicit
+"not available in this build" error.
 
 To skip sign-in entirely against a local API that enforces Cognito auth,
 put a token in `.env.development.local` (gitignored):
@@ -72,6 +72,7 @@ EXPO_PUBLIC_DEV_BEARER_TOKEN=<cognito-access-jwt>
 
 ### Other environments
 
-Copy `.env.example` to `.env`, fill in the base URL and Cognito
-pool/client ids, and set `EXPO_PUBLIC_AI_ANALYSIS=true`. With the flag
-off the app keeps using on-device dummy suggestion data.
+Copy `.env.example` to `.env` and fill in the base URL and Cognito
+pool/client ids. Every AI and CRUD call goes to that API — there is no
+offline or dummy-data mode to fall back on, so a misconfigured build
+surfaces errors instead of fabricated plants.

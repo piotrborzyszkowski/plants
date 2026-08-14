@@ -68,8 +68,6 @@ export * from './reminderService';
 export * from './notificationService';
 
 export { apiFetch, setAuthToken, getAuthToken, setAuthTokenProvider, setOnUnauthorized, setOnEntitlementRequired, ApiError } from './apiClient';
-export * as authApi from './authApi';
-export type { AuthUser, AuthSession, RegisterInput, LoginInput } from './authApi';
 export * as subscriptionApi from './subscriptionApi';
 export { PLAN_INFO, isEntitled } from './subscriptionApi';
 export type { Subscription, SubscriptionPlan, PlanInfo } from './subscriptionApi';
