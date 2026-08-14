@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useTheme } from '../theme';
 import { Screen, AppBar, Card, Button, Chip, Icon } from '../components';
 import { useAuth, useSubscription, useConditions, useSync } from '../data';
@@ -153,7 +153,13 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <Screen padding={0}>
       <AppBar title="Account" onBack={handleBack} />
-      <View style={{ padding: spacing.screenPadding }}>
+      <ScrollView
+        contentContainerStyle={{
+          padding: spacing.screenPadding,
+          paddingBottom: spacing.xxl,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
         <Card>
           <View style={styles.profileRow}>
             <View
@@ -434,7 +440,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
             disabled={signingOut}
           />
         </View>
-      </View>
+      </ScrollView>
     </Screen>
   );
 };
