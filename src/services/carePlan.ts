@@ -13,9 +13,8 @@
  *   a bug unless it says why.
  */
 
-import { environment } from '../config';
 import { carePlanReminderToInput, generateCarePlan } from '../api';
-import type { CarePlanReminder, LocalConditions, PlantProfile } from '../api';
+import type { LocalConditions, PlantProfile } from '../api';
 import type {
   Area,
   CreateReminderInput,
@@ -198,17 +197,15 @@ export async function buildCarePlan({
   const profile = profileWithOverrides(plant.care, plant.careOverrides);
   const outdoors = isOutdoors(conditions);
 
-  const response = environment.features.aiAnalysis
-    ? await generateCarePlan({
-        // The profile goes up inside `plant`, as the contract specifies.
-        // Local file URIs are stripped: they mean nothing off this
-        // device and are only weight in the prompt.
-        plant: withoutLocalUris(plant, profile),
-        area: area ? withoutLocalUris(area) : null,
-        existingReminders,
-        conditions: conditions ?? undefined,
-      })
-    : dummyPlan(profile);
+  const response = await generateCarePlan({
+    // The profile goes up inside `plant`, as the contract specifies.
+    // Local file URIs are stripped: they mean nothing off this device
+    // and are only weight in the prompt.
+    plant: withoutLocalUris(plant, profile),
+    area: area ? withoutLocalUris(area) : null,
+    existingReminders,
+    conditions: conditions ?? undefined,
+  });
 
   const reminders = response.reminders.map((reminder) =>
     carePlanReminderToInput(reminder, plant),
@@ -226,50 +223,5 @@ export async function buildCarePlan({
     // Only explain the absence when there genuinely is one.
     suppressedReason:
       !hasRoutineWatering && schedule.suppressedReason ? schedule.suppressedReason : null,
-  };
-}
-
-// ── Dummy plan (Alpha1) ────────────────────────────────────────────
-
-/** Shaped from the profile so local-only builds stay coherent. */
-function dummyPlan(profile: PlantProfile): {
-  plan_summary: string;
-  reminders: CarePlanReminder[];
-} {
-  const reminders: CarePlanReminder[] = [];
-
-  if (!profile.watering.rainfallSufficientWhenEstablished) {
-    reminders.push({
-      category: 'watering',
-      short_name: 'Water',
-      description: profile.watering.checkBeforeWatering,
-      pattern_type: 'TIMES_PER_WEEK',
-      every_n_weeks: null,
-      times_per_week: 1,
-      start_month_day: '03-01',
-      end_month_day: '10-31',
-      time_of_day: '09:00',
-    });
-  }
-
-  if (profile.pruning) {
-    reminders.push({
-      category: 'pruning',
-      short_name: 'Prune',
-      description: profile.pruning.note,
-      pattern_type: 'EVERY_N_WEEKS',
-      every_n_weeks: 52,
-      times_per_week: null,
-      start_month_day: '04-01',
-      end_month_day: '04-30',
-      time_of_day: '10:00',
-    });
-  }
-
-  return {
-    plan_summary:
-      'A light schedule built from this plant\'s care profile: watering ' +
-      'through the growing season, and the seasonal jobs it needs.',
-    reminders,
   };
 }

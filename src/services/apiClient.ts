@@ -1,8 +1,12 @@
 /**
- * Central HTTP client for all backend API calls.
+ * HTTP client for the billing API.
  *
- * Every request in the app must go through `apiFetch` so that:
+ * The Plants v2 API has its own client in `src/api` — this one serves
+ * `environment.api`, which is billing only. Every request goes through
+ * `apiFetch` so that:
  *  - the base URL comes from a single place (`environment.api.baseUrl`),
+ *    and an unconfigured one fails loudly instead of hitting a
+ *    placeholder host,
  *  - the auth token (when present) is attached to ALL requests as a
  *    standard `Authorization: Bearer <token>` header,
  *  - errors are normalised into `ApiError`,
@@ -131,6 +135,13 @@ export async function apiFetch<T>(
     : authToken;
   if (token) {
     requestHeaders.Authorization = `Bearer ${token}`;
+  }
+
+  if (!environment.api.baseUrl) {
+    throw new ApiError(
+      'The billing API is not configured (EXPO_PUBLIC_BILLING_API_BASE_URL).',
+      0,
+    );
   }
 
   let response: Response;

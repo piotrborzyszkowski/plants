@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SCHEMA_VERSION } from '../../models';
 import { ensureCurrentSchema, resetSchemaGuardForTests } from '../schemaVersion';
 import { createPlant, getAllPlants } from '../plantRepository';
-import { getStoredSession, saveSession } from '../authRepository';
+import { readTokens, writeTokens } from '../../api/tokenStore';
 
 const PREFIX = '@plantera/';
 
@@ -63,12 +63,17 @@ describe('version mismatch', () => {
   });
 
   it('keeps the signed-in session — a schema bump is not a sign-out', async () => {
-    await saveSession({ token: 'abc', user: { id: 'u1' } } as never);
+    await writeTokens({
+      accessToken: 'abc',
+      idToken: null,
+      refreshToken: 'refresh',
+      expiresAt: Date.now() + 3_600_000,
+    });
     await seed('schema/version', SCHEMA_VERSION - 1);
 
     await ensureCurrentSchema();
 
-    expect(await getStoredSession()).not.toBeNull();
+    expect(await readTokens()).not.toBeNull();
   });
 
   it('leaves data written at the current version alone', async () => {

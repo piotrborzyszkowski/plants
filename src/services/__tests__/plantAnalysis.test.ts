@@ -8,11 +8,6 @@ jest.mock('../../api', () => ({
   })),
 }));
 
-jest.mock('../../config', () => ({
-  __esModule: true,
-  environment: { features: { aiAnalysis: true } },
-}));
-
 import { analyzePlant } from '../plantAnalysis';
 import { identifyPlant } from '../../api';
 import type { CandidateSummary, IdentifyResponse } from '../../api';

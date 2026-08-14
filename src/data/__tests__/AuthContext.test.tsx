@@ -19,41 +19,23 @@ jest.mock('../../api', () => {
   };
 });
 
-jest.mock('../../services/authApi', () => ({
-  login: jest.fn(),
-  register: jest.fn(),
-  logout: jest.fn(async () => undefined),
-}));
-
 jest.mock('../../services/apiClient', () => ({
-  setAuthToken: jest.fn(),
   setAuthTokenProvider: jest.fn(),
   setOnUnauthorized: jest.fn(),
 }));
 
-jest.mock('../../storage/authRepository', () => ({
-  getStoredSession: jest.fn(async () => null),
-  saveSession: jest.fn(async () => undefined),
-  clearSession: jest.fn(async () => undefined),
-}));
-
 import * as api from '../../api';
 import { ApiError } from '../../api';
-import * as AuthApi from '../../services/authApi';
 import * as apiClient from '../../services/apiClient';
-import * as AuthRepo from '../../storage/authRepository';
 import { AuthProvider, useAuth, type AuthContextValue } from '../AuthContext';
 
 const identity = { id: 'user-1', email: 'ada@example.com', name: 'Ada' };
 
 /**
- * Render the hook with Cognito either configured or not. The provider
- * reads that flag lazily, so no module surgery is needed — which also
- * keeps the renderer and the component on the same React instance.
+ * Render the hook. Accounts are always the real Cognito pool — there is
+ * no simulated backend to switch to.
  */
-async function renderAuth(cognitoConfigured = true) {
-  (api.isCognitoConfigured as jest.Mock).mockReturnValue(cognitoConfigured);
-
+async function renderAuth() {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <AuthProvider>{children}</AuthProvider>
   );
@@ -78,11 +60,6 @@ beforeEach(() => {
   (api.forgotPassword as jest.Mock).mockResolvedValue(undefined);
   (api.confirmForgotPassword as jest.Mock).mockResolvedValue(undefined);
   (api.signOut as jest.Mock).mockResolvedValue(undefined);
-
-  (AuthRepo.getStoredSession as jest.Mock).mockResolvedValue(null);
-  (AuthRepo.saveSession as jest.Mock).mockResolvedValue(undefined);
-  (AuthRepo.clearSession as jest.Mock).mockResolvedValue(undefined);
-  (AuthApi.logout as jest.Mock).mockResolvedValue(undefined);
 });
 
 // ── Session restore ────────────────────────────────────────────────
@@ -127,18 +104,6 @@ describe('restoring on launch', () => {
     expect(result.current.status).toBe('signedOut');
   });
 
-  it('restores the simulated session when Cognito is not configured', async () => {
-    (AuthRepo.getStoredSession as jest.Mock).mockResolvedValue({
-      token: 'dev-token-1',
-      user: { id: 'local-a', email: 'a@b.c' },
-    });
-
-    const result = await renderAuth(false);
-
-    expect(result.current.status).toBe('signedIn');
-    expect(apiClient.setAuthToken).toHaveBeenCalledWith('dev-token-1');
-    expect(api.isSignedIn).not.toHaveBeenCalled();
-  });
 });
 
 // ── Registration ───────────────────────────────────────────────────
@@ -190,20 +155,22 @@ describe('signUp', () => {
     expect(result.current.pendingConfirmation).toBeNull();
   });
 
-  it('uses the simulated backend when Cognito is absent', async () => {
-    (AuthApi.register as jest.Mock).mockResolvedValue({
-      token: 'dev-token-1',
-      user: { id: 'local-a', email: 'a@b.c' },
-    });
-    const result = await renderAuth(false);
+  it('surfaces the transport error when no user pool is configured', async () => {
+    // There is no local account mode to fall back to, so an
+    // unconfigured build must fail visibly rather than pretend.
+    (api.signUp as jest.Mock).mockRejectedValue(
+      new ApiError(401, 'Sign-in is not available in this build.', {
+        code: 'NotConfigured',
+      }),
+    );
+    const result = await renderAuth();
 
     await act(async () => {
-      await result.current.signUp('a@b.c', 'Hunter2xy');
+      await expect(
+        result.current.signUp('a@b.c', 'Hunter2xy'),
+      ).rejects.toThrow('Sign-in is not available in this build.');
     });
-
-    expect(AuthApi.register).toHaveBeenCalled();
-    expect(api.signUp).not.toHaveBeenCalled();
-    expect(result.current.status).toBe('signedIn');
+    expect(result.current.status).toBe('signedOut');
   });
 });
 
@@ -409,33 +376,18 @@ describe('signIn', () => {
     expect(result.current.status).toBe('signedOut');
   });
 
-  it('uses the simulated backend when Cognito is absent', async () => {
-    (AuthApi.login as jest.Mock).mockResolvedValue({
-      token: 'dev-token-1',
-      user: { id: 'local-a', email: 'a@b.c' },
-    });
-    const result = await renderAuth(false);
+  it('surfaces the transport error when no user pool is configured', async () => {
+    (api.signIn as jest.Mock).mockRejectedValue(
+      new ApiError(401, 'Sign-in is not available in this build.', {
+        code: 'NotConfigured',
+      }),
+    );
+    const result = await renderAuth();
 
     await act(async () => {
-      await result.current.signIn('a@b.c', 'Hunter2xy');
-    });
-
-    expect(AuthApi.login).toHaveBeenCalled();
-    expect(api.signIn).not.toHaveBeenCalled();
-  });
-
-  it('refuses to report signed in when the session cannot be persisted', async () => {
-    (AuthApi.login as jest.Mock).mockResolvedValue({
-      token: 'dev-token-1',
-      user: { id: 'local-a', email: 'a@b.c' },
-    });
-    (AuthRepo.saveSession as jest.Mock).mockRejectedValue(new Error('disk full'));
-    const result = await renderAuth(false);
-
-    await act(async () => {
-      await expect(result.current.signIn('a@b.c', 'Hunter2xy')).rejects.toThrow(
-        /Couldn't save your session/,
-      );
+      await expect(
+        result.current.signIn('a@b.c', 'Hunter2xy'),
+      ).rejects.toThrow('Sign-in is not available in this build.');
     });
     expect(result.current.status).toBe('signedOut');
   });
@@ -615,14 +567,6 @@ describe('signOut', () => {
     expect(result.current.status).toBe('signedOut');
   });
 
-  it('uses the simulated logout when Cognito is absent', async () => {
-    const result = await renderAuth(false);
-    await act(async () => {
-      await result.current.signOut();
-    });
-    expect(AuthApi.logout).toHaveBeenCalled();
-    expect(api.signOut).not.toHaveBeenCalled();
-  });
 });
 
 describe('rejected token handling', () => {

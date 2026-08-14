@@ -18,7 +18,6 @@
  *   {@link continueInterpretation} exists to get right.
  */
 
-import { environment } from '../config';
 import { interpretLocation } from '../api';
 import type {
   InterpretAnswer,
@@ -81,10 +80,6 @@ async function run(
   session: InterpretSession,
   setting?: 'indoor' | 'outdoor',
 ): Promise<InterpretResult> {
-  if (!environment.features.aiAnalysis) {
-    return { session, response: dummyResponse(session) };
-  }
-
   const response = await interpretLocation({
     description: session.description,
     scope: session.scope,
@@ -117,81 +112,4 @@ const FALLBACK_QUESTION: Record<string, string> = {
 export function questionText(question: RefinementQuestion): string {
   if (question.localized) return question.question;
   return FALLBACK_QUESTION[question.targetField] ?? question.question;
-}
-
-// ── Dummy (Alpha1) ─────────────────────────────────────────────────
-
-/**
- * Local-only builds get a plausible interpretation, including the
- * refinement round — the branch most likely to be wrong is the one that
- * never runs during development.
- */
-function dummyResponse(session: InterpretSession): InterpretLocationResponse {
-  const mentionsRegion = /[a-z]{4,}/i.test(session.description);
-  const answered = session.answers.length > 0;
-
-  if (!mentionsRegion && !answered) {
-    return {
-      schemaVersion: 4,
-      outcome: 'needs_refinement',
-      conditions: null,
-      placement: null,
-      setting: 'outdoor',
-      confidence: 'low',
-      interpretation: 'An outdoor spot, but I could not place it on a map.',
-      assumptions: [],
-      questions: [
-        {
-          id: 'region',
-          question: 'Which region or nearest town is this?',
-          why: 'It decides which plants survive your winter.',
-          answerType: 'text',
-          options: [],
-          targetField: 'conditions.outdoor.climateZone',
-          localized: true,
-        },
-      ],
-    };
-  }
-
-  if (session.scope === 'area') {
-    return {
-      schemaVersion: 4,
-      outcome: 'resolved',
-      conditions: null,
-      placement: { outdoor: { directSunHours: 6, sunDirection: 'SW' } },
-      setting: 'outdoor',
-      confidence: 'medium',
-      interpretation: 'A bright spot getting about six hours of sun, facing south-west.',
-      assumptions: ['Assumed roughly six hours of direct sun in summer.'],
-      questions: [],
-    };
-  }
-
-  return {
-    schemaVersion: 4,
-    outcome: 'resolved',
-    conditions: {
-      setting: 'outdoor',
-      outdoor: {
-        climateZone: { system: 'USDA', zone: '7b' },
-        windExposure: 'normal',
-        soilTexture: 'loam',
-        winterMinC: -15,
-      },
-      hemisphere: 'northern',
-      regionName: 'Kaszuby, northern Poland',
-    },
-    placement: null,
-    setting: 'outdoor',
-    confidence: 'high',
-    interpretation:
-      'A garden in Kaszuby, northern Poland — a humid continental climate, ' +
-      'USDA zone 7b, with winters down to about -15 °C.',
-    assumptions: [
-      'Assumed loam soil, which is typical for the region.',
-      'Assumed normal wind exposure.',
-    ],
-    questions: [],
-  };
 }

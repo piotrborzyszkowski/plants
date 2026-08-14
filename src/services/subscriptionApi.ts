@@ -1,25 +1,24 @@
 /**
  * Subscription API — Plantera Premium billing.
  *
- * ─── SWAP GUIDE ───────────────────────────────────────────────────
- * The backend endpoints are TBD. All paths live in
- * `environment.api.billing` as placeholders, and the request/response
- * shapes below are the assumed contract:
+ * Every call goes to the billing service at `environment.api.baseUrl`
+ * (EXPO_PUBLIC_BILLING_API_BASE_URL). There is no simulated mode: with
+ * no base URL configured these calls fail with a "not configured"
+ * ApiError rather than inventing a subscription the server has never
+ * heard of.
+ *
+ * The assumed contract:
  *
  *   GET  {subscription} (Bearer token) → Subscription | null
  *   POST {subscribe}    { plan }       → Subscription
  *   POST {cancel}       (Bearer token) → Subscription (canceled)
  *
- * Server-side, entitlement is enforced by the API answering
- * `403 { error: 'Active subscription required' }` on premium routes
+ * Server-side, entitlement is owned by the Plants API: RevenueCat
+ * webhooks write it, and premium routes answer
+ * `403 { error: 'Active subscription required' }`
  * (see plants/src/middleware/entitlementCheck.ts) — the API client
- * turns that into the global entitlement-required handler.
- *
- * While `environment.features.backendSync` is false (Alpha1, local
- * only) the functions simulate a successful backend so the whole
- * subscribe flow is usable end-to-end. Payment collection itself is
- * out of scope until the billing provider is chosen.
- * ──────────────────────────────────────────────────────────────────
+ * turns that into the global entitlement-required handler. That 403 is
+ * the authority; anything cached on-device is only a hint.
  */
 
 import { environment } from '../config';
@@ -50,7 +49,7 @@ export function isEntitled(subscription: Subscription | null): boolean {
 
 // ── Plan metadata (display) ────────────────────────────────────────
 //
-// TODO(backend): prices will eventually come from a plans endpoint /
+// TODO(billing): prices will eventually come from a plans endpoint /
 // the store; until then this is the single source of truth for the UI.
 
 export interface PlanInfo {
@@ -81,46 +80,15 @@ export const PLAN_INFO: Record<SubscriptionPlan, PlanInfo> = {
   },
 };
 
-// ── Simulated backend (Alpha1) ─────────────────────────────────────
-
-const USE_BACKEND: boolean = environment.features.backendSync;
-
-const SIMULATED_DELAY_MS = 600;
-
-function simulatedSubscription(plan: SubscriptionPlan): Subscription {
-  const end = new Date();
-  if (plan === 'yearly') {
-    end.setFullYear(end.getFullYear() + 1);
-  } else {
-    end.setMonth(end.getMonth() + 1);
-  }
-  return {
-    plan,
-    status: 'active',
-    currentPeriodEnd: end.toISOString(),
-  };
-}
-
 // ── Public API ─────────────────────────────────────────────────────
 
 /** Fetch the current user's subscription, or `null` when none. */
 export async function getSubscription(): Promise<Subscription | null> {
-  if (!USE_BACKEND) {
-    // Simulated mode has no server-side state; the SubscriptionContext
-    // restores the locally persisted subscription instead.
-    return null;
-  }
-
   return apiFetch<Subscription | null>(environment.api.billing.subscription);
 }
 
 /** Start a subscription on the given plan (or switch plans). */
 export async function subscribe(plan: SubscriptionPlan): Promise<Subscription> {
-  if (!USE_BACKEND) {
-    await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
-    return simulatedSubscription(plan);
-  }
-
   return apiFetch<Subscription>(environment.api.billing.subscribe, {
     method: 'POST',
     body: { plan },
@@ -131,14 +99,7 @@ export async function subscribe(plan: SubscriptionPlan): Promise<Subscription> {
  * Cancel the subscription. Access continues until the end of the paid
  * period (the returned subscription carries status `canceled`).
  */
-export async function cancelSubscription(
-  current: Subscription,
-): Promise<Subscription> {
-  if (!USE_BACKEND) {
-    await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
-    return { ...current, status: 'canceled' };
-  }
-
+export async function cancelSubscription(): Promise<Subscription> {
   return apiFetch<Subscription>(environment.api.billing.cancel, {
     method: 'POST',
   });

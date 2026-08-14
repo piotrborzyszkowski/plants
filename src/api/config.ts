@@ -101,8 +101,8 @@ if (__DEV__) {
     baseUrl: apiConfig.baseUrl,
     rawEnvBaseUrl: env.EXPO_PUBLIC_API_BASE_URL,
     hostUri: Constants.expoConfig?.hostUri,
-    cognitoUserPoolId: apiConfig.cognito.userPoolId || '(empty — falls back to simulated local accounts)',
-    cognitoClientId: apiConfig.cognito.clientId || '(empty — falls back to simulated local accounts)',
+    cognitoUserPoolId: apiConfig.cognito.userPoolId || '(empty — sign-in will fail)',
+    cognitoClientId: apiConfig.cognito.clientId || '(empty — sign-in will fail)',
     hasDevBearerToken: Boolean(apiConfig.devBearerToken),
   });
 }

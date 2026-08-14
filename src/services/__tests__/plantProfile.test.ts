@@ -1,7 +1,3 @@
-jest.mock('../../config', () => ({
-  environment: { features: { aiAnalysis: true } },
-}));
-
 jest.mock('../../api', () => ({
   getPlantProfile: jest.fn(),
   plantProfileCacheKey: jest.requireActual('../../api/aiClient').plantProfileCacheKey,
