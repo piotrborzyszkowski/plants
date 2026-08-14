@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Plantera",
-    "slug": "alpha1-plant-companion",
+    "slug": "plantera",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.alpha1.plantcompanion"
+      "bundleIdentifier": "com.plantera.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +22,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.alpha1.plantcompanion",
+      "package": "com.plantera.app",
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",
