@@ -76,3 +76,22 @@ Copy `.env.example` to `.env` and fill in the base URL and Cognito
 pool/client ids. Every AI and CRUD call goes to that API — there is no
 offline or dummy-data mode to fall back on, so a misconfigured build
 surfaces errors instead of fabricated plants.
+
+For EAS builds the values come from the EAS dashboard rather than a
+`.env` file, and each build profile in `eas.json` names the environment
+it reads (`development` / `preview` / `production`) — a variable that
+exists only in the environments a profile does not name is not in that
+build.
+
+### Reading `EXPO_PUBLIC_*` in code
+
+`EXPO_PUBLIC_*` values are substituted into the bundle at build time,
+and only where `process.env.EXPO_PUBLIC_NAME` appears verbatim. A
+release bundle has no `process.env` left to read at runtime, so an
+aliased, destructured or computed read (`const env = process.env`,
+`process.env[name]`) quietly yields `undefined` — the app then behaves
+as if nothing were configured while the build environment was in fact
+correct. Add new variables to the literal blocks at the top of
+`src/api/config.ts`, `src/config/environment.ts` or `src/sync/config.ts`;
+`src/config/__tests__/envAccess.test.ts` fails the suite on the other
+forms.
