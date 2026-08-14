@@ -23,7 +23,14 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.alpha1.plantcompanion",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -44,6 +51,11 @@
           "photosPermission": "Allow Plantera to access your photos to import plant images."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "18533ec5-1667-40a1-bfa4-65317f7ab3ed"
+      }
+    }
   }
 }
