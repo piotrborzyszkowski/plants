@@ -234,12 +234,20 @@ export interface CareCadence {
 /**
  * The light bands the API uses — outdoor and indoor on one list, since
  * a plant only ever has one of them.
+ *
+ * `bright_direct` is the sun-through-glass case: a south windowsill, and
+ * what a cactus or a citrus actually wants indoors. Without it the
+ * indoor scale topped out at `bright_indirect`, which reads as "no
+ * direct sun" — the opposite instruction. It runs ahead of the contract:
+ * the API does not emit it yet (see `docs/API_ENUM_HANDOFF.md`), so for
+ * now it reaches a plant only as a user's own override.
  */
 export type LightBand =
   | 'full_sun'
   | 'partial_sun'
   | 'partial_shade'
   | 'full_shade'
+  | 'bright_direct'
   | 'bright_indirect'
   | 'medium_light'
   | 'low_light';

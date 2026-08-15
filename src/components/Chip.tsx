@@ -25,6 +25,21 @@ interface ChipProps {
   selected?: boolean;
 }
 
+/**
+ * Chips are capitalised here rather than at each call site.
+ *
+ * Most labels are written by hand, but a good few are enum values the
+ * server sent — a sun band, a humidity level, a temperature regime —
+ * which arrive lower-case and landed on screen that way, sitting next
+ * to "Easy" and "Evergreen" and looking like a different class of
+ * thing. Casing is presentation, the rule is "always", and one place
+ * that cannot be forgotten by the next call site beats seven that can.
+ *
+ * Leading digits are untouched, so "3×" and "12+" pass through.
+ */
+const capitalize = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
 export const Chip: React.FC<ChipProps> = ({
   label,
   variant = 'default',
@@ -110,7 +125,7 @@ export const Chip: React.FC<ChipProps> = ({
           <Icon name={icon} size={14} color={v.text} />
         </View>
       )}
-      <Text style={textStyle}>{label}</Text>
+      <Text style={textStyle}>{capitalize(label)}</Text>
     </>
   );
 

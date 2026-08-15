@@ -86,6 +86,7 @@ const LIGHT_LABEL: Record<LightBand, string> = {
   partial_sun: 'Partial sun — 4–6 h direct',
   partial_shade: 'Partial shade — 2–4 h direct',
   full_shade: 'Full shade — under 2 h direct',
+  bright_direct: 'Bright, with direct sun on it',
   bright_indirect: 'Bright indirect light',
   medium_light: 'Medium light',
   low_light: 'Low light',
@@ -97,6 +98,7 @@ export const LIGHT_SHORT_LABEL: Record<LightBand, string> = {
   partial_sun: 'Partial sun',
   partial_shade: 'Partial shade',
   full_shade: 'Full shade',
+  bright_direct: 'Direct sun',
   bright_indirect: 'Bright indirect',
   medium_light: 'Medium light',
   low_light: 'Low light',
@@ -110,6 +112,7 @@ export const OUTDOOR_LIGHT_BANDS: LightBand[] = [
 ];
 
 export const INDOOR_LIGHT_BANDS: LightBand[] = [
+  'bright_direct',
   'bright_indirect',
   'medium_light',
   'low_light',

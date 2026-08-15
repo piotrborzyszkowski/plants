@@ -406,6 +406,12 @@ what should actually be scheduled:
    (RevenueCat webhooks → the plants API's 403), so the gate is honest
    even while the purchase flow has nowhere to go.
 4. **No OpenAPI spec**, so no codegen and no automated contract check.
+5. **Several profile fields answer on an open domain**, where the client
+   renders a fixed control — `watering.everyNDays` (1–60 against ten
+   chips), `winterFactor` (unbounded float, `0` overloaded as
+   "suspend"), `humidity.preferred` and `exposure.*` (untyped strings).
+   The indoor sun scale is also missing its top band. Written up as an
+   ask in `docs/API_ENUM_HANDOFF.md`; none of it has shipped.
 
 ---
 
