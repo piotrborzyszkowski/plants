@@ -40,7 +40,7 @@ npm install                      # also works — see the typecheck caveat below
 npx expo start                   # dev server (loads the committed .env.development)
 npm run android / npm run ios / npm run web
 
-npm test                         # jest — 41 suites, 635 tests, ~11s
+npm test                         # jest — 45 suites, 793 tests, ~11s
 npx jest src/sync/__tests__/syncEngine.test.ts    # a single file
 npx jest -t "splits an oversized batch"           # a single test by name
 npm run test:coverage
@@ -198,12 +198,32 @@ All config is Expo public env vars (`EXPO_PUBLIC_*`, inlined at build
 time). `.env.example` documents every one; `.env.development` is
 committed and points at a local API on `http://localhost:3002`. Personal
 overrides go in `.env.local` / `.env.development.local` (gitignored).
+EAS build profiles carry their own `env` in `eas.json`.
 
-There is **no offline, dummy or simulated mode.** Every AI and CRUD call
-goes to the configured API and accounts are always real Cognito
-accounts, so a misconfigured build surfaces explicit errors rather than
-fabricated plants. `EXPO_PUBLIC_DEV_BEARER_TOKEN` (dev builds only)
-skips sign-in against a local API.
+Every `EXPO_PUBLIC_*` read must be written out as
+`process.env.EXPO_PUBLIC_NAME` verbatim — babel-preset-expo substitutes
+nothing else, and a release bundle has no `process.env` left to read, so
+an aliased, destructured or computed read comes back `undefined` from a
+build that set the variable. `config/__tests__/envAccess.test.ts` scans
+for those forms. The same trap has a second half the scan cannot see: a
+name the module's local `env` object never declared is `undefined`
+however it is read.
+
+There is **no offline, dummy or simulated mode**, with one exception:
+billing. Every AI and CRUD call goes to the configured API and accounts
+are always real Cognito accounts, so a misconfigured build surfaces
+explicit errors rather than fabricated plants.
+`EXPO_PUBLIC_DEV_BEARER_TOKEN` (dev builds only) skips sign-in against a
+local API.
+
+`services/subscriptionApiMock.ts` stands in for the billing service —
+the one backend a developer cannot stand up locally — so subscribe and
+cancel can be walked before it exists. It is on by default in dev with
+no `EXPO_PUBLIC_BILLING_API_BASE_URL`, off in any compiled build, and
+`EXPO_PUBLIC_BILLING_MOCK` overrides either way; `eas.json` sets it for
+the internal `preview` profile and not for `production`. It grants
+premium in this app's UI only — the Plants API still answers 403 on
+premium routes, since entitlement is server-side.
 
 In dev builds, `localhost` in the base URL is rewritten at runtime to
 the machine serving the Expo bundle, so a phone or emulator reaches the
