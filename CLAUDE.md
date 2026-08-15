@@ -40,7 +40,7 @@ npm install                      # also works — see the typecheck caveat below
 npx expo start                   # dev server (loads the committed .env.development)
 npm run android / npm run ios / npm run web
 
-npm test                         # jest — 41 suites, 635 tests, ~11s
+npm test                         # jest — 45 suites, 800 tests, ~11s
 npx jest src/sync/__tests__/syncEngine.test.ts    # a single file
 npx jest -t "splits an oversized batch"           # a single test by name
 npm run test:coverage

@@ -87,12 +87,20 @@ export const Chip: React.FC<ChipProps> = ({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    // A chip is as wide as its label. Without this it is a shrinkable
+    // item in whatever row holds it, and a wrapping row would rather
+    // squeeze the last chip on a line — clipping the label mid-word —
+    // than push it onto the next one.
+    flexShrink: 0,
   };
 
   const textStyle: TextStyle = {
     ...typography.caption,
     color: v.text,
     fontWeight: '500',
+    // Same reason, one level down: the label must keep the width it was
+    // measured at rather than be compressed to fit the pill.
+    flexShrink: 0,
   };
 
   const content = (
