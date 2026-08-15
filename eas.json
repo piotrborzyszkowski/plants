@@ -11,7 +11,10 @@
     },
     "preview": {
       "distribution": "internal",
-      "environment": "preview"
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_BILLING_MOCK": "true"
+      }
     },
     "production": {
       "autoIncrement": true,

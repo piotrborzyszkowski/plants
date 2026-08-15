@@ -17,9 +17,14 @@
  * Written out in full so babel-preset-expo can substitute the value at
  * build time — an aliased or computed `process.env` read is left alone
  * and comes back `undefined` in a release bundle. See `src/api/config.ts`.
+ *
+ * Every variable this module consults must appear here: a name that is
+ * only mentioned further down reads as `undefined` everywhere, in dev as
+ * well as in a build, and the setting silently keeps its default.
  */
 const env = {
   EXPO_PUBLIC_BILLING_API_BASE_URL: process.env.EXPO_PUBLIC_BILLING_API_BASE_URL,
+  EXPO_PUBLIC_BILLING_MOCK: process.env.EXPO_PUBLIC_BILLING_MOCK,
 };
 
 function stripTrailingSlash(url: string): string {
@@ -33,8 +38,13 @@ const billingBaseUrl = stripTrailingSlash(
 /** Guarded like `process` above — this module is imported outside RN too. */
 const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
 
-function envFlag(name: string, fallback: boolean): boolean {
-  const value = env[name];
+/**
+ * Takes the *value* rather than the variable's name — a name would have
+ * to be looked up with a computed index, which is both the read
+ * babel-preset-expo cannot inline and a way to ask for a variable that
+ * `env` above never declared.
+ */
+function envFlag(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback;
   return value === 'true' || value === '1';
 }
@@ -73,12 +83,19 @@ export const environment = {
      *
      * Defaults to on in dev builds that have no billing base URL — the
      * subscribe/cancel flows are then walkable before the real service
-     * exists. It stays *off* in production whatever the base URL, so a
-     * release build that forgot the variable still fails loudly rather
-     * than handing out free simulated subscriptions. Set
-     * EXPO_PUBLIC_BILLING_MOCK explicitly to override either way.
+     * exists. It stays *off* in every compiled build whatever the base
+     * URL, so a release that forgot the variable still fails loudly
+     * rather than handing out free simulated subscriptions.
+     *
+     * EXPO_PUBLIC_BILLING_MOCK overrides that either way, and a build
+     * meant for testing has to say so: `__DEV__` is false in an EAS
+     * build of any profile, so the internal `preview` profile sets the
+     * variable in eas.json. Production deliberately does not.
      */
-    mockBilling: envFlag('EXPO_PUBLIC_BILLING_MOCK', isDev && !billingBaseUrl),
+    mockBilling: envFlag(
+      env.EXPO_PUBLIC_BILLING_MOCK,
+      isDev && !billingBaseUrl,
+    ),
 
     billing: {
       subscription: '/v1/billing/subscription',
