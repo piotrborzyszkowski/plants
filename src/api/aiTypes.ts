@@ -269,7 +269,18 @@ export interface SizeSpec {
 export interface SunSpec {
   /** Nursery standard: full sun 6h+, partial sun 4–6, partial shade 2–4. */
   outdoor: 'full_sun' | 'partial_sun' | 'partial_shade' | 'full_shade' | null;
-  indoor: 'bright_indirect' | 'medium_light' | 'low_light' | null;
+  /**
+   * `bright_direct` — sun landing on the plant through glass — is
+   * requested but not yet emitted (`docs/API_ENUM_HANDOFF.md`). Accepted
+   * here ahead of the backend so the day it ships is a deploy, not a
+   * client release.
+   */
+  indoor:
+    | 'bright_direct'
+    | 'bright_indirect'
+    | 'medium_light'
+    | 'low_light'
+    | null;
   /** Always set. Prefer this over the enum when matching to a real spot. */
   minDirectHours: number;
   /** `null` = no upper bound. Always >= `minDirectHours`. */

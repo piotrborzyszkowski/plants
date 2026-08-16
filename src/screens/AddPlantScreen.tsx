@@ -10,6 +10,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import {
   Screen,
@@ -32,7 +33,12 @@ import type {
   QuantityMode,
 } from '../models';
 import { environment } from '../config';
-import { areaToPlacement, buildCareSnapshot, candidateToFormValues } from '../services';
+import {
+  areaToPlacement,
+  buildCareSnapshot,
+  cadenceFromSpec,
+  candidateToFormValues,
+} from '../services';
 import { persistPhoto } from '../storage';
 import type { CandidateSummary } from '../api';
 import type { RootStackScreenProps, CaptureData } from '../navigation/types';
@@ -49,6 +55,7 @@ function deriveStatus(captureData?: CaptureData, statusParam?: string): PlantSta
 
 export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
   const { colors, typography, spacing, radii, shadows } = useTheme();
+  const insets = useSafeAreaInsets();
   const { addPlant, editPlant } = useData();
   const { areas } = useAreas();
 
@@ -226,6 +233,30 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
     () => (areaId ? areas.find((a) => a.id === areaId) ?? null : null),
     [areas, areaId],
   );
+
+  const setting = conditions?.setting ?? 'indoor';
+
+  /**
+   * The profile's own answers, handed to the care form so its chips
+   * start on the plan the plant already carries instead of blank.
+   *
+   * Shown, not copied: `careOverrides` stays empty until the user
+   * disagrees with something, which is what "left blank means use the
+   * profile" depends on. In edit mode the stored snapshot plays the
+   * same part as a freshly fetched one.
+   *
+   * Only a band on the scale being offered is suggested — a profile's
+   * outdoor `full_sun` has no chip to land on in an indoor list, and
+   * highlighting nothing beats highlighting the wrong thing.
+   */
+  const suggestedCare = useMemo(() => {
+    const source = profile ?? existingPlant?.care?.profile;
+    if (!source) return undefined;
+    return {
+      watering: cadenceFromSpec(source.watering),
+      light: (setting === 'outdoor' ? source.sun.outdoor : source.sun.indoor),
+    };
+  }, [profile, existingPlant, setting]);
 
   /**
    * The overrides worth storing.
@@ -675,24 +706,26 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         Maintenance
       </Text>
 
-      {/* A fetched profile already covers all of this, so say so
-          rather than inviting the user to retype it. */}
-      {profile && (
+      {/* A profile already covers all of this and the chips below show
+          its answers, so the invitation is to correct them, not to
+          retype them. */}
+      {!!suggestedCare && (
         <Text
           style={[
             typography.caption,
             { color: colors.textSecondary, marginBottom: spacing.ms },
           ]}
         >
-          Care details came with this plant. Set anything below only to
-          override them.
+          Care details came with this plant. Change anything below that
+          you would do differently.
         </Text>
       )}
 
       <CareOverridesForm
         value={careOverrides}
         onChange={setCareOverrides}
-        setting={conditions?.setting ?? 'indoor'}
+        setting={setting}
+        suggested={suggestedCare}
       />
     </Card>
   );
@@ -709,7 +742,11 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
         style={styles.flex}
         contentContainerStyle={[
           styles.scrollContent,
-          { padding: spacing.screenPadding, paddingBottom: spacing.xxl + 80 },
+          {
+            padding: spacing.screenPadding,
+            // Clear the sticky bar, which now stands off the gesture bar.
+            paddingBottom: spacing.xxl + 80 + insets.bottom,
+          },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -823,7 +860,11 @@ export const AddPlantScreen: React.FC<Props> = ({ navigation, route }) => {
           styles.bottomAction,
           {
             paddingHorizontal: spacing.screenPadding,
-            paddingVertical: spacing.ms,
+            paddingTop: spacing.ms,
+            // This screen is always pushed, never a tab, so nothing
+            // below covers the gesture bar for us — pad past it or the
+            // button sits underneath the system navigation.
+            paddingBottom: Math.max(insets.bottom, spacing.ms),
             backgroundColor: colors.bg,
             borderTopWidth: 1,
             borderTopColor: colors.border,

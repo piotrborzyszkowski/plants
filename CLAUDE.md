@@ -40,7 +40,7 @@ npm install                      # also works — see the typecheck caveat below
 npx expo start                   # dev server (loads the committed .env.development)
 npm run android / npm run ios / npm run web
 
-npm test                         # jest — 41 suites, 635 tests, ~11s
+npm test                         # jest — 46 suites, 804 tests, ~11s
 npx jest src/sync/__tests__/syncEngine.test.ts    # a single file
 npx jest -t "splits an oversized batch"           # a single test by name
 npm run test:coverage
@@ -247,6 +247,10 @@ diverged from the plan.
 
 - `MOBILE_API.md` — connection, auth, registration, endpoint and AI
   contracts. The authority for anything in `src/api/`.
+- `API_ENUM_HANDOFF.md` — changes asked of the backend, closing the
+  open domains the profile still answers on (`everyNDays`,
+  `winterFactor`, humidity, exposure) and adding the missing
+  `bright_direct` light band. Nothing in it has shipped server-side.
 - `SYNC_PLAN.md` — the sync design, section by section.
 - `DESIGN_V4_UX.md` — structured care profiles on the plant, one-tap
   care reminders, structured area conditions.
